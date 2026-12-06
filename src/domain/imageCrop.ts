@@ -3,10 +3,10 @@
  * UI tính khung bằng `coverCrop` / `panFraction`, rồi đưa hàm nén (canvas.toBlob) vào `compressToLimit`.
  */
 
-/** Khung ngang 2:1 như trên thẻ món. */
-export const IMAGE_ASPECT = 2;
+/** Khung 4:3 như thẻ món (ảnh phủ cả thẻ, Figma TMB). */
+export const IMAGE_ASPECT = 4 / 3;
 /** Kích thước file ảnh món sau khi nén. */
-export const IMAGE_OUTPUT = { width: 640, height: 320 } as const;
+export const IMAGE_OUTPUT = { width: 640, height: 480 } as const;
 /** File nén phải nhỏ hơn mức này (bucket chặn ở 150 KiB). */
 export const IMAGE_MAX_BYTES = 150_000;
 /** Ảnh chọn từ máy tối đa 15 MB. */

@@ -22,7 +22,7 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | Bảng giao hàng | `ShipSheet` | Popup "Giao hàng" của đơn ship: kiểu ship, phí ship / phụ thu, trả shipper, khách, địa chỉ. Tablet là hộp thoại giữa màn, điện thoại là sheet từ đáy. Trong giỏ chỉ còn một dòng tóm tắt ship, bấm để mở |
 | Trang giỏ | — | Các dòng món trong giỏ chia theo chiều cao còn trống, chuyển bằng ▲▼ thay vì cuộn |
 | Món | `products` | Có giá và định mức bao bì (`boxes_*`, `plates_dinein`, `cans`) |
-| Ảnh món | `products.image_path` | Ảnh ngang 2:1 của món, hiện trên thẻ món ở thực đơn và danh sách món của chủ. Không bắt buộc. File ở bucket `product-images`, đường dẫn mới mỗi lần thay. Combo dùng ảnh món gốc; topping không có ảnh. UI nói "ảnh", không nói "chụp" một mình (trùng **ảnh chụp giá**) |
+| Ảnh món | `products.image_path` | Ảnh 4:3 của món, phủ cả thẻ món ở thực đơn và danh sách món của chủ. Không bắt buộc. File ở bucket `product-images`, đường dẫn mới mỗi lần thay. Combo dùng ảnh món gốc; topping không có ảnh. UI nói "ảnh", không nói "chụp" một mình (trùng **ảnh chụp giá**) |
 | Topping | `toppings` | Thêm vào món, có thể cần thêm hộp khi mang về |
 | Combo | `combos` | Món + topping cố định. Giá = tổng, không có giá combo riêng |
 | Bán chạy | `menu_sales()` | Số phần bán 30 ngày gần nhất của món / topping / combo, gộp mọi điểm bán, bỏ đơn xóa. Thực đơn tablet xếp theo số này; bằng số thì theo **thứ tự** chủ nhập. Tải cùng danh mục nên thẻ không nhảy chỗ giữa lúc bán |

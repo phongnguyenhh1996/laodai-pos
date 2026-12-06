@@ -1,13 +1,13 @@
-// Thẻ "Ảnh món" ở form sửa món + bước căn khung 2:1 (Figma AM3–AM9 / AMP3–AMP9, docs/plans/anh-mon.md ticket 3).
+// Thẻ "Ảnh món" ở form sửa món + bước căn khung 4:3 (Figma AM3–AM9 / AMP3–AMP9, khung 4:3 theo TMB2–3 / TMBP2–3, docs/plans/anh-mon.md).
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Camera, CircleAlert, ImagePlus, LoaderCircle, Move, Trash2, X } from 'lucide-react';
 import { errorMessage } from '@/app/ui';
-import { checkImageInput, coverSize, panFraction } from '@/domain/imageCrop';
+import { IMAGE_ASPECT, checkImageInput, coverSize, panFraction } from '@/domain/imageCrop';
 import { btn } from '../ui';
 import { loadImage, renderCrop, type LoadedImage } from './imageFile';
 import type { ImageDraft } from './productImage';
 
-const PREVIEW = 'relative aspect-[2/1] w-full overflow-hidden rounded-xl';
+const PREVIEW = 'relative aspect-[4/3] w-full overflow-hidden rounded-xl';
 
 /**
  * `currentUrl` = ảnh đang lưu của món (null = chưa có). `draft` = thay đổi chưa lưu, chỉ tải lên khi bấm Lưu món.
@@ -92,7 +92,7 @@ export function ProductImageCard({
         <div className={`${PREVIEW} flex flex-col items-center justify-center gap-1.5 border border-dashed border-[#d4d4d4] bg-[#fafafa] text-[#888]`} data-testid="image-empty">
           <ImagePlus aria-hidden className="h-7 w-7 text-[#c4c4c4]" />
           <span className="text-[13px] font-medium leading-4">Chưa có ảnh</span>
-          <span className="text-xs leading-4 text-[#a3a3a3]">Ảnh ngang 2:1, chụp gần món</span>
+          <span className="text-xs leading-4 text-[#a3a3a3]">Ảnh 4:3, chụp gần món</span>
         </div>
       )}
       {pickError && (
@@ -138,17 +138,17 @@ export function ProductImageCard({
   );
 }
 
-/** Bước căn khung 2:1: phủ toàn màn, nền tối, khung sáng có lưới 3×3, kéo ảnh để căn (Figma AM5 / AMP5). */
+/** Bước căn khung 4:3: phủ toàn màn, nền tối, khung sáng có lưới 3×3, kéo ảnh để căn (Figma AM5 / AMP5). */
 function CropSheet({ image, onCancel, onOther, onDone }: { image: LoadedImage; onCancel: () => void; onOther: () => void; onDone: (blob: Blob) => void }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; fx: number; fy: number; frameW: number } | null>(null);
   const [pos, setPos] = useState({ fx: 0.5, fy: 0.5 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Ảnh phủ kín khung rộng 1 (cao 0.5): w, h theo bề ngang khung.
+  // Ảnh phủ kín khung rộng 1 (cao 1 / IMAGE_ASPECT): w, h theo bề ngang khung.
   const size = coverSize(image.width, image.height);
   const overX = size.w - 1;
-  const overY = size.h - 0.5;
+  const overY = size.h - 1 / IMAGE_ASPECT;
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -190,17 +190,17 @@ function CropSheet({ image, onCancel, onOther, onDone }: { image: LoadedImage; o
         </button>
         <div className="flex min-w-0 flex-1 flex-col">
           <b className="text-base font-bold leading-5">Căn ảnh món</b>
-          <span className="text-xs leading-4 text-white/60">Khung ngang 2:1 như trên thẻ món</span>
+          <span className="text-xs leading-4 text-white/60">Khung 4:3 như trên thẻ món</span>
         </div>
       </div>
       <div className="relative flex flex-1 touch-none select-none items-center justify-center overflow-hidden" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-        <div ref={frameRef} className="relative aspect-[2/1] w-[min(calc(100%-32px),720px)] shrink-0">
+        <div ref={frameRef} className="relative aspect-[4/3] w-[min(calc(100%-32px),720px,calc((100dvh-220px)*4/3))] shrink-0">
           <img
             src={image.url}
             alt=""
             draggable={false}
             className="pointer-events-none absolute max-w-none"
-            style={{ width: `${size.w * 100}%`, height: `${size.h * 200}%`, left: `${-pos.fx * overX * 100}%`, top: `${-pos.fy * overY * 200}%` }}
+            style={{ width: `${size.w * 100}%`, height: `${size.h * IMAGE_ASPECT * 100}%`, left: `${-pos.fx * overX * 100}%`, top: `${-pos.fy * overY * IMAGE_ASPECT * 100}%` }}
           />
           {/* Ngoài khung tối đi (bóng lớn), khung viền trắng + lưới 3×3 */}
           <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3 rounded-xl border-2 border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]">

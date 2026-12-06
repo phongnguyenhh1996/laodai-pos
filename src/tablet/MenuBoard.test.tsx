@@ -45,6 +45,20 @@ describe('thẻ món có ảnh', () => {
     expect(ga).not.toHaveClass('grayscale');
   });
 
+  it('ảnh phủ cả thẻ 4:3: chữ đen khi chưa tải xong, chữ trắng trên nền mờ tối khi ảnh đã hiện', () => {
+    renderBoard();
+    const id = `menu-product-${XOI_GA.id}`;
+    const price = screen.getByTestId(`${id}-price`);
+    expect(tile(id)).toHaveClass('aspect-[4/3]');
+    expect(price).toHaveClass('text-[#111]');
+    fireEvent.load(img(id)!);
+    expect(price).toHaveClass('text-white');
+    expect(tile(id).querySelector('.bg-gradient-to-b')).toBeInTheDocument();
+    // món chưa có ảnh: chữ đen, không có nền mờ
+    expect(screen.getByTestId(`menu-product-${XOI_XEO.id}-price`)).toHaveClass('text-[#111]');
+    expect(tile(`menu-product-${XOI_XEO.id}`).querySelector('.bg-gradient-to-b')).toBeNull();
+  });
+
   it('món chưa có ảnh: chỉ ô icon', () => {
     renderBoard();
     expect(img(`menu-product-${XOI_XEO.id}`)).toBeNull();

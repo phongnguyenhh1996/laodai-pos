@@ -19,7 +19,7 @@ Nhân viên mới nhận món bằng chữ nên dễ bấm nhầm. Thêm **ảnh
 - [x] Chỉ chủ tải / gỡ ảnh, ở form sửa món (điện thoại + web). Tablet / nhân viên không đổi được.
 - [x] Chọn ảnh bằng `<input type="file" accept="image/*">` của trình duyệt (Android tự hỏi chụp hay chọn thư viện).
       **Không** thêm plugin Camera của Capacitor ⇒ không phải cài lại APK.
-- [x] Chọn xong ⇒ bước cắt khung **2:1** (kéo căn, "Xong"). Nén trên máy: 640×320 WebP, < 150 KB (vượt thì nén lại chất lượng thấp hơn). Máy không nén được WebP (iPhone) ⇒ JPEG `.jpg` (sửa sau, ADR 0007).
+- [x] Chọn xong ⇒ bước cắt khung **4:3** (kéo căn, "Xong"; trước 06/12 là 2:1). Nén trên máy: 640×480 WebP, < 150 KB (vượt thì nén lại chất lượng thấp hơn). Máy không nén được WebP (iPhone) ⇒ JPEG `.jpg` (sửa sau, ADR 0007).
       Đầu vào tối đa 15 MB, chỉ nhận ảnh trình duyệt đọc được.
 - [x] Ảnh chỉ tải lên khi bấm **Lưu** món; Hủy ⇒ không đổi gì. Tải lỗi ⇒ **không lưu cả món**, giữ form, báo "Không tải được ảnh, thử lại".
 - [x] Lưu: Supabase Storage, bucket **công khai** `product-images`; `products.image_path` (null = chưa có ảnh). Không base64 trong DB.
@@ -83,6 +83,15 @@ Form món chưa gửi `image_path` (lưu form không xóa ảnh); helper `produc
 - [x] Test: component thẻ có / không ảnh / lỗi ảnh / hết món / combo; Cypress thực đơn hiện ảnh.
       `db:reset` của Cypress dọn luôn bucket `product-images` (`clearProductImages`), không thì file lần chạy trước làm hỏng test.
       Ảnh `<img crossorigin>` để service worker chỉ cache phản hồi CORS 200 (không cache phản hồi opaque).
+
+## Bổ sung 06/12/2026 — thẻ ảnh phủ, khung 4:3
+
+Ảnh 64px trên thẻ nhỏ quá. Chủ chọn phương án B trong Figma ("Thẻ món – ảnh to hơn", TM0 / TMA–TMD) và duyệt TMB1–TMB3 / TMBP1–TMBP3.
+
+- [x] Thẻ món tỉ lệ 4:3 (tablet 199×149, điện thoại ~174×131), ảnh phủ cả thẻ, tên + giá chữ trắng trên nền mờ tối, nhãn góc trên trái;
+      đang trong giỏ ⇒ viền cam, ẩn nhãn. Chưa có ảnh / đang tải / lỗi ⇒ ô icon phủ thẻ, chữ đen.
+- [x] Bước căn + ô xem trước ở form sửa món đổi 2:1 → 4:3; nén 640×480 (`IMAGE_ASPECT`, `IMAGE_OUTPUT` trong `src/domain/imageCrop.ts`).
+- [x] Ảnh 2:1 đã tải trước đó vẫn dùng được (`object-cover` cắt hai bên); không chuyển đổi dữ liệu.
 
 ## Tiêu chí xong
 

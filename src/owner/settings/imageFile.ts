@@ -29,7 +29,7 @@ export async function loadImage(file: Blob): Promise<LoadedImage> {
 }
 
 /**
- * Cắt khung 2:1 tại vị trí (fx, fy), thu về 640×320 và nén < 150 KB: WebP, hoặc JPEG khi trình duyệt không nén được
+ * Cắt khung 4:3 tại vị trí (fx, fy), thu về 640×480 và nén < 150 KB: WebP, hoặc JPEG khi trình duyệt không nén được
  * WebP (Safari / mọi trình duyệt trên iPhone: toBlob WebP trả PNG). Bucket nhận cả hai.
  */
 export async function renderCrop(image: LoadedImage, fx: number, fy: number): Promise<Blob> {

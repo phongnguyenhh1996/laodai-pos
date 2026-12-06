@@ -71,7 +71,7 @@ describe('ProductImageCard', () => {
     expect(screen.queryByTestId('image-pending')).toBeNull();
   });
 
-  it('chọn ảnh → bước căn 2:1 → Xong ⇒ ảnh mới chưa lưu, xem trước bằng ảnh đã cắt', async () => {
+  it('chọn ảnh → bước căn 4:3 → Xong ⇒ ảnh mới chưa lưu, xem trước bằng ảnh đã cắt', async () => {
     const drafts: ImageDraft[] = [];
     render(<Harness onDraft={(d) => drafts.push(d)} />);
     await pick(photo());
@@ -91,12 +91,12 @@ describe('ProductImageCard', () => {
     const stage = screen.getByTestId('image-crop').querySelector('.touch-none')!;
     const frame = stage.firstElementChild as HTMLElement;
     frame.getBoundingClientRect = () => ({ width: 400 }) as DOMRect;
-    // khung 400×200, ảnh 400×800 ⇒ thừa 600px dọc; kéo lên 150px ⇒ nhìn xuống 0.25
+    // khung 400×300, ảnh 400×800 ⇒ thừa 500px dọc; kéo lên 150px ⇒ nhìn xuống 0.3
     fireEvent.pointerDown(stage, { clientX: 100, clientY: 300, pointerId: 1 });
     fireEvent.pointerMove(stage, { clientX: 100, clientY: 150, pointerId: 1 });
     fireEvent.pointerUp(stage, { pointerId: 1 });
     await act(async () => void fireEvent.click(screen.getByTestId('image-crop-done')));
-    expect(renderCrop).toHaveBeenCalledWith(expect.anything(), 0.5, 0.75);
+    expect(renderCrop).toHaveBeenCalledWith(expect.anything(), 0.5, 0.8);
   });
 
   it('Hủy ở bước căn ⇒ không đổi gì', async () => {

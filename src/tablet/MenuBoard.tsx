@@ -242,6 +242,10 @@ function Tile({
 }) {
   const disabled = pending || (soldOut && !marking);
   const stepping = !!onStep && qty > 0 && !soldOut;
+  // Ảnh đã tải xong ⇒ chữ trắng trên nền mờ tối; chưa có / đang tải / lỗi ⇒ ô icon, chữ đen.
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const photo = !!image && loadedSrc === image;
+  const ink = photo ? 'text-white' : 'text-[#111]';
   const card = (
     <button
       type="button"
@@ -250,36 +254,38 @@ function Tile({
       data-testid={testId}
       data-sold-out={soldOut || undefined}
       aria-label={soldOut ? `${name} (hết)` : qty > 0 ? `${name} (${qty} trong giỏ)` : undefined}
-      className={`relative flex w-full min-w-0 flex-col gap-2 rounded-[14px] border bg-white p-2 ${stepping ? 'border-brand' : 'border-line'} text-left transition-colors duration-fast disabled:cursor-not-allowed ${
-        soldOut ? `opacity-60 ${marking ? 'hover:border-brand' : ''}` : 'hover:border-line-strong active:bg-[#f8f8f8]'
+      className={`relative block aspect-[4/3] w-full min-w-0 overflow-hidden rounded-[14px] border bg-white ${stepping ? 'border-brand' : 'border-line'} text-left transition-colors duration-fast disabled:cursor-not-allowed ${
+        soldOut ? `opacity-60 ${marking ? 'hover:border-brand' : ''}` : 'hover:border-line-strong active:brightness-95'
       } ${pending ? 'opacity-60' : ''}`}
     >
-      {qty > 0 && !soldOut && !stepping && (
-        <span
-          aria-hidden
-          className="num absolute right-3 top-3 z-[1] flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-white"
-          data-testid={`${testId}-qty`}
-        >
-          {qty}
-        </span>
-      )}
-      <TileImage key={image ?? ''} src={image} combo={combo} stepping={stepping} soldOut={soldOut} testId={testId} />
-      <span className="flex w-full flex-col gap-1.5 px-1 pb-1">
-        <span className="line-clamp-2 text-sm font-medium leading-[18px] text-[#111]">{name}</span>
-        <span className="flex min-w-0 items-center gap-1.5">
+      <TileImage key={image ?? ''} src={image} combo={combo} soldOut={soldOut} testId={testId} onLoaded={() => setLoadedSrc(image)} />
+      {photo && <span aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-b from-black/0 to-black/[.78]" />}
+      {!stepping && (
+        <span className="absolute left-2 top-2 flex max-w-[calc(100%-48px)]">
           {soldOut ? (
             <Badge tone="red" testId={`${testId}-soldout`}>
               Hết
             </Badge>
           ) : (
-            <Badge tone={combo ? 'orange' : 'gray'} className={`min-w-0 truncate ${combo ? '' : '!bg-[#f1f1f1]'}`}>
+            <Badge tone={combo ? 'orange' : 'gray'} className={`min-w-0 truncate ${combo ? '!bg-brand !text-white' : '!bg-white/[.92] !text-[#111]'}`}>
               {tag}
             </Badge>
           )}
-          <span className="flex-1" />
-          <span className={`num shrink-0 text-sm font-bold leading-[18px] ${soldOut ? 'text-[#888] line-through' : 'text-[#111]'}`} data-testid={`${testId}-price`}>
-            {formatVnd(price)}
-          </span>
+        </span>
+      )}
+      {qty > 0 && !soldOut && !stepping && (
+        <span
+          aria-hidden
+          className="num absolute right-2 top-2 z-[1] flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-white"
+          data-testid={`${testId}-qty`}
+        >
+          {qty}
+        </span>
+      )}
+      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-1 px-3 pb-2.5">
+        <span className={`line-clamp-2 text-sm font-semibold leading-[18px] ${ink}`}>{name}</span>
+        <span className={`num text-[15px] font-bold leading-[19px] ${soldOut ? `line-through ${photo ? 'text-white' : 'text-[#888]'}` : ink}`} data-testid={`${testId}-price`}>
+          {formatVnd(price)}
         </span>
       </span>
     </button>
@@ -288,7 +294,7 @@ function Tile({
   return (
     <div className="relative min-w-0">
       {card}
-      <span className="absolute left-1/2 top-5 z-[1] flex -translate-x-1/2 items-center gap-1 rounded-xl bg-white p-1 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
+      <span className="absolute left-1/2 top-5 z-[1] flex -translate-x-1/2 md:top-[34px] items-center gap-1 rounded-xl bg-white p-1 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
         <button type="button" className={`${TILE_STEP_BTN} bg-[#f3f3f3] text-[#111] hover:bg-[#e9e9e9]`} onClick={() => onStep(-1)} aria-label={`Bớt ${name}`} data-testid={`${testId}-minus`}>
           <Minus aria-hidden className="h-4 w-4" strokeWidth={2.2} />
         </button>
@@ -304,15 +310,14 @@ function Tile({
 }
 
 /**
- * Ô ảnh 64 của thẻ món. Ảnh đè lên ô icon và chỉ hiện khi đã tải xong; đang tải / lỗi ⇒ vẫn thấy ô icon
- * (đang −/+ thì nền cam nhạt). `key` theo URL nên đổi ảnh thì trạng thái tải bắt đầu lại.
+ * Ảnh phủ cả thẻ món (khung 4:3, Figma TMB1 / TMBP1). Ảnh đè lên ô icon và chỉ hiện khi đã tải xong; đang tải / lỗi ⇒ vẫn
+ * thấy ô icon. `key` theo URL nên đổi ảnh thì trạng thái tải bắt đầu lại.
  */
-function TileImage({ src, combo, stepping, soldOut, testId }: { src: string | null; combo?: boolean; stepping: boolean; soldOut: boolean; testId: string }) {
+function TileImage({ src, combo, soldOut, testId, onLoaded }: { src: string | null; combo?: boolean; soldOut: boolean; testId: string; onLoaded: () => void }) {
   const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading');
-  const box = 'h-16 w-full rounded-[10px]';
   return (
-    <span aria-hidden className={`relative block overflow-hidden ${box}`}>
-      {stepping ? <span className={`block bg-[#ffeee7] ${box}`} /> : <ItemThumb combo={combo} tint className={box} iconClass="h-[26px] w-[26px]" />}
+    <span aria-hidden className="absolute inset-0 block">
+      <ItemThumb combo={combo} tint className="h-full w-full rounded-none pb-10" iconClass="h-8 w-8" />
       {src && state !== 'error' && (
         <img
           src={src}
@@ -321,7 +326,10 @@ function TileImage({ src, combo, stepping, soldOut, testId }: { src: string | nu
           decoding="async"
           crossOrigin="anonymous"
           draggable={false}
-          onLoad={() => setState('loaded')}
+          onLoad={() => {
+            setState('loaded');
+            onLoaded();
+          }}
           onError={() => setState('error')}
           data-testid={`${testId}-image`}
           data-state={state}

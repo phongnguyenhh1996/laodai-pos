@@ -27,7 +27,7 @@ interface Job {
   tablet_name: string;
 }
 
-/** Form sửa món: chọn file ảnh mẫu → căn 2:1 → Xong (chưa lưu). */
+/** Form sửa món: chọn file ảnh mẫu → căn 4:3 → Xong (chưa lưu). */
 function chooseImage() {
   cy.get(tid('image-file')).selectFile('cypress/fixtures/anh-mon.png', { force: true });
   cy.get(tid('image-crop')).should('be.visible').and('contain.text', 'Căn ảnh món');
@@ -112,7 +112,7 @@ describe('M. Cài đặt', () => {
     });
   });
 
-  it('ảnh món: chủ chọn ảnh → căn 2:1 → Lưu ⇒ ảnh hiện ở danh sách; đổi ảnh xóa file cũ; gỡ ảnh xóa hết', () => {
+  it('ảnh món: chủ chọn ảnh → căn 4:3 → Lưu ⇒ ảnh hiện ở danh sách; đổi ảnh xóa file cũ; gỡ ảnh xóa hết', () => {
     cy.viewport(390, 844);
     cy.activateTablet('B');
     const id = SEED.products.xoiGa;
@@ -126,7 +126,7 @@ describe('M. Cài đặt', () => {
     cy.get(tid('image-preview'))
       .should('have.attr', 'src')
       .and('match', new RegExp(`/storage/v1/object/public/product-images/products/${id}/[0-9a-f-]+\\.webp$`));
-    cy.get(tid('image-preview')).should(($i) => expect(($i[0] as HTMLImageElement).naturalWidth).to.eq(640));
+    cy.get(tid('image-preview')).should(($i) => expect([($i[0] as HTMLImageElement).naturalWidth, ($i[0] as HTMLImageElement).naturalHeight]).to.deep.eq([640, 480]));
     cy.task<Img>('db:productImage', id).then((first) => {
       expect(first.files).to.deep.eq([first.image_path]);
 

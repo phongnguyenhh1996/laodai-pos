@@ -15,7 +15,7 @@ Ba quyết định cũ bị chạm tới: server là nguồn sự thật ([0001]
 - Đường dẫn **bất biến**, mới mỗi lần thay: `products/<product_id>/<uuid>.webp` (hoặc `.jpg`). Thay / gỡ thành công ⇒ xóa file cũ ngay.
   Đổi `image_path` là một lần sửa món bình thường của chủ (ghi `audit_log`, tăng `live_pulse`).
 - Chỉ vai trò `owner` được ghi / xóa object của bucket. Ai cũng đọc được qua URL công khai.
-- Ảnh nén trên máy chủ trước khi tải: 640×320 WebP, < 150 KB. Máy không nén được WebP (Safari và mọi trình duyệt trên
+- Ảnh nén trên máy chủ trước khi tải: 640×480 WebP (khung 4:3; trước 06/12/2026 là 640×320, khung 2:1 — đổi khi thẻ món chuyển sang ảnh phủ cả thẻ, ảnh cũ vẫn hiện, bị cắt hai bên), < 150 KB. Máy không nén được WebP (Safari và mọi trình duyệt trên
   iPhone: `canvas.toBlob('image/webp')` trả PNG) thì nén **JPEG**, cùng kích thước và giới hạn, đuôi `.jpg`.
   Bucket chặn file > 150 KB và loại khác `image/webp` / `image/jpeg`.
 - Trình duyệt cache ảnh kiểu **cache-first** (workbox, tối đa ~200 ảnh).
@@ -34,7 +34,7 @@ Ba quyết định cũ bị chạm tới: server là nguồn sự thật ([0001]
 ## Phương án đã loại
 - Chỉ nhận WebP: chủ dùng iPhone không tải được ảnh nào (đã gặp thật, migration `…_product_images_jpeg`).
 - Tự nén WebP bằng thư viện wasm khi trình duyệt không nén được: thêm vài trăm KB và một phụ thuộc chỉ để giữ một đuôi
-  file; JPEG 640×320 vẫn dưới 150 KB và mọi trình duyệt đều đọc được.
+  file; JPEG 640×480 vẫn dưới 150 KB và mọi trình duyệt đều đọc được.
 - Base64 trong cột `products`: danh mục nặng lên nhiều lần, tải lại mỗi lần đồng bộ, phình bản sao lưu.
 - Bucket riêng tư + URL ký: URL hết hạn làm hỏng cache, mà ảnh món không có gì bí mật.
 - Ghi đè cùng một đường dẫn mỗi món: tablet giữ ảnh cũ trong cache cho đến khi hết hạn.

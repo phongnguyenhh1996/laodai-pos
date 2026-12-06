@@ -13,24 +13,24 @@ describe('checkImageInput', () => {
   });
 });
 
-describe('coverCrop (khung 2:1)', () => {
+describe('coverCrop (khung 4:3)', () => {
   it('ảnh dọc / vuông: giữ hết bề ngang, cắt bớt chiều cao, mặc định giữa', () => {
-    expect(coverCrop(1000, 1000)).toEqual({ sx: 0, sy: 250, sw: 1000, sh: 500 });
-    expect(coverCrop(3000, 4000)).toEqual({ sx: 0, sy: 1250, sw: 3000, sh: 1500 });
+    expect(coverCrop(1000, 1000)).toEqual({ sx: 0, sy: 125, sw: 1000, sh: 750 });
+    expect(coverCrop(3000, 4000)).toEqual({ sx: 0, sy: 875, sw: 3000, sh: 2250 });
   });
 
   it('ảnh rất ngang: giữ hết chiều cao, cắt bớt bề ngang', () => {
-    expect(coverCrop(4000, 1000)).toEqual({ sx: 1000, sy: 0, sw: 2000, sh: 1000 });
+    expect(coverCrop(4000, 1500)).toEqual({ sx: 1000, sy: 0, sw: 2000, sh: 1500 });
   });
 
-  it('ảnh đúng 2:1: không cắt gì, kéo cũng không lệch', () => {
-    expect(coverCrop(1280, 640, 0, 1)).toEqual({ sx: 0, sy: 0, sw: 1280, sh: 640 });
+  it('ảnh đúng 4:3: không cắt gì, kéo cũng không lệch', () => {
+    expect(coverCrop(1280, 960, 0, 1)).toEqual({ sx: 0, sy: 0, sw: 1280, sh: 960 });
   });
 
   it('vị trí 0 / 1 là sát mép, ngoài khoảng bị chặn lại', () => {
     expect(coverCrop(1000, 1000, 0.5, 0).sy).toBe(0);
-    expect(coverCrop(1000, 1000, 0.5, 1).sy).toBe(500);
-    expect(coverCrop(1000, 1000, 0.5, 7).sy).toBe(500);
+    expect(coverCrop(1000, 1000, 0.5, 1).sy).toBe(250);
+    expect(coverCrop(1000, 1000, 0.5, 7).sy).toBe(250);
     expect(coverCrop(4000, 1000, -1, 0.5).sx).toBe(0);
   });
 
@@ -40,10 +40,10 @@ describe('coverCrop (khung 2:1)', () => {
 });
 
 describe('coverSize', () => {
-  it('ảnh phủ kín khung rộng 1, cao 0.5', () => {
+  it('ảnh phủ kín khung rộng 1, cao 0.75', () => {
     expect(coverSize(1000, 1000)).toEqual({ w: 1, h: 1 });
-    expect(coverSize(4000, 1000)).toEqual({ w: 2, h: 0.5 });
-    expect(coverSize(1280, 640)).toEqual({ w: 1, h: 0.5 });
+    expect(coverSize(4000, 1500)).toEqual({ w: 2, h: 0.75 });
+    expect(coverSize(1280, 960)).toEqual({ w: 1, h: 0.75 });
   });
 });
 
