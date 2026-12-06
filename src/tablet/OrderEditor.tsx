@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
-import { ArrowLeftRight, Banknote, Bike, ChefHat, ChevronRight, ChevronUp, Check, MapPin, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { ArrowLeftRight, Banknote, Bike, ChefHat, ChevronUp, Check, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { v7 as uuidv7 } from 'uuid';
 import {
   addCombo,
@@ -13,26 +13,21 @@ import {
   newDraft,
   replaceWithCombo,
   replaceWithProduct,
-  setCustomer,
   setDineType,
-  setShipMode,
   stepLineQty,
   switchPoint,
   toDraftCustomer,
-  toggleShipFee,
-  toggleShipPayout,
   withShipDefaults,
   type CartDraft,
   type DraftCustomer,
 } from '@/domain/cart';
 import { DELETE_REASON_LABELS } from '@/domain/audit';
-import { customerLabel } from '@/domain/debt';
 import { soldOutAt, tabletPoints, type SoldOutSet } from '@/domain/catalog';
 import { formatVnd } from '@/domain/money';
 import { shipProblem } from '@/domain/orderWrite';
-import { SHIP_FEES, SHIP_PAYOUTS, lineTotal, orderTotal, selectableToppings, shipFeeLabel } from '@/domain/pricing';
+import { lineTotal, orderTotal, selectableToppings } from '@/domain/pricing';
 import { businessDate } from '@/domain/time';
-import { DINE_LABELS, SHIP_MODE_LABELS, type Combo, type DeleteReason, type DineType, type Order, type Point, type Product, type ShipMode, type Topping } from '@/domain/types';
+import { DINE_LABELS, type Combo, type DeleteReason, type DineType, type Order, type Point, type Product, type Topping } from '@/domain/types';
 import { pos } from '@/lib/pos';
 import { Splash, errorMessage } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
@@ -40,8 +35,7 @@ import { Badge, FIELD, FIELD_ICON, IconTile, ItemThumb, PayMethodTile, Segmented
 import { MenuBoard } from './MenuBoard';
 import { Notice, Sheet, useTablet, type LeaveGuard } from './parts';
 import { useDebtBook } from './debt';
-import { ShipCustomerPicker } from './ShipCustomer';
-import { ShipSheet } from './ShipSheet';
+import { ShipSheet, ShipSummary } from './ShipSheet';
 import { ReprintKitchenButton } from './PrinterStatus';
 import type { ToastTone } from './Toast';
 import { CartPay, DebtSheet, type ConfirmPay, type PayMethod, type PayOrder } from './CartPay';
@@ -52,8 +46,6 @@ const DINE_TYPES: ReadonlyArray<{ id: DineType; Icon: typeof ShoppingBag }> = [
   { id: 'takeaway', Icon: ShoppingBag },
   { id: 'delivery', Icon: Bike },
 ];
-
-const SHIP_MODES: readonly ShipMode[] = ['shop', 'external'];
 
 const DELETE_REASONS = (['mistake', 'customer_left', 'customer_changed', 'other'] as const).map((id) => ({ id, label: DELETE_REASON_LABELS[id] }));
 
@@ -123,7 +115,7 @@ export function OrderEditor({
   const [markingPending, setMarkingPending] = useState<string | null>(null);
   /** Đang gõ địa chỉ: chưa tự lưu (mỗi lần đổi địa chỉ đơn ship là một tin Telegram), lưu khi rời ô. */
   const [typingAddress, setTypingAddress] = useState(false);
-  /** Điện thoại: bảng nhập địa chỉ / khách đơn ship đang mở (cũng tạm dừng tự lưu như đang gõ địa chỉ). */
+  /** Bảng giao hàng đang mở. Thay đổi trong bảng tự lưu như giỏ (trừ lúc đang gõ địa chỉ). */
   const [shipOpen, setShipOpen] = useState(false);
   const isTablet = useIsTablet();
   const busyRef = useRef(false);
@@ -188,13 +180,13 @@ export function OrderEditor({
 
   const autoPending = !!saved && !!draft && !draftProblem(draft) && draftChanged(draft, saved);
   useEffect(() => {
-    if (!autoPending || typingAddress || shipOpen) return;
+    if (!autoPending || typingAddress) return;
     const t = setTimeout(() => {
       flushAuto().catch((e) => setError(errorMessage(e)));
     }, AUTOSAVE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoPending, draft, typingAddress, shipOpen]);
+  }, [autoPending, draft, typingAddress]);
 
   // Tablet tắt màn / chuyển app giữa chừng: ghi luôn phần đang chờ. Rời giỏ (vd. nút Back của trình duyệt) cũng vậy.
   useEffect(() => {
@@ -519,82 +511,20 @@ export function OrderEditor({
   };
   const cartQty = (productId: string) => d.items.reduce((s, it) => s + (it.product_id === productId ? it.qty : 0), 0);
 
-  const chip = (on: boolean) =>
-    `flex h-9 min-w-0 flex-1 items-center justify-center rounded-xl px-2 text-sm font-semibold leading-[18px] transition-colors duration-fast ${
-      on ? 'border-[1.5px] border-brand bg-[#ffeee7] text-[#c2380a]' : 'border border-line bg-white text-[#111] hover:border-[#cfcfcf]'
-    }`;
-  /** Hàng chọn mức tiền (Figma BH6 / BH7): nhãn 84 bên trái, 4 chip chia đều. */
-  const amountRow = (title: string, titleTestId: string | undefined, extra: ReactNode, chips: ReactNode) => (
-    <div className="flex shrink-0 flex-col gap-1">
-      <div className="flex items-center gap-2">
-        <span className="w-[84px] shrink-0 text-[13px] font-semibold leading-[17px] text-[#6d6d6d]" data-testid={titleTestId}>
-          {title}
-        </span>
-        <div className="flex min-w-0 flex-1 gap-2" role="group" aria-label={title}>
-          {chips}
-        </div>
-      </div>
-      {extra}
-    </div>
-  );
-
   const dineSegment = (
     <Segmented
       stretch
       className="shrink-0"
       label="Tại chỗ / Mang về / Ship"
       value={d.dine_type}
-      onChange={(t) => edit((x) => setDineType(x, t))}
+      onChange={(t) => {
+        edit((x) => setDineType(x, t));
+        // Bấm Ship mà đơn chưa có địa chỉ ⇒ mở luôn Bảng giao hàng.
+        if (t !== 'delivery') setShipOpen(false);
+        else if (d.dine_type !== 'delivery' && !d.address.trim()) setShipOpen(true);
+      }}
       options={DINE_TYPES.map(({ id, Icon }) => ({ key: id, label: DINE_LABELS[id], icon: Icon, testId: `order-dine-${id}` }))}
     />
-  );
-
-  const shipFields = isShip && (
-    <>
-      <Segmented
-        stretch
-        small
-        className="shrink-0"
-        label="Kiểu ship"
-        value={d.ship_mode}
-        onChange={(m) => edit((x) => setShipMode(x, m))}
-        options={SHIP_MODES.map((m) => ({ key: m, label: SHIP_MODE_LABELS[m], testId: `order-ship-mode-${m}` }))}
-      />
-      {/* Bấm lại mức đang chọn ⇒ bỏ phí. */}
-      {amountRow(
-        feeNoun,
-        'order-ship-fee-title',
-        null,
-        SHIP_FEES.map((fee) => (
-          <button
-            key={fee}
-            type="button"
-            aria-pressed={d.ship_fee === fee}
-            onClick={() => edit((x) => toggleShipFee(x, fee))}
-            className={chip(d.ship_fee === fee)}
-            data-testid={`order-ship-fee-${fee}`}
-          >
-            {shipFeeLabel(fee)}
-          </button>
-        )),
-      )}
-      {/* Bắt buộc chọn: bấm lại mức đang chọn không bỏ được. Không cộng vào tổng đơn. */}
-      {external &&
-        amountRow(
-          'Trả shipper (tiền két)',
-          undefined,
-          noPayout && (
-            <span className="pl-[92px] text-[13px] font-medium text-[#b91c1c]" data-testid="order-payout-missing">
-              Chưa chọn tiền trả shipper
-            </span>
-          ),
-          SHIP_PAYOUTS.map((v) => (
-            <button key={v} type="button" aria-pressed={payout === v} onClick={() => edit((x) => toggleShipPayout(x, v))} className={chip(payout === v)} data-testid={`order-ship-payout-${v}`}>
-              {shipFeeLabel(v)}
-            </button>
-          )),
-        )}
-    </>
   );
 
   const labelField = (
@@ -862,55 +792,8 @@ export function OrderEditor({
             <div className="contents md:flex md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto">
               <div className="contents md:flex md:shrink-0 md:flex-col md:gap-2.5 md:px-4 md:py-3.5">
                 {dineSegment}
-                {shipFields}
-                {/* Điện thoại: chỉ một dòng bấm để mở bảng nhập địa chỉ / khách (không bật bàn phím khi chọn Ship). */}
-                {isShip && !isTablet && (
-                  <button
-                    type="button"
-                    className="flex min-h-[44px] shrink-0 items-center gap-3 rounded-xl border border-line-strong bg-surface px-3 text-left"
-                    onClick={() => setShipOpen(true)}
-                    data-testid="order-ship-details"
-                  >
-                    <MapPin aria-hidden className={`h-5 w-5 shrink-0 ${noAddress ? 'text-danger-strong' : 'text-ink-subtle'}`} />
-                    {noAddress ? (
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-danger-strong" data-testid="order-address-missing">
-                        Địa chỉ, khách — bấm để nhập
-                      </span>
-                    ) : (
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium" data-testid="order-ship-summary">
-                        {d.address.trim()}
-                        {d.customer && <span className="text-ink-subtle"> · {customerLabel(d.customer)}</span>}
-                      </span>
-                    )}
-                    <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-ink-subtle" />
-                  </button>
-                )}
-                {isShip && isTablet && <ShipCustomerPicker book={book} customer={d.customer} autoFocus={!d.address} onChange={(c) => edit((x) => setCustomer(x, c))} />}
-                {isShip && isTablet && (
-                  <label className="flex shrink-0 flex-col gap-1">
-                    <span className="relative">
-                      <MapPin aria-hidden className={FIELD_ICON} />
-                      <input
-                        className={`${FIELD} pl-[39px]`}
-                        aria-label="Địa chỉ giao"
-                        aria-invalid={noAddress}
-                        placeholder={d.customer?.phone ? 'Địa chỉ giao (bắt buộc)' : 'Địa chỉ giao, SĐT (bắt buộc)'}
-                        maxLength={200}
-                        autoFocus={!d.address && !!d.customer}
-                        value={d.address}
-                        onChange={(e) => edit((x) => ({ ...x, address: e.target.value }))}
-                        onFocus={() => setTypingAddress(true)}
-                        onBlur={() => setTypingAddress(false)}
-                        data-testid="order-address"
-                      />
-                    </span>
-                    {noAddress && (
-                      <span className="text-[13px] font-medium text-[#b91c1c]" data-testid="order-address-missing">
-                        Nhập địa chỉ giao để lưu đơn ship
-                      </span>
-                    )}
-                  </label>
-                )}
+                {/* Mọi thông tin ship gom vào một dòng tóm tắt, bấm mở Bảng giao hàng (Figma GB1–GB3 / GBP1–GBP3). */}
+                {isShip && <ShipSummary draft={d} onOpen={() => setShipOpen(true)} />}
                 <span className={`${cartOpen ? 'contents' : 'hidden'} md:contents`}>{labelField}</span>
               </div>
               {cartLines}
@@ -972,18 +855,17 @@ export function OrderEditor({
         )}
       </aside>
 
-      {shipOpen && isShip && !isTablet && (
+      {shipOpen && isShip && (
         <ShipSheet
-          address={d.address}
-          customer={d.customer}
+          draft={d}
           book={book}
-          shipFee={shipFee}
-          shipMode={shipMode}
-          payout={payout}
-          total={total}
-          onAddress={(v) => edit((x) => ({ ...x, address: v }))}
-          onCustomer={(c) => edit((x) => setCustomer(x, c))}
-          onClose={() => setShipOpen(false)}
+          subtitle={`${saved ? `#${saved.code}` : 'Đơn mới'} · tổng ${formatVnd(total)}`}
+          onEdit={edit}
+          onTypingAddress={setTypingAddress}
+          onClose={() => {
+            setTypingAddress(false);
+            setShipOpen(false);
+          }}
         />
       )}
 

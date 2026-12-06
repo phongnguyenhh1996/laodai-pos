@@ -140,23 +140,25 @@ describe('tạo đơn & thanh toán', () => {
     expect(tid('order-total')).toHaveTextContent('43.000');
   });
 
-  it('đơn ship (điện thoại): chọn Ship không mở bàn phím; địa chỉ nhập trong bảng Giao hàng; chưa có địa chỉ thì không lưu được', async () => {
+  it('đơn ship: chọn Ship mà chưa có địa chỉ ⇒ tự mở Bảng giao hàng; đóng được khi thiếu địa chỉ nhưng giỏ không lưu được', async () => {
     await startShift();
     await newOrder();
     expect(screen.queryByTestId('order-ship-details')).toBeNull();
     addProduct(XOI_GA.id, [TRUNG.id]);
     click('order-dine-delivery');
     expect(tid('order-dine-delivery')).toHaveAttribute('aria-pressed', 'true');
-    expect(document.activeElement).toBe(document.body); // không ô nào focus ⇒ bàn phím không che thực đơn
-    expect(screen.queryByTestId('order-address')).toBeNull();
-    expect(tid('order-address-missing')).toBeInTheDocument();
+    expect(tid('ship-sheet')).toBeInTheDocument();
+    expect(tid('ship-customer-search')).toHaveFocus(); // khách trước, chọn xong mới điền địa chỉ
+    expect(tid('ship-sheet-address-missing')).toBeInTheDocument();
+    click('ship-sheet-done'); // không có "Hủy", thiếu địa chỉ vẫn đóng được
+    expect(screen.queryByTestId('ship-sheet')).toBeNull();
+    expect(screen.queryByTestId('order-address')).toBeNull(); // trong giỏ chỉ còn dòng tóm tắt
+    expect(tid('order-address-missing')).toHaveTextContent('Chưa có địa chỉ — bấm để nhập');
     expect(tid('order-save')).toBeDisabled();
     expect(tid('order-pay-exact')).toBeDisabled();
 
     click('order-ship-details');
     expect(tid('ship-sheet')).toBeInTheDocument();
-    expect(tid('ship-customer-search')).toHaveFocus(); // khách trước, chọn xong mới điền địa chỉ
-    expect(tid('ship-sheet-done')).toBeDisabled(); // địa chỉ bắt buộc
     fireEvent.change(tid('order-address'), { target: { value: '  12 Lê Lợi – 0909 123 456 ' } });
     click('ship-sheet-done');
     expect(screen.queryByTestId('ship-sheet')).toBeNull();
@@ -175,8 +177,7 @@ describe('tạo đơn & thanh toán', () => {
     await startShift();
     await newOrder();
     addProduct(XOI_GA.id, []);
-    click('order-dine-delivery');
-    click('order-ship-details');
+    click('order-dine-delivery'); // chưa có địa chỉ ⇒ Bảng giao hàng tự mở
     fireEvent.change(tid('ship-customer-search'), { target: { value: 'hoa' } });
     click('customer-suggest-c-hoa');
     expect(tid('ship-customer-label')).toHaveTextContent('Cô Hoa (20 Lê Lợi)');
@@ -204,8 +205,7 @@ describe('tạo đơn & thanh toán', () => {
     await startShift();
     await newOrder();
     addProduct(XOI_GA.id, []);
-    click('order-dine-delivery');
-    click('order-ship-details');
+    click('order-dine-delivery'); // chưa có địa chỉ ⇒ Bảng giao hàng tự mở
     fireEvent.change(tid('ship-customer-search'), { target: { value: '0912 345 678' } });
     click('ship-customer-new');
     expect(tid('ship-customer-new-phone')).toHaveValue('0912 345 678');
@@ -229,8 +229,7 @@ describe('tạo đơn & thanh toán', () => {
     await startShift();
     await newOrder();
     addProduct(XOI_GA.id, []);
-    click('order-dine-delivery');
-    click('order-ship-details');
+    click('order-dine-delivery'); // chưa có địa chỉ ⇒ Bảng giao hàng tự mở
     fireEvent.change(tid('order-address'), { target: { value: '12 Lê Lợi' } });
     click('ship-sheet-done');
     click('order-dine-takeaway');
@@ -268,10 +267,10 @@ describe('tạo đơn & thanh toán', () => {
     expect(screen.getAllByTestId(/^order-ship-fee-\d+$/).filter((b) => b.getAttribute('aria-pressed') === 'true')).toHaveLength(0);
 
     click('order-ship-fee-10000');
-    click('order-ship-details');
-    expect(tid('ship-sheet-summary')).toHaveTextContent('Quán ship · phí đang chọn +10.000 · tổng 25.000');
+    expect(tid('ship-sheet-summary')).toHaveTextContent('Đơn mới · tổng 25.000');
     fireEvent.change(tid('order-address'), { target: { value: '12 Lê Lợi' } });
     click('ship-sheet-done');
+    expect(tid('order-ship-summary-mode')).toHaveTextContent('Quán ship · phí 10k');
     click('order-pay-exact');
     expect(await screen.findByTestId('toast')).toHaveTextContent('Đã thu 25.000');
     const create = server.ops.find((op) => op.kind === 'create_order')!;
@@ -296,28 +295,34 @@ describe('tạo đơn & thanh toán', () => {
     expect(tid(`queue-ship-fee-${o.id}`)).toHaveTextContent('+5k ship');
 
     click(`queue-card-${o.id}`);
-    expect(await screen.findByTestId('order-ship-fee-5000')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByTestId('order-ship-summary-mode')).toHaveTextContent('Quán ship · phí 5k');
+    expect(screen.queryByTestId('ship-sheet')).toBeNull(); // đã có địa chỉ ⇒ không tự mở bảng
+    click('order-ship-details');
+    expect(tid('order-ship-fee-5000')).toHaveAttribute('aria-pressed', 'true');
     expect(tid('order-autosave')).toHaveAttribute('data-state', 'saved'); // mở lại không bị coi là đã sửa
-    click('order-ship-fee-20000');
+    click('order-ship-fee-20000'); // tự lưu ngay cả khi bảng còn mở
     await waitFor(() => expect(server.order(o.id)).toMatchObject({ ship_fee: 20_000, total: 35_000 }), { timeout: 3000 });
     const upd = server.ops.filter((op) => op.kind === 'update_order');
     expect(upd).toHaveLength(1);
     expect(upd[0].payload).toMatchObject({ ship_fee: 20_000, total: 35_000 });
   });
 
-  it('tablet: hàng phí ship + ô khách / địa chỉ ngay trong cột giỏ (không có bảng Giao hàng)', async () => {
+  it('tablet: cũng dùng Bảng giao hàng (tự mở khi chọn Ship), trong cột giỏ chỉ còn dòng tóm tắt', async () => {
     const restore = asTablet();
     try {
       await startShift();
       await newOrder();
       addProduct(XOI_GA.id); // 25.000
       click('order-dine-delivery');
-      expect(screen.queryByTestId('order-ship-details')).toBeNull();
+      expect(tid('ship-sheet')).toBeInTheDocument();
       expect(tid('ship-customer-search')).toHaveFocus();
       click('order-ship-fee-20000');
       expect(tid('order-ship-fee')).toHaveTextContent('20.000');
       expect(tid('order-total')).toHaveTextContent('45.000');
       fireEvent.change(tid('order-address'), { target: { value: '12 Lê Lợi' } });
+      click('ship-sheet-done');
+      expect(screen.queryByTestId('order-address')).toBeNull();
+      expect(tid('order-ship-summary')).toHaveTextContent('12 Lê Lợi');
       click('order-save');
       await cartIsNew();
       expect(server.openOrders()[0]).toMatchObject({ dine_type: 'delivery', address: '12 Lê Lợi', ship_fee: 20_000, total: 45_000 });
@@ -331,9 +336,7 @@ describe('tạo đơn & thanh toán', () => {
     await newOrder();
     addProduct(XOI_XEO.id); // 15.000
     click('order-dine-delivery');
-    click('order-ship-details');
     fireEvent.change(tid('order-address'), { target: { value: '12 Lê Lợi' } });
-    click('ship-sheet-done');
     // Đầu ca: Quán ship, chưa chọn phí, không có hàng trả shipper.
     expect(tid('order-ship-mode-shop')).toHaveAttribute('aria-pressed', 'true');
     expect(tid('order-ship-fee-title')).toHaveTextContent('Phí ship');
@@ -345,6 +348,10 @@ describe('tạo đơn & thanh toán', () => {
     expect(screen.getAllByTestId(/^order-ship-payout-\d+$/).map((b) => b.textContent)).toEqual(['+5k', '+10k', '+15k', '+20k']);
     expect(tid('order-payout-missing')).toHaveTextContent('Chưa chọn tiền trả shipper');
     for (const b of ['order-pay-exact', 'order-pay-cash', 'order-pay-transfer', 'order-pay-debt', 'order-serve', 'order-save']) expect(tid(b)).toBeDisabled();
+    click('ship-sheet-done');
+    expect(tid('order-ship-summary-mode')).toHaveTextContent('Shipper ngoài · chưa chọn trả ship');
+    expect(tid('ship-summary-payout-missing')).toBeInTheDocument();
+    click('order-ship-details');
 
     click('order-ship-fee-5000');
     click('order-ship-payout-10000');
@@ -353,9 +360,10 @@ describe('tạo đơn & thanh toán', () => {
     expect(screen.queryByTestId('order-payout-missing')).toBeNull();
     expect(tid('cart-total')).toHaveTextContent('20.000'); // 15.000 + phụ thu 5.000, không cộng trả shipper
     expect(tid('cart-ship-breakdown')).toHaveTextContent('15.000 + phụ thu 5.000 · trả ship 10.000');
-    click('order-ship-details');
-    expect(tid('ship-sheet-summary')).toHaveTextContent('Shipper ngoài · phụ thu +5.000 · trả shipper 10.000 · tổng 20.000');
+    expect(tid('ship-sheet-summary')).toHaveTextContent('Đơn mới · tổng 20.000');
     click('ship-sheet-done');
+    expect(tid('order-ship-summary-mode')).toHaveTextContent('Shipper ngoài · phụ thu 5k · trả ship 10k');
+    expect(screen.queryByTestId('ship-summary-payout-missing')).toBeNull();
 
     click('order-pay-cash');
     await screen.findByTestId('cart-pay');
@@ -377,12 +385,11 @@ describe('tạo đơn & thanh toán', () => {
     await newOrder();
     addProduct(XOI_XEO.id);
     click('order-dine-delivery');
-    click('order-ship-details');
     fireEvent.change(tid('order-address'), { target: { value: '12 Lê Lợi' } });
-    click('ship-sheet-done');
     click('order-ship-mode-external');
     click('order-ship-fee-5000');
     click('order-ship-payout-15000');
+    click('ship-sheet-done');
     click('order-pay-exact'); // đã thanh toán ⇒ tablet không còn thấy đơn, mặc định vẫn lấy từ server
     expect(await screen.findByTestId('toast')).toHaveTextContent('Đã thu 20.000');
 

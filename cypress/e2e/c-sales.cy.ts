@@ -330,20 +330,30 @@ describe('C. Bán hàng', () => {
     });
   });
 
-  it('C18: điện thoại 390×844, đơn ship có phí: bấm Ship không bật bàn phím; phí cộng vào tổng; bảng địa chỉ; TM · CK · Ghi nợ một hàng', () => {
+  it('C18: điện thoại 390×844, đơn ship có phí: bấm Ship tự mở Bảng giao hàng; phí cộng vào tổng; dòng tóm tắt; TM · CK · Ghi nợ một hàng', () => {
     cy.viewport(390, 844);
     cy.openShift('Lan');
     cy.newOrder();
     cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click(); // 31.000
     cy.get(tid('order-dine-delivery')).click();
-    cy.document().its('activeElement.tagName').should('not.be.oneOf', ['INPUT', 'TEXTAREA']);
+    // Chưa có địa chỉ ⇒ Bảng giao hàng tự mở; khách trước, chọn xong mới điền địa chỉ.
+    cy.get(tid('ship-sheet')).should('be.visible');
+    cy.get(tid('ship-customer-search')).should('be.focused');
+    cy.get(tid('ship-sheet-done')).click(); // thiếu địa chỉ vẫn đóng được
     cy.get(tid('order-address-missing')).should('be.visible');
+    cy.get(tid('order-save')).should('be.disabled');
+    cy.get(tid('order-ship-details')).click();
 
     cy.get(tid('order-ship-fee-10000')).click().should('have.attr', 'aria-pressed', 'true');
-    cy.get(tid('order-pay-exact')).should('contain.text', '41.000');
+    cy.get(tid('ship-sheet-summary')).should('contain.text', '41.000');
     cy.get(tid('order-ship-fee-10000')).click().should('have.attr', 'aria-pressed', 'false'); // bấm lại = bỏ phí
-    cy.get(tid('order-pay-exact')).should('contain.text', '31.000');
+    cy.get(tid('ship-sheet-summary')).should('contain.text', '31.000');
     cy.get(tid('order-ship-fee-15000')).click();
+    cy.get(tid('ship-sheet-summary')).should('contain.text', '46.000');
+    cy.get(tid('order-address')).type('12 Lê Lợi');
+    cy.get(tid('ship-sheet-done')).click();
+    cy.get(tid('order-ship-summary')).should('contain.text', '12 Lê Lợi');
+    cy.get(tid('order-ship-summary-mode')).should('have.text', 'Quán ship · phí 15k');
     cy.get(tid('order-pay-exact')).should('contain.text', '46.000');
 
     // Hàng TM · CK · Ghi nợ nằm trên một hàng; Đã ra món + Tạo đơn một hàng; chữ không bị cắt.
@@ -363,13 +373,6 @@ describe('C. Bán hàng', () => {
       });
     }
 
-    cy.get(tid('order-ship-details')).click();
-    cy.get(tid('ship-sheet-summary')).should('contain.text', '+15.000').and('contain.text', '46.000');
-    cy.get(tid('ship-sheet-done')).should('be.disabled');
-    cy.get(tid('ship-customer-search')).should('be.focused');
-    cy.get(tid('order-address')).type('12 Lê Lợi');
-    cy.get(tid('ship-sheet-done')).click();
-    cy.get(tid('order-ship-summary')).should('contain.text', '12 Lê Lợi');
 
     cy.get(tid('order-save')).click();
     cy.newOrder();
@@ -397,6 +400,8 @@ describe('C. Bán hàng', () => {
     cy.get(tid('order-ship-fee-5000')).click();
     cy.get(tid('order-ship-payout-10000')).click();
     cy.get(tid('order-total')).should('have.text', '36.000'); // không cộng 10.000 trả shipper
+    cy.get(tid('ship-sheet-done')).click();
+    cy.get(tid('order-ship-summary-mode')).should('have.text', 'Shipper ngoài · phụ thu 5k · trả ship 10k');
     cy.get(tid('order-pay-cash')).should('not.be.disabled').click();
     cy.get(tid('pay-total')).should('have.text', '36.000');
     cy.get(tid('pay-ship-payout')).should('have.text', 'Trả shipper (lấy từ két)−10.000');
@@ -412,6 +417,7 @@ describe('C. Bán hàng', () => {
     cy.get(tid('order-ship-mode-external')).should('have.attr', 'aria-pressed', 'true');
     cy.get(tid('order-ship-fee-5000')).should('have.attr', 'aria-pressed', 'true');
     cy.get(tid('order-ship-payout-10000')).should('have.attr', 'aria-pressed', 'true');
+    cy.get(tid('ship-sheet-done')).click();
     // Máy kia tạo đơn quán ship +15k (thu CK) ⇒ đơn mới ở máy này theo đơn đó (mặc định lấy khi mở giỏ mới: tải lại).
     cy.task('sim:shipOrder', { tablet: 'A', mode: 'shop', fee: 15_000, method: 'transfer' });
     cy.reload();
@@ -420,6 +426,7 @@ describe('C. Bán hàng', () => {
     cy.get(tid('order-dine-delivery')).click();
     cy.get(tid('order-ship-mode-shop')).should('have.attr', 'aria-pressed', 'true');
     cy.get(tid('order-ship-fee-15000')).should('have.attr', 'aria-pressed', 'true');
+    cy.get(tid('ship-sheet-done')).click();
 
     // Đóng ca: không ai bán tiền mặt ⇒ két = 500.000 tiền lẻ − 10.000 đưa shipper.
     cy.get(tid('open-close-shift')).click();
@@ -451,7 +458,6 @@ describe('C. Bán hàng', () => {
     cy.get(tid('order-dine-delivery')).click();
     cy.get(tid('order-ship-mode-external')).click();
     cy.get(tid('order-ship-payout-10000')).click();
-    cy.get(tid('order-ship-details')).click();
     cy.get(tid('order-address')).type('12 Lê Lợi');
     cy.get(tid('ship-sheet-done')).click();
     cy.get(tid('order-save')).click();
