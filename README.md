@@ -108,7 +108,7 @@ src/pos/           tablet realtime (không lưu dữ liệu bán hàng trên má
 src/lib/pos.ts     store + Pos của app (chạy từ lúc vào màn bán hàng) + chỉ báo `conn-status`
 src/lib/auth.ts    đăng nhập chủ, kích hoạt tablet, chế độ chủ trên tablet (phiên tạm, tự thoát 2 phút)
 src/print/         in phiếu (SPEC mục 12): `layout.ts` (phiếu → dòng, hàm thuần), `diff.ts` (món thêm / bớt khi sửa),
-                   `render.ts` (canvas 384 điểm → ảnh 1-bit), `escpos.ts` (GS v 0), `printer.ts` (máy in: SPP thật / giả / không có),
+                   `render.ts` (canvas 576 điểm, khổ 80mm → ảnh 1-bit), `escpos.ts` (GS v 0), `printer.ts` (máy in: SPP thật / giả / không có),
                    `service.ts` (tạo / nhận / báo kết quả lệnh `print_jobs`, nghe lệnh từ xa), `native.ts` (cầu nối plugin Capacitor)
 src/lib/print.ts   nối in vào bán hàng: tự in theo công tắc quầy, gom phiếu "ĐÃ SỬA", `usePrint()` cho giao diện
 src/tablet/        màn bán hàng: mở ca → Bán hàng (hàng đợi + thực đơn + giỏ: tạo / sửa / xóa đơn) → thanh toán (TM, CK, ghi nợ) → thu nợ → đóng ca (đếm mù)

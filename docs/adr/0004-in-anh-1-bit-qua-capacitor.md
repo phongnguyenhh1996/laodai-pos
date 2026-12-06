@@ -1,7 +1,7 @@
 # 0004. In phiếu bằng ảnh 1-bit qua app Android Capacitor + Bluetooth SPP
 
 - Ngày: 2026-11-20 (ghi lại 2026-11-23)
-- Trạng thái: Đã chốt. Chi tiết: SPEC.md mục 12, docs/plans/in-phieu-bep-va-bill.md
+- Trạng thái: Đã chốt; phần khổ giấy bị thay bởi [0008](0008-kho-giay-80mm.md). Chi tiết: SPEC.md mục 12, docs/plans/in-phieu-bep-va-bill.md
 
 ## Bối cảnh
 Cần in phiếu bếp và bill tiếng Việt có dấu, chữ to, trên máy in nhiệt 58mm rẻ; PWA không truy cập được Bluetooth Classic.

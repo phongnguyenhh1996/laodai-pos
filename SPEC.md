@@ -521,8 +521,8 @@ Mục đích: **làm không nhầm, đưa đúng khách** (phiếu bếp) và **
 
 ### 12.1 Nền tảng & máy in
 - Tablet quầy chạy **app Android (Capacitor)**. App mở thẳng web trên Vercel, nên push `main` thì tablet vẫn tự cập nhật. Chỉ khi đổi phần native mới phải cài lại APK (cài trực tiếp, không qua Play Store).
-- In qua **Bluetooth Classic (SPP)**, lệnh **ESC/POS**, chỉ hỗ trợ **khổ 58mm**. Không yêu cầu máy in hỗ trợ BLE, không cài app trung gian.
-- Phiếu được **vẽ thành ảnh đen trắng rộng 384 điểm** rồi gửi lệnh in ảnh, để giữ đúng dấu tiếng Việt và in được chữ to.
+- In qua **Bluetooth Classic (SPP)**, lệnh **ESC/POS**, chỉ hỗ trợ **khổ 80mm** (ADR 0008). Không yêu cầu máy in hỗ trợ BLE, không cài app trung gian.
+- Phiếu được **vẽ thành ảnh đen trắng rộng 576 điểm** (vùng in 72mm) rồi gửi lệnh in ảnh, để giữ đúng dấu tiếng Việt và in được chữ to.
 - Điện thoại chủ và trình duyệt vẫn dùng PWA, **không in trực tiếp được**. Muốn in thì gửi lệnh in từ xa (12.6).
 - **Ghép nối máy in theo từng máy** (lưu trên máy, không lưu theo quầy). Chỉ chọn hoặc đổi máy in trong **chế độ chủ**: Quầy của máy này → Máy in → chọn máy Bluetooth đã ghép → In thử. Nhân viên chỉ thấy trạng thái máy in (đã kết nối hay chưa) và nút "Kết nối lại".
 
@@ -583,4 +583,4 @@ Chủ chỉnh trong **Cài đặt → Mẫu in**:
 - Web nhận biết app native bằng `Capacitor.isNativePlatform()` + plugin có mặt; trình duyệt / PWA ⇒ không có máy in, không tự tạo lệnh in.
 
 ### 12.9 Chưa làm
-Phiếu tạm tính (trước khi thanh toán) có VietQR, bill điện tử hoặc chia sẻ online, phiếu thu nợ, khổ 80mm, máy in LAN/WiFi.
+Phiếu tạm tính (trước khi thanh toán) có VietQR, bill điện tử hoặc chia sẻ online, phiếu thu nợ, khổ 58mm, máy in LAN/WiFi.

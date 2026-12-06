@@ -185,12 +185,12 @@ describe('vẽ phiếu', () => {
     expect(wrapText('', 40, f, fakeMeasure)).toEqual(['']);
   });
 
-  it('bố trí: rộng 384, chiều cao tăng theo số dòng; cột phải giữ nguyên khi tên món dài', () => {
+  it('bố trí: rộng 576, chiều cao tăng theo số dòng; cột phải giữ nguyên khi tên món dài', () => {
     const lines = layoutBill({ doc: doc(), template: tpl(), tz: TZ });
     const plan = planTicket(lines, fakeMeasure);
     expect(plan.width).toBe(PAPER_WIDTH);
     const longer = planTicket([...lines, { type: 'text', text: 'x', size: 'large', align: 'left' }], fakeMeasure);
-    expect(longer.height).toBe(plan.height + 40);
+    expect(longer.height).toBe(plan.height + 50);
     const row = planTicket([{ type: 'row', left: 'Xôi gà '.repeat(10), right: '62.000', size: 'normal' }], fakeMeasure);
     const texts = row.ops.filter((o) => o.op === 'text');
     expect(texts.filter((o) => o.op === 'text' && o.text === '62.000')).toHaveLength(1);
@@ -211,8 +211,8 @@ describe('vẽ phiếu', () => {
     } as unknown as Ctx2D;
     const canvas: CanvasLike = { width: 0, height: 0, getContext: () => ctx };
     drawPlan(planTicket([{ type: 'text', text: 'F15', size: 'code', align: 'center' }], fakeMeasure), canvas);
-    expect(canvas.width).toBe(384);
-    expect(calls[0]).toBe(`rect 0,0,384,${canvas.height}`);
+    expect(canvas.width).toBe(576);
+    expect(calls[0]).toBe(`rect 0,0,576,${canvas.height}`);
     expect(calls).toContain('text F15');
 
     // 10×2: hàng 0 có điểm đen ở x=0 và x=9; hàng 1 trong suốt (= trắng).

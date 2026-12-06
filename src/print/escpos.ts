@@ -1,7 +1,7 @@
 import type { MonoImage } from './render';
 
 /**
- * Ảnh 1-bit → lệnh ESC/POS. Dùng lệnh in ảnh raster `GS v 0` (máy in nhiệt 58mm rẻ tiền đều hỗ trợ),
+ * Ảnh 1-bit → lệnh ESC/POS. Dùng lệnh in ảnh raster `GS v 0` (máy in nhiệt rẻ tiền đều hỗ trợ),
  * chia ảnh thành từng dải để không tràn bộ đệm của máy in.
  */
 
