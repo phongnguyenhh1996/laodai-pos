@@ -179,6 +179,37 @@ describe('M. Cài đặt', () => {
     cy.get(tid(`menu-product-${P.xoiXeo}-image`)).should('not.exist');
   });
 
+  it('tag món: chủ gõ tag mới ở form món + chọn màu ⇒ tag được lưu, món khác chọn lại được; tablet thấy badge đúng màu, không còn tên điểm bán', () => {
+    const P = SEED.products;
+    cy.viewport(390, 844);
+    cy.activateTablet('B');
+    cy.ownerVisit(`/owner/settings/products/${P.xoiXeo}`);
+    cy.get(tid('tag-preview-none')).should('contain.text', 'Không có tag');
+    cy.get(tid('field-tag_name')).type('Cay');
+    cy.get(tid('tag-text-111111')).click();
+    cy.get(tid('tag-bg-fee2e2')).click();
+    cy.get(tid('tag-note')).should('contain.text', 'Tag mới sẽ được lưu lại');
+    cy.get(tid('settings-save')).click();
+    cy.get(tid('settings-saved')).should('be.visible');
+    cy.get(tid('tag-preview')).should('have.text', 'Cay');
+
+    // Món khác: "Cay" đã nằm trong "Tag đã lưu"
+    cy.ownerVisit(`/owner/settings/products/${P.xoiPate}`);
+    cy.get(tid('tag-saved')).contains('button', 'Cay').click();
+    cy.get(tid('settings-save')).click();
+    cy.get(tid('settings-saved')).should('be.visible');
+
+    cy.viewport(1280, 800);
+    cy.activateTablet('A');
+    cy.openShift('Lan');
+    cy.newOrder();
+    for (const id of [P.xoiXeo, P.xoiPate]) {
+      cy.get(tid(`menu-product-${id}-tag`)).should('have.text', 'Cay').and('have.css', 'background-color', 'rgb(254, 226, 226)');
+    }
+    cy.get(tid(`menu-product-${P.xoiGa}-tag`)).should('have.text', 'Bán chạy');
+    cy.get(tid('menu-panel')).should('not.contain.text', 'Xôi A');
+  });
+
   it('mẫu in: bỏ dòng / đổi chữ ⇒ xem trước đổi ngay; lưu; in thử tới Tablet A; tải lại vẫn giữ; nhật ký "In"', () => {
     cy.activateTablet('A');
     cy.window().then((w) => w.localStorage.setItem('laodai-fake-printer', '1'));

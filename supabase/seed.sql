@@ -54,6 +54,13 @@ insert into public.combos (id, menu_id, name, product_id, topping_ids, sort) val
   ('aaaaaaaa-0000-4000-8000-000000000711', 'aaaaaaaa-0000-4000-8000-000000000102', 'Cơm gà canh',
    'aaaaaaaa-0000-4000-8000-000000000511', array['aaaaaaaa-0000-4000-8000-000000000611']::uuid[], 1);
 
+-- Tag món (badge trên thẻ thực đơn): Xôi gà + combo Xôi gà trứng gắn "Bán chạy"; "Mới" đã lưu, chưa gắn.
+insert into public.tags (id, name, text_color, bg_color) values
+  ('aaaaaaaa-0000-4000-8000-000000000751', 'Bán chạy', '#ffffff', '#fe4e10'),
+  ('aaaaaaaa-0000-4000-8000-000000000752', 'Mới', '#15803d', '#dcfce7');
+update public.products set tag_id = 'aaaaaaaa-0000-4000-8000-000000000751' where id = 'aaaaaaaa-0000-4000-8000-000000000501';
+update public.combos set tag_id = 'aaaaaaaa-0000-4000-8000-000000000751' where id = 'aaaaaaaa-0000-4000-8000-000000000701';
+
 insert into public.customers (id, name, description, phone) values
   ('aaaaaaaa-0000-4000-8000-000000000801', 'Dũng', 'giáo viên', null),
   ('aaaaaaaa-0000-4000-8000-000000000802', 'Dũng', 'phường B', '0909000111');

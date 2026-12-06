@@ -77,6 +77,18 @@ export interface Product {
   cans: number;
   /** Ảnh món: đường dẫn trong bucket `product-images` (`products/<id>/<uuid>.webp` hoặc `.jpg`), null = chưa có (ADR 0007). */
   image_path: string | null;
+  /** Tag món hiện trên thẻ thực đơn (`tags.id`), null / thiếu = không tag. */
+  tag_id?: string | null;
+}
+
+/** Tag món: badge chủ tự đặt trên thẻ món / combo (tên + màu chữ + màu nền). Ẩn = active=false, không xóa cứng. */
+export interface Tag {
+  id: string;
+  name: string;
+  /** Mã hex thường `#rrggbb`, chọn từ bảng màu có sẵn (`TAG_TEXT_COLORS`). */
+  text_color: string;
+  bg_color: string;
+  active: boolean;
 }
 
 export interface Topping {
@@ -97,6 +109,8 @@ export interface Combo {
   topping_ids: string[];
   sort: number;
   active: boolean;
+  /** Tag món hiện trên thẻ thực đơn (`tags.id`), null / thiếu = không tag. */
+  tag_id?: string | null;
 }
 
 export interface ToppingSnap {

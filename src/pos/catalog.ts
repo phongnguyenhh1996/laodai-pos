@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MenuSale, SoldOut } from '@/domain/catalog';
-import type { Combo, Customer, Menu, Money, Point, Product, Staff, TabletProfile, Topping } from '@/domain/types';
+import type { Combo, Customer, Menu, Money, Point, Product, Staff, TabletProfile, Tag, Topping } from '@/domain/types';
 
 /**
  * Danh mục của tablet: menu, món, topping, combo, điểm bán, nhân viên, hồ sơ tablet, ngưỡng màu chờ,
@@ -21,6 +21,8 @@ export interface CatalogData {
   products: Product[];
   toppings: Topping[];
   combos: Combo[];
+  /** Tag món (badge trên thẻ thực đơn). Thiếu ⇒ không thẻ nào có badge. */
+  tags?: Tag[];
   staff: Staff[];
   config: TabletConfig;
   /** Danh sách khách (gợi ý khi ghi nợ / thu nợ / chọn khách đơn ship) và dư nợ theo khách gốc. */
@@ -45,9 +47,10 @@ export class CatalogFetchError extends Error {}
 const COLUMNS = {
   menus: 'id,name',
   points: 'id,name,menu_id,active,default_dine_type,sort',
-  products: 'id,menu_id,name,price,sort,active,boxes_takeaway,boxes_dinein,plates_dinein,cans,image_path',
+  products: 'id,menu_id,name,price,sort,active,boxes_takeaway,boxes_dinein,plates_dinein,cans,image_path,tag_id',
   toppings: 'id,menu_id,name,price,extra_box_takeaway,sort,active',
-  combos: 'id,menu_id,name,product_id,topping_ids,sort,active',
+  combos: 'id,menu_id,name,product_id,topping_ids,sort,active,tag_id',
+  tags: 'id,name,text_color,bg_color,active',
   staff: 'id,name,active,sort',
   customers: 'id,name,description,phone,address,merged_into_id',
 } as const;
@@ -91,7 +94,7 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       if (error) throw new CatalogFetchError(`Không tải được số bán: ${error.message}`);
       return ((data ?? []) as MenuSale[]).map((r) => ({ ...r, qty: Number(r.qty) }));
     };
-    const [profile, config, menus, points, products, toppings, combos, staff, customers, balances, sold_out, sales] = await Promise.all([
+    const [profile, config, menus, points, products, toppings, combos, tags, staff, customers, balances, sold_out, sales] = await Promise.all([
       profileQuery(),
       configQuery(),
       table<Menu>('menus'),
@@ -99,12 +102,13 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       table<Product>('products'),
       table<Topping>('toppings'),
       table<Combo>('combos'),
+      table<Tag>('tags'),
       table<Staff>('staff'),
       table<Customer>('customers'),
       balancesQuery(),
       soldOutQuery(),
       salesQuery(),
     ]);
-    return { profile, config, menus, points, products, toppings, combos, staff, customers, balances, sold_out, sales };
+    return { profile, config, menus, points, products, toppings, combos, tags, staff, customers, balances, sold_out, sales };
   };
 }

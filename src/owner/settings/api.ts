@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sortCatalog } from '@/domain/catalog';
 import type { StaffDetails } from '@/domain/payroll';
-import type { Combo, Menu, Point, Product, Staff, TabletProfile, Topping } from '@/domain/types';
+import type { TagPlan } from '@/domain/tags';
+import type { Combo, Menu, Point, Product, Staff, TabletProfile, Tag, Topping } from '@/domain/types';
 
 /** Toàn bộ danh mục cho màn Cài đặt (dữ liệu nhỏ: tải hết một lần, tải lại sau mỗi lần lưu). */
 export interface OwnerCatalog {
@@ -10,20 +11,23 @@ export interface OwnerCatalog {
   products: Product[];
   toppings: Topping[];
   combos: Combo[];
+  /** Tag món đã lưu (kể cả đã ẩn: gõ lại đúng tên thì hiện lại tag cũ). */
+  tags: Tag[];
   staff: Staff[];
   /** SĐT, CCCD, sinh nhật, lương ngày (chỉ chủ đọc được). Nhân viên chưa có dòng = chưa nhập. */
   staffDetails: StaffDetails[];
   profiles: TabletProfile[];
 }
 
-export type SettingsTable = 'menus' | 'points' | 'products' | 'toppings' | 'combos' | 'staff' | 'tablet_profiles';
+export type SettingsTable = 'menus' | 'points' | 'products' | 'toppings' | 'combos' | 'tags' | 'staff' | 'tablet_profiles';
 
 const COLUMNS: Record<SettingsTable, string> = {
   menus: 'id,name',
   points: 'id,name,menu_id,active,default_dine_type,sort',
-  products: 'id,menu_id,name,price,sort,active,boxes_takeaway,boxes_dinein,plates_dinein,cans,image_path',
+  products: 'id,menu_id,name,price,sort,active,boxes_takeaway,boxes_dinein,plates_dinein,cans,image_path,tag_id',
   toppings: 'id,menu_id,name,price,extra_box_takeaway,sort,active',
-  combos: 'id,menu_id,name,product_id,topping_ids,sort,active',
+  combos: 'id,menu_id,name,product_id,topping_ids,sort,active,tag_id',
+  tags: 'id,name,text_color,bg_color,active',
   staff: 'id,name,active,sort',
   tablet_profiles:
     'id,name,point_ids,default_boxes,default_plates,default_cans,default_float,count_items,auto_print_kitchen,auto_reprint_kitchen_on_edit,auto_print_bill',
@@ -44,12 +48,13 @@ async function rows<T>(client: SupabaseClient, table: SettingsTable): Promise<T[
 }
 
 export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCatalog> {
-  const [menus, points, products, toppings, combos, staff, profiles, staffDetails] = await Promise.all([
+  const [menus, points, products, toppings, combos, tags, staff, profiles, staffDetails] = await Promise.all([
     rows<Menu>(client, 'menus'),
     rows<Point>(client, 'points'),
     rows<Product>(client, 'products'),
     rows<Topping>(client, 'toppings'),
     rows<Combo>(client, 'combos'),
+    rows<Tag>(client, 'tags'),
     rows<Staff>(client, 'staff'),
     rows<TabletProfile>(client, 'tablet_profiles'),
     loadStaffDetails(client),
@@ -61,6 +66,7 @@ export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCat
     products: sortCatalog(products),
     toppings: sortCatalog(toppings),
     combos: sortCatalog(combos),
+    tags: [...tags].sort(byName),
     staff: sortCatalog(staff),
     staffDetails,
     profiles: [...profiles].sort(byName),
@@ -86,6 +92,14 @@ export async function saveSetting(
   const { data, error } = await client.from(table).insert(values).select('id').single();
   if (error) throw new SettingsError(friendly(error));
   return (data as { id: string }).id;
+}
+
+/** Ghi tag theo kế hoạch của `planTag` (tạo mới / sửa tag đã lưu) ⇒ id để gắn vào món / combo; không tag ⇒ null. */
+export async function applyTagPlan(client: SupabaseClient, plan: TagPlan): Promise<string | null> {
+  if (plan.kind === 'none') return null;
+  if (plan.kind === 'new') return saveSetting(client, 'tags', null, plan.values);
+  if (plan.update) await saveSetting(client, 'tags', plan.id, plan.update);
+  return plan.id;
 }
 
 export const STAFF_DETAILS_COLUMNS = 'id,phone,id_number,birthday,day_rate';

@@ -23,6 +23,7 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | Trang giỏ | — | Các dòng món trong giỏ chia theo chiều cao còn trống, chuyển bằng ▲▼ thay vì cuộn |
 | Món | `products` | Có giá và định mức bao bì (`boxes_*`, `plates_dinein`, `cans`) |
 | Ảnh món | `products.image_path` | Ảnh 4:3 của món, phủ cả thẻ món ở thực đơn và danh sách món của chủ. Không bắt buộc. File ở bucket `product-images`, đường dẫn mới mỗi lần thay. Combo dùng ảnh món gốc; topping không có ảnh. UI nói "ảnh", không nói "chụp" một mình (trùng **ảnh chụp giá**) |
+| Tag món | `tags`, `products.tag_id`, `combos.tag_id` | Badge chủ tự đặt (tên + màu chữ + màu nền) ở góc thẻ món / combo của thực đơn, vd. "Bán chạy". Tối đa 1 tag mỗi món / combo; tạo ngay trong form món, được lưu lại để món khác chọn. Ẩn = `active=false`. Không vào đơn / phiếu in. Khác **nhãn điểm bán** của đơn |
 | Topping | `toppings` | Thêm vào món, có thể cần thêm hộp khi mang về |
 | Combo | `combos` | Món + topping cố định. Giá = tổng, không có giá combo riêng |
 | Bán chạy | `menu_sales()` | Số phần bán 30 ngày gần nhất của món / topping / combo, gộp mọi điểm bán, bỏ đơn xóa. Thực đơn tablet xếp theo số này; bằng số thì theo **thứ tự** chủ nhập. Tải cùng danh mục nên thẻ không nhảy chỗ giữa lúc bán |

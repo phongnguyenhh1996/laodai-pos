@@ -68,9 +68,11 @@ print_jobs        id, kind (kitchen|bill|test), order_id, order_rev, tablet_prof
                   created_at, claimed_at, finished_at, error  -- mục 12.6
 products          id, menu_id, name, price, sort, active,
                   boxes_takeaway, boxes_dinein, plates_dinein, -- định mức bao bì
-                  cans, image_path                            -- ảnh món (null = chưa có), mục 4.10
+                  cans, image_path,                           -- ảnh món (null = chưa có), mục 4.10
+                  tag_id                                      -- tag món (null = không tag), mục 4.11
 toppings          id, menu_id, name, price, extra_box_takeaway bool, sort, active
-combos            id, menu_id, name, product_id, topping_ids[], sort, active
+combos            id, menu_id, name, product_id, topping_ids[], sort, active, tag_id
+tags              id, name (≤ 16 ký tự, không trùng hoa thường), text_color, bg_color, active  -- mục 4.11
 price_history     id, entity_type, entity_id, old_price, new_price, changed_at
 sold_out          point_id, item_kind (product|topping), item_id, day, at, shift_id, tablet_profile_id,
                   cleared_at, cleared_shift_id                -- hết món trong ngày (mục 4.8); bán lại = ghi cleared_at
@@ -196,13 +198,21 @@ Lấy **tiền mặt từ két** của ca để mua đồ (đá, ga…). Chỉ c
 
 ### 4.10 Ảnh món
 Ảnh giúp nhân viên nhận món nhanh, ít bấm nhầm. Không phục vụ khách tự gọi món. Xem [ADR 0007](docs/adr/0007-anh-mon-tren-storage.md), Figma AM1–AM9 / AMP1–AMP9; thẻ ảnh phủ + khung 4:3 theo TMB1–TMB3 / TMBP1–TMBP3.
-- Chỉ **món** có ảnh, không bắt buộc. Topping không có. **Combo** dùng ảnh của món gốc (`product_id`), vẫn giữ badge "Combo".
-- **Thẻ món** (thực đơn tablet + điện thoại): thẻ tỉ lệ 4:3, ảnh **phủ cả thẻ**; tên + giá chữ trắng trên nền mờ tối ở đáy, nhãn (danh mục / Combo / Hết) ở góc trên trái. Không ảnh / đang tải / tải lỗi ⇒ ô icon phủ thẻ, chữ đen. Hết món ⇒ ảnh xám, thẻ mờ, giá gạch. Món đang có trong giỏ ⇒ viền cam, ẩn nhãn, cụm − số + đè lên ảnh. Ảnh **không** hiện trong giỏ, phiếu in hay báo cáo.
+- Chỉ **món** có ảnh, không bắt buộc. Topping không có. **Combo** dùng ảnh của món gốc (`product_id`).
+- **Thẻ món** (thực đơn tablet + điện thoại): thẻ tỉ lệ 4:3, ảnh **phủ cả thẻ**; tên + giá chữ trắng trên nền mờ tối ở đáy, nhãn (**tag món** — mục 4.11 — hoặc Hết) ở góc trên trái. Không ảnh / đang tải / tải lỗi ⇒ ô icon phủ thẻ, chữ đen. Hết món ⇒ ảnh xám, thẻ mờ, giá gạch. Món đang có trong giỏ ⇒ viền cam, ẩn nhãn, cụm − số + đè lên ảnh. Ảnh **không** hiện trong giỏ, phiếu in hay báo cáo.
 - **Chủ** tải / đổi / gỡ ảnh ở form sửa món (thẻ "Ảnh món"; tablet / nhân viên không đổi được). Chọn ảnh bằng `<input type="file" accept="image/*">` (Android tự hỏi chụp hay chọn thư viện), rồi **căn khung 4:3** như thẻ món (kéo ảnh, "Xong"). Nén trên máy: 640×480 WebP, < 150 KB (máy không nén được WebP như iPhone ⇒ JPEG, cùng giới hạn). Đầu vào tối đa 15 MB.
 - Ảnh chỉ tải lên khi bấm **Lưu** món; Hủy ⇒ không đổi gì. Tải lỗi ⇒ không lưu món, giữ form, báo "Không tải được ảnh, thử lại".
 - Lưu ở Storage, bucket công khai `product-images`, đường dẫn `products/<product_id>/<uuid>.webp` hoặc `.jpg` (mới mỗi lần thay); `products.image_path` giữ đường dẫn. Thay / gỡ xong ⇒ xóa file cũ. Đổi ảnh ghi `audit_log` như mọi lần sửa món; tablet nhận qua `live_pulse`.
 - Danh sách món của chủ hiện ảnh nhỏ thay icon.
 - Sao lưu đêm không chứa file ảnh, chỉ có `image_path`.
+
+### 4.11 Tag món
+Badge chủ tự đặt ở góc trên trái thẻ món / combo của thực đơn ("Bán chạy", "Mới", "Cay"…). Thay cho badge tên điểm bán (thừa, vì tab điểm bán đã cho biết) và badge "Combo" cố định. Kế hoạch: [docs/plans/tag-mon.md](docs/plans/tag-mon.md).
+- Gắn cho **món** và **combo**, mỗi thứ **tối đa 1 tag**. Topping không có tag. Không tag ⇒ không có badge. Hết món ⇒ badge "Hết" đỏ thay tag; món đang có trong giỏ ⇒ ẩn badge như cũ.
+- **Không có màn quản lý tag.** Ở form sửa món / combo (thẻ "Tag"), chủ bấm một **tag đã lưu**, hoặc gõ tên mới (≤ 16 ký tự) rồi chọn **màu chữ** và **màu nền** từ bảng màu có sẵn (không nhập mã màu). Xem trước badge ngay trong thẻ.
+- Mọi thay đổi tag chỉ ghi khi bấm **Lưu** món / combo. Tên mới ⇒ tạo tag (được lưu lại cho món khác chọn). Trùng tên tag đã có (không phân biệt hoa thường) ⇒ dùng lại tag đó; đổi màu / cách viết ⇒ đổi cho **mọi** món / combo đang gắn (thẻ báo "Đang gắn ở N món / combo").
+- **Ẩn tag** ("Ẩn tag khỏi danh sách", hỏi xác nhận) = `active=false`, không xóa cứng: tag biến khỏi gợi ý và khỏi mọi thẻ đang gắn. Gõ lại đúng tên ⇒ tag hiện lại.
+- Tag **không** nằm trong đơn, giỏ, phiếu in hay báo cáo. Bảng `tags`: chủ ghi, tablet đọc, có `audit_log`, tablet nhận qua `live_pulse`.
 
 ---
 
@@ -303,7 +313,7 @@ Thiết kế: nút ≥ 56px, chữ to, tối đa 4 chạm cho một đơn combo 
 5. **Sổ nợ**: khách, dư nợ, lịch sử; **chuyển khoản nợ** sang khách khác; ghi thu nợ.
 6. **Nhật ký**.
 7. **Lương** (theo tháng, **chỉ tính theo ngày**, không tính theo giờ): ngày công = số ngày nhân viên có mở ca (giờ VN, mở nhiều ca trong ngày vẫn là 1 ngày; ca tính vào tháng của ngày mở ca) + ngày chủ đánh "có làm" trên lịch (không trùng ngày có ca) ± ngày công chủ chỉnh (khi nhân viên làm mà không mở ca, hoặc mở ca nhầm). Lương tháng = ngày công × lương một ngày + thưởng − trừ; còn phải trả = lương tháng − ứng − đã trả. Sinh nhật trong tháng. Lịch tháng của từng nhân viên: ngày có mở ca (tổng giờ), bấm ngày để xem ca hoặc đánh dấu "nghỉ" / "có làm" kèm lý do không bắt buộc (đổi qua lại / bỏ được; nghỉ không đổi lương, có làm +1 công; đánh trước được cho ngày sắp tới).
-8. **Cài đặt**: menu / món (có **ảnh món**, mục 4.10) / topping (cờ "thêm hộp") / combo / giá (có lịch sử), nhân viên (SĐT, CCCD, sinh nhật, lương một ngày), điểm bán, hồ sơ tablet + mặc định đầu ca + 3 công tắc in tự động, **mẫu in** (xem trước, in thử — mục 12.5), Telegram, ngưỡng màu chờ, giờ tổng kết ngày, mật khẩu.
+8. **Cài đặt**: menu / món (có **ảnh món**, mục 4.10, và **tag món**, mục 4.11) / topping (cờ "thêm hộp") / combo (có tag món) / giá (có lịch sử), nhân viên (SĐT, CCCD, sinh nhật, lương một ngày), điểm bán, hồ sơ tablet + mặc định đầu ca + 3 công tắc in tự động, **mẫu in** (xem trước, in thử — mục 12.5), Telegram, ngưỡng màu chờ, giờ tổng kết ngày, mật khẩu.
 
 ---
 

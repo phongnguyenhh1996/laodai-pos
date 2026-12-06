@@ -17,6 +17,7 @@ const data = (over: Partial<CatalogData> = {}): CatalogData => ({
   products: PRODUCTS,
   toppings: TOPPINGS,
   combos: COMBOS,
+  tags: [{ id: 't-hot', name: 'Bán chạy', text_color: '#ffffff', bg_color: '#fe4e10', active: true }],
   staff: [{ id: 's1', name: 'Lan', active: true, sort: 1 }],
   config: { wait_yellow_min: 5, wait_red_min: 10, timezone: 'Asia/Ho_Chi_Minh' },
   customers: [],
@@ -69,6 +70,7 @@ describe('createSupabaseCatalogSource', () => {
     products: ok(d.products),
     toppings: ok(d.toppings),
     combos: ok(d.combos),
+    tags: ok(d.tags),
     staff: ok(d.staff),
   });
 

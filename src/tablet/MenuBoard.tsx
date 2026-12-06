@@ -4,7 +4,8 @@ import { AreaTitle, Badge, ItemThumb } from '@/app/kit';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { menuBoard, tabletPoints, type SoldOutSet } from '@/domain/catalog';
 import { formatVnd } from '@/domain/money';
-import type { Combo, Point, Product, Topping } from '@/domain/types';
+import { visibleTag } from '@/domain/tags';
+import type { Combo, Point, Product, Tag, Topping } from '@/domain/types';
 import type { Catalog } from '@/pos';
 import { productImageSrc } from '@/lib/supabase';
 
@@ -90,6 +91,7 @@ export function MenuBoard({
   const showCombos = !!board && board.combos.length > 0 && !marking?.active;
   const phoneAction = (first: boolean) => (isPhone && first ? markingToggle : null);
   /** Combo dùng ảnh món gốc (ADR 0007). */
+  const tagOf = (tagId: string | null | undefined) => visibleTag(tagId, catalog.tags);
   const imageOf = (productId: string) => productImageSrc(catalog.products.find((p) => p.id === productId)?.image_path);
 
   return (
@@ -140,7 +142,7 @@ export function MenuBoard({
                   key={combo.id}
                   testId={`menu-combo-${combo.id}`}
                   name={combo.name}
-                  tag="Combo"
+                  tag={tagOf(combo.tag_id)}
                   price={price}
                   image={imageOf(combo.product_id)}
                   onClick={() => onCombo(combo)}
@@ -156,7 +158,7 @@ export function MenuBoard({
                 key={p.id}
                 testId={`menu-product-${p.id}`}
                 name={p.name}
-                tag={point.name}
+                tag={tagOf(p.tag_id)}
                 price={p.price}
                 image={productImageSrc(p.image_path)}
                 qty={marking?.active ? 0 : cartQty(p.id)}
@@ -175,7 +177,6 @@ export function MenuBoard({
                   key={t.id}
                   testId={`menu-topping-${t.id}`}
                   name={t.name}
-                  tag={point.name}
                   price={t.price}
                   soldOut={soldOut.topping(t.id)}
                   marking
@@ -205,8 +206,8 @@ function Grid({ title, count, action, children }: { title: string; count: number
 const TILE_STEP_BTN = 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition-colors duration-fast';
 
 /**
- * Thẻ món kiểu Makaryo (Figma BH1 / BHP1): thẻ trắng bo 14, ô ảnh 64 (combo nền cam nhạt), tên 14, badge (Combo / điểm bán) + giá.
- * Đang hết ⇒ cả thẻ mờ, badge "Hết" đỏ thay nhãn, giá xám gạch; ngoài chế độ đánh dấu thì không bấm được.
+ * Thẻ món kiểu Makaryo (Figma BH1 / BHP1): thẻ trắng bo 14, ô ảnh 64 (combo nền cam nhạt), tên 14, badge tag món (nếu có) + giá.
+ * Tag món (docs/plans/tag-mon.md): chữ + màu chủ đặt; không tag ⇒ không badge. Đang hết ⇒ cả thẻ mờ, badge "Hết" đỏ thay tag, giá xám gạch; ngoài chế độ đánh dấu thì không bấm được.
  * Món đã trong giỏ + có `onStep` (Figma SL1 / SLP1): viền cam, ô ảnh nền cam nhạt, giữa ô ảnh là cụm − số +.
  * Có ảnh món (Figma AM1 / AMP1): ảnh phủ kín ô 64 thay icon (cả khi đang −/+); hết món ⇒ ảnh xám.
  * Cụm nút nằm cạnh (không lồng trong) nút thẻ; bấm phần còn lại của thẻ vẫn mở bảng topping.
@@ -214,7 +215,7 @@ const TILE_STEP_BTN = 'inline-flex h-8 w-8 shrink-0 items-center justify-center 
 function Tile({
   testId,
   name,
-  tag,
+  tag = null,
   price,
   onClick,
   combo,
@@ -227,7 +228,8 @@ function Tile({
 }: {
   testId: string;
   name: string;
-  tag: string;
+  /** Tag món (món / combo); null ⇒ không badge. Topping không có tag. */
+  tag?: Tag | null;
   price: number;
   onClick: () => void;
   combo?: boolean;
@@ -260,16 +262,18 @@ function Tile({
     >
       <TileImage key={image ?? ''} src={image} combo={combo} soldOut={soldOut} testId={testId} onLoaded={() => setLoadedSrc(image)} />
       {photo && <span aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-b from-black/0 to-black/[.78]" />}
-      {!stepping && (
+      {!stepping && (soldOut || tag) && (
         <span className="absolute left-2 top-2 flex max-w-[calc(100%-48px)]">
           {soldOut ? (
             <Badge tone="red" testId={`${testId}-soldout`}>
               Hết
             </Badge>
           ) : (
-            <Badge tone={combo ? 'orange' : 'gray'} className={`min-w-0 truncate ${combo ? '!bg-brand !text-white' : '!bg-white/[.92] !text-[#111]'}`}>
-              {tag}
-            </Badge>
+            tag && (
+              <Badge tone="gray" className="min-w-0 truncate" style={{ color: tag.text_color, backgroundColor: tag.bg_color }} testId={`${testId}-tag`}>
+                {tag.name}
+              </Badge>
+            )
           )}
         </span>
       )}

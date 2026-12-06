@@ -10,6 +10,7 @@ export const SEED = {
   products: { xoiGa: id('501'), xoiXeo: id('502'), xoiPate: id('503'), xoiTc: id('504'), comGa: id('511'), comDui: id('512') },
   toppings: { trung: id('601'), cha: id('602'), ruoc: id('603'), canh: id('611'), dua: id('612'), themCom: id('613'), themGa: id('614') },
   combos: { xoiGaTrung: id('701'), xoiXeoChaRuoc: id('702'), comGaCanh: id('711') },
+  tags: { banChay: id('751'), moi: id('752') },
   customers: { dungGv: id('801'), dungPhuongB: id('802') },
   prices: {
     xoiGa: 25000, xoiXeo: 15000, xoiPate: 20000, xoiTc: 30000, comGa: 35000, comDui: 45000,

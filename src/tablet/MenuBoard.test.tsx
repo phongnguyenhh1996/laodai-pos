@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Ảnh món trên thẻ món thực đơn (ADR 0007, plan anh-mon ticket 4): ảnh thay ô icon khi đã tải xong,
 // đang tải / lỗi / chưa có ảnh ⇒ ô icon; combo dùng ảnh món gốc; hết món ⇒ ảnh xám.
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { COMBO_PATE, COMBO_XOI_FULL, XOI_GA, XOI_XEO } from '@/domain/fixtures';
 import type { SoldOutSet } from '@/domain/catalog';
@@ -14,10 +14,10 @@ const GA_URL = productImageSrc(GA_PATH)!;
 const catalog = { ...CATALOG, products: CATALOG.products.map((p) => (p.id === XOI_GA.id ? { ...p, image_path: GA_PATH } : p)) };
 
 const noop = () => {};
-function renderBoard(props: { soldOut?: SoldOutSet; qty?: number } = {}) {
+function renderBoard(props: { soldOut?: SoldOutSet; qty?: number; catalog?: typeof catalog } = {}) {
   render(
     <MenuBoard
-      catalog={catalog}
+      catalog={props.catalog ?? catalog}
       pointId="xoi-a"
       onSelectPoint={noop}
       onCombo={noop}
@@ -76,7 +76,6 @@ describe('thẻ món có ảnh', () => {
     renderBoard();
     expect(COMBO_XOI_FULL.product_id).toBe(XOI_GA.id);
     expect(img(`menu-combo-${COMBO_XOI_FULL.id}`)).toHaveAttribute('src', GA_URL);
-    expect(tile(`menu-combo-${COMBO_XOI_FULL.id}`)).toHaveTextContent('Combo');
     expect(COMBO_PATE.product_id).toBe(XOI_XEO.id);
     expect(img(`menu-combo-${COMBO_PATE.id}`)).toBeNull();
   });
@@ -95,5 +94,44 @@ describe('thẻ món có ảnh', () => {
     expect(img(`menu-product-${XOI_GA.id}`)).toHaveAttribute('src', GA_URL);
     expect(screen.getByTestId(`menu-product-${XOI_GA.id}-plus`)).toBeInTheDocument();
     expect(screen.getByTestId(`menu-product-${XOI_GA.id}-qty`)).toHaveTextContent('2');
+  });
+});
+
+// Tag món (docs/plans/tag-mon.md): thẻ không còn hiện tên điểm bán / "Combo"; món / combo có tag ⇒ badge đúng chữ + màu chủ chọn.
+describe('tag món trên thẻ', () => {
+  const HOT = { id: 't-hot', name: 'Bán chạy', text_color: '#ffffff', bg_color: '#dc2626', active: true };
+  const HIDDEN = { id: 't-old', name: 'Cũ', text_color: '#111111', bg_color: '#ffffff', active: false };
+  const tagged = {
+    ...catalog,
+    tags: [HOT, HIDDEN],
+    products: catalog.products.map((p) => (p.id === XOI_GA.id ? { ...p, tag_id: HOT.id } : p.id === XOI_XEO.id ? { ...p, tag_id: HIDDEN.id } : p)),
+    combos: catalog.combos.map((c) => (c.id === COMBO_XOI_FULL.id ? { ...c, tag_id: HOT.id } : c)),
+  };
+
+  it('món / combo có tag ⇒ badge với màu chữ + màu nền đã chọn', () => {
+    renderBoard({ catalog: tagged });
+    for (const id of [`menu-product-${XOI_GA.id}`, `menu-combo-${COMBO_XOI_FULL.id}`]) {
+      const badge = screen.getByTestId(`${id}-tag`);
+      expect(badge).toHaveTextContent('Bán chạy');
+      expect(badge).toHaveStyle({ color: 'rgb(255, 255, 255)', backgroundColor: 'rgb(220, 38, 38)' });
+    }
+  });
+
+  it('không tag hoặc tag đã ẩn ⇒ không badge; không còn tên điểm bán hay chữ "Combo"', () => {
+    renderBoard({ catalog: tagged });
+    expect(screen.queryByTestId(`menu-product-${XOI_XEO.id}-tag`)).toBeNull();
+    expect(within(screen.getByTestId('menu-panel')).queryByText('Xôi A')).toBeNull();
+  });
+
+  it('combo không tag ⇒ không badge (bỏ badge "Combo" cố định)', () => {
+    renderBoard();
+    expect(screen.queryByTestId(`menu-combo-${COMBO_XOI_FULL.id}-tag`)).toBeNull();
+    expect(within(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`)).queryByText('Combo')).toBeNull();
+  });
+
+  it('hết món ⇒ badge "Hết" thay tag', () => {
+    renderBoard({ catalog: tagged, soldOut: { product: (id) => id === XOI_GA.id, topping: () => false, combo: () => false } });
+    expect(screen.getByTestId(`menu-product-${XOI_GA.id}-soldout`)).toBeInTheDocument();
+    expect(screen.queryByTestId(`menu-product-${XOI_GA.id}-tag`)).toBeNull();
   });
 });

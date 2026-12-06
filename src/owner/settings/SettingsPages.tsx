@@ -7,14 +7,16 @@ import { parseCountInput } from '@/domain/catalog';
 import { MoneyInput } from '@/app/MoneyInput';
 import { formatVnd } from '@/domain/money';
 import { TZ } from '@/domain/time';
-import type { Product } from '@/domain/types';
+import { findTagByName, planTag, type TagPlan } from '@/domain/tags';
+import type { Combo, Product } from '@/domain/types';
 import { productImageSrc } from '@/lib/supabase';
 import { useOwner } from '../OwnerContext';
 import { OwnerLayout } from '../OwnerLayout';
 import { CheckMark, FormInput, FormSelect, IconTile, Note, PageHead, Section, Switch, TONE, btn, card, type Tone } from '../ui';
-import { loadOwnerCatalog, loadPriceHistory, saveSetting, saveStaffDetails, type OwnerCatalog, type PriceChange } from './api';
+import { applyTagPlan, loadOwnerCatalog, loadPriceHistory, saveSetting, saveStaffDetails, type OwnerCatalog, type PriceChange } from './api';
 import { PrintTemplatePage } from './PrintTemplatePage';
 import { ProductImageCard } from './ProductImageCard';
+import { TagCard, initialTagValue, type TagFormValue } from './TagCard';
 import { ImageUploadError, KEEP, saveProductWithImage, supabaseImageStore, type ImageDraft } from './productImage';
 import { entityByKey, type EntityDef, type FieldDef, type Form, type FormValue } from './entities';
 
@@ -352,6 +354,7 @@ function EntityForm({
   const [image, setImage] = useState<ImageDraft>(KEEP);
   const [uploading, setUploading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
+  const [tag, setTag] = useState<TagFormValue>(() => initialTagValue((row as Product | Combo | null)?.tag_id, cat));
 
   // Ảnh mới chưa lưu giữ object URL để xem trước: giải phóng khi đổi / rời trang.
   useEffect(
@@ -368,6 +371,12 @@ function EntityForm({
     setUploadFailed(false);
   };
 
+  const changeTag = (v: TagFormValue) => {
+    setTag(v);
+    setDirty(true);
+    setError(null);
+  };
+
   const set = (key: string, value: FormValue) => {
     setForm((f) => ({ ...f, [key]: value }));
     setDirty(true);
@@ -379,9 +388,13 @@ function EntityForm({
     setError(null);
     let values: Record<string, unknown>;
     let details: ReturnType<NonNullable<EntityDef['details']>> = null;
+    // Ẩn tag ⇒ ghi active=false cho tag đó và bỏ tag khỏi món này; còn lại theo planTag (dùng lại / tạo mới / không tag).
+    const hideTagId = def.tag && tag.hide ? (findTagByName(tag.name, cat.tags)?.id ?? null) : null;
+    let tagPlan: TagPlan = { kind: 'none' };
     try {
       values = def.fromForm(form, cat, id);
       details = def.details?.(form, cat, id) ?? null;
+      if (def.tag && !tag.hide) tagPlan = planTag(tag, cat.tags);
     } catch (err) {
       setError(errorMessage(err));
       return;
@@ -390,6 +403,10 @@ function EntityForm({
     setUploadFailed(false);
     let savedId = id;
     try {
+      if (def.tag) {
+        if (hideTagId) await saveSetting(client, 'tags', hideTagId, { active: false });
+        values = { ...values, tag_id: await applyTagPlan(client, tagPlan) };
+      }
       if (def.image) {
         setUploading(image.kind === 'new');
         savedId = await saveProductWithImage({
@@ -425,6 +442,7 @@ function EntityForm({
   const main = cards.filter((c) => !c.side || !isTablet);
   const side = isTablet ? cards.filter((c) => c.side) : [];
   // Figma AM3 / AMP3: tablet đầu cột phải, điện thoại ngay dưới thẻ đầu.
+  const tagCard = def.tag ? <TagCard cat={cat} value={tag} onChange={changeTag} disabled={busy} /> : null;
   const imageCard = def.image ? (
     <ProductImageCard
       currentUrl={productImageSrc((row as Product | null)?.image_path)}
@@ -450,6 +468,7 @@ function EntityForm({
           <div className="flex flex-col gap-3.5 md:gap-4">
             {main.slice(0, 1).map(renderCard)}
             {!isTablet && imageCard}
+            {!isTablet && tagCard}
             {main.slice(1).map(renderCard)}
             {preview && (
               <p data-testid="settings-preview" className="rounded-xl bg-[#f8f8f8] px-3.5 py-3 text-[13px] leading-[19px] text-[#6d6d6d]">
@@ -458,9 +477,10 @@ function EntityForm({
             )}
             {!isTablet && history}
           </div>
-          {isTablet && (side.length > 0 || history || imageCard) && (
+          {isTablet && (side.length > 0 || history || imageCard || tagCard) && (
             <div className="flex flex-col gap-4">
               {imageCard}
+              {tagCard}
               {side.map(renderCard)}
               {history}
             </div>
