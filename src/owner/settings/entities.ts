@@ -59,6 +59,8 @@ export interface EntityDef {
   /** Đọc form thành dòng để lưu; số không đọc được / dữ liệu sai ⇒ CatalogError. */
   fromForm(form: Form, cat: OwnerCatalog, selfId: string | null): Record<string, unknown>;
   priceHistory?: 'product' | 'topping';
+  /** Có thẻ "Ảnh món" (chỉ món, ADR 0007): ảnh lưu riêng khi bấm Lưu, xem ProductImageCard / saveProductWithImage. */
+  image?: boolean;
   /** Dòng phụ dưới form (vd. giá combo tự tính). */
   preview?(form: Form, cat: OwnerCatalog): string | null;
   /**
@@ -139,7 +141,7 @@ const products: EntityDef = {
     };
   },
   fromForm: (f, c, selfId) => {
-    // Không gửi image_path: lưu form không được xóa ảnh đang có (tải / gỡ ảnh là ticket 3 của docs/plans/anh-mon.md).
+    // Không có image_path: thẻ "Ảnh món" lo phần ảnh (saveProductWithImage); không đổi ảnh thì không gửi, ảnh đang có giữ nguyên.
     const v: Omit<Product, 'id' | 'image_path'> = {
       menu_id: str(f, 'menu_id'),
       name: str(f, 'name').trim(),
@@ -155,6 +157,7 @@ const products: EntityDef = {
     return v;
   },
   priceHistory: 'product',
+  image: true,
 };
 
 const toppings: EntityDef = {

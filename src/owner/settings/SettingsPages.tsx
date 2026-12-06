@@ -7,11 +7,15 @@ import { parseCountInput } from '@/domain/catalog';
 import { MoneyInput } from '@/app/MoneyInput';
 import { formatVnd } from '@/domain/money';
 import { TZ } from '@/domain/time';
+import type { Product } from '@/domain/types';
+import { productImageSrc } from '@/lib/supabase';
 import { useOwner } from '../OwnerContext';
 import { OwnerLayout } from '../OwnerLayout';
 import { CheckMark, FormInput, FormSelect, IconTile, Note, PageHead, Section, Switch, TONE, btn, card, type Tone } from '../ui';
 import { loadOwnerCatalog, loadPriceHistory, saveSetting, saveStaffDetails, type OwnerCatalog, type PriceChange } from './api';
 import { PrintTemplatePage } from './PrintTemplatePage';
+import { ProductImageCard } from './ProductImageCard';
+import { ImageUploadError, KEEP, saveProductWithImage, supabaseImageStore, type ImageDraft } from './productImage';
 import { entityByKey, type EntityDef, type FieldDef, type Form, type FormValue } from './entities';
 
 /** `/owner/settings/*` (mục 7, màn chủ số 7; Figma R31–R33 / T32–T34). */
@@ -117,6 +121,7 @@ function MenuRow({
   divider,
   muted,
   badge,
+  image,
 }: {
   to: string;
   testId: string;
@@ -127,14 +132,21 @@ function MenuRow({
   divider: boolean;
   muted?: boolean;
   badge?: ReactNode;
+  /** Ảnh món thay ô icon (null / lỗi tải ⇒ ô icon). */
+  image?: string | null;
 }) {
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <Link
       to={to}
       data-testid={testId}
       className={`flex min-h-[63px] items-center gap-3 px-3.5 py-3 transition-colors duration-fast hover:bg-[#fafafa] active:bg-[#f4f4f4] ${divider ? 'border-t border-line' : ''}`}
     >
-      <IconTile icon={icon} className="h-[38px] w-[38px] rounded-[11px]" iconClass="h-[19px] w-[19px]" tone={muted ? TONE.gray : TONE[tone]} />
+      {image && image !== broken ? (
+        <img src={image} alt="" loading="lazy" onError={() => setBroken(image)} className={`h-[38px] w-[38px] shrink-0 rounded-[11px] object-cover ${muted ? 'opacity-60 grayscale' : ''}`} data-testid="settings-row-image" />
+      ) : (
+        <IconTile icon={icon} className="h-[38px] w-[38px] rounded-[11px]" iconClass="h-[19px] w-[19px]" tone={muted ? TONE.gray : TONE[tone]} />
+      )}
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="flex min-w-0 items-center gap-2">
           <b className={`truncate text-[15px] font-semibold leading-[19px] ${muted ? 'text-[#888]' : ''}`}>{title}</b>
@@ -192,6 +204,7 @@ function EntityList({ def }: { def: EntityDef }) {
                   subtitle={def.summary(r, cat) || undefined}
                   divider={i > 0}
                   muted={r.active === false}
+                  image={def.image ? productImageSrc((r as Product).image_path) : undefined}
                   badge={r.active === false && <span className={`shrink-0 rounded-full px-2 py-px text-[11px] font-semibold leading-[14px] ${TONE.gray}`}>Ngừng</span>}
                 />
               ))}
@@ -240,6 +253,7 @@ function EditorShell({
   id,
   name,
   busy,
+  uploading = false,
   disabled = false,
   children,
 }: {
@@ -247,6 +261,8 @@ function EditorShell({
   id: string | null;
   name: string | undefined;
   busy: boolean;
+  /** Đang tải ảnh món lên (trước khi lưu món). */
+  uploading?: boolean;
   /** Chưa có form (đang tải / không tìm thấy): nút Lưu mờ. */
   disabled?: boolean;
   children: ReactNode;
@@ -261,7 +277,7 @@ function EditorShell({
   const save = (
     <button type="submit" form={FORM_ID} className={btn('brand', isTablet ? '' : 'min-h-[45px] flex-1 text-[15px]')} disabled={busy || disabled} data-testid="settings-save">
       <Check aria-hidden className="h-[17px] w-[17px]" />
-      {busy ? 'Đang lưu…' : 'Lưu'}
+      {uploading ? 'Đang tải ảnh…' : busy ? 'Đang lưu…' : 'Lưu'}
     </button>
   );
   return (
@@ -333,6 +349,24 @@ function EntityForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const [dirty, setDirty] = useState(false);
+  const [image, setImage] = useState<ImageDraft>(KEEP);
+  const [uploading, setUploading] = useState(false);
+  const [uploadFailed, setUploadFailed] = useState(false);
+
+  // Ảnh mới chưa lưu giữ object URL để xem trước: giải phóng khi đổi / rời trang.
+  useEffect(
+    () => () => {
+      if (image.kind === 'new') URL.revokeObjectURL(image.url);
+    },
+    [image],
+  );
+
+  const changeImage = (d: ImageDraft) => {
+    setImage(d);
+    setDirty(true);
+    setError(null);
+    setUploadFailed(false);
+  };
 
   const set = (key: string, value: FormValue) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -353,13 +387,27 @@ function EntityForm({
       return;
     }
     setBusy(true);
+    setUploadFailed(false);
     let savedId = id;
     try {
-      savedId = await saveSetting(client, def.table, id, values);
+      if (def.image) {
+        setUploading(image.kind === 'new');
+        savedId = await saveProductWithImage({
+          store: supabaseImageStore(client),
+          save: (rowId, v) => saveSetting(client, def.table, rowId, v),
+          id,
+          values,
+          oldPath: (row as Product | null)?.image_path ?? null,
+          draft: image,
+          onUploaded: () => setUploading(false),
+        });
+      } else savedId = await saveSetting(client, def.table, id, values);
       if (details) await saveStaffDetails(client, savedId, details);
       navigate(`${SETTINGS}/${def.key}/${savedId}`, { replace: true, state: { saved: true } });
     } catch (err) {
       // Đã tạo nhân viên nhưng chưa lưu được phần thông tin riêng: sang trang sửa của nhân viên vừa tạo để lưu lại.
+      setUploading(false);
+      if (err instanceof ImageUploadError) setUploadFailed(true);
       if (!id && savedId) navigate(`${SETTINGS}/${def.key}/${savedId}`, { replace: true, state: { error: errorMessage(err) } });
       setError(errorMessage(err));
       setBusy(false);
@@ -376,9 +424,20 @@ function EntityForm({
   const history = def.priceHistory && id ? <PriceHistory type={def.priceHistory} entityId={id} /> : null;
   const main = cards.filter((c) => !c.side || !isTablet);
   const side = isTablet ? cards.filter((c) => c.side) : [];
+  // Figma AM3 / AMP3: tablet đầu cột phải, điện thoại ngay dưới thẻ đầu.
+  const imageCard = def.image ? (
+    <ProductImageCard
+      currentUrl={productImageSrc((row as Product | null)?.image_path)}
+      draft={image}
+      onDraft={changeImage}
+      uploading={uploading}
+      uploadFailed={uploadFailed}
+      disabled={busy}
+    />
+  ) : null;
 
   return (
-    <EditorShell def={def} id={id} name={row?.name} busy={busy}>
+    <EditorShell def={def} id={id} name={row?.name} busy={busy} uploading={uploading}>
       <form id={FORM_ID} className="flex flex-col gap-3.5 md:gap-5" onSubmit={submit} data-testid={`settings-form-${def.key}`}>
         {saved && !dirty && (
           <p data-testid="settings-saved" role="status" className="flex items-center gap-2 rounded-xl bg-[#e8f7ee] px-3.5 py-3 text-[13px] font-medium leading-4 text-[#15803d]">
@@ -389,7 +448,9 @@ function EntityForm({
         <ErrorText testId="settings-error">{error}</ErrorText>
         <div className="flex flex-col gap-3.5 md:grid md:grid-cols-2 md:items-start md:gap-5">
           <div className="flex flex-col gap-3.5 md:gap-4">
-            {main.map(renderCard)}
+            {main.slice(0, 1).map(renderCard)}
+            {!isTablet && imageCard}
+            {main.slice(1).map(renderCard)}
             {preview && (
               <p data-testid="settings-preview" className="rounded-xl bg-[#f8f8f8] px-3.5 py-3 text-[13px] leading-[19px] text-[#6d6d6d]">
                 {preview}
@@ -397,8 +458,9 @@ function EntityForm({
             )}
             {!isTablet && history}
           </div>
-          {isTablet && (side.length > 0 || history) && (
+          {isTablet && (side.length > 0 || history || imageCard) && (
             <div className="flex flex-col gap-4">
+              {imageCard}
               {side.map(renderCard)}
               {history}
             </div>

@@ -55,7 +55,23 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,woff2}'] },
+      workbox: {
+        navigateFallback: '/index.html',
+        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        runtimeCaching: [
+          {
+            // Ảnh món (ADR 0007): đường dẫn bất biến (mới mỗi lần thay) ⇒ cache-first an toàn, không bao giờ hiện ảnh cũ.
+            // Chỉ cache phản hồi CORS 200 (thẻ <img crossorigin>), không cache phản hồi opaque (tốn quota, không biết lỗi).
+            urlPattern: ({ url }) => url.pathname.startsWith('/storage/v1/object/public/product-images/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'product-images',
+              expiration: { maxEntries: 200, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
+      },
     }),
   ],
   build: { target: 'chrome90' },

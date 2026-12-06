@@ -54,6 +54,8 @@ Gói Supabase miễn phí không có khôi phục theo thời điểm, nên app 
   chính. Mỗi lần chạy ghi một dòng `backup_runs` (trạng thái, dung lượng, lỗi).
 - File nằm trong chat Telegram, không lưu trên Supabase. Telegram giới hạn file 50MB; quá thì function báo lỗi.
 - Không có trong bản sao lưu: tài khoản đăng nhập (auth: chủ, tablet), PIN chủ, `private.config`, secret của Edge Function.
+- **Ảnh món không nằm trong zip** (ADR 0007): bản sao lưu chỉ có cột `products.image_path`, file ảnh nằm ở bucket
+  Storage `product-images` của dự án cũ (để zip không vượt 50MB của Telegram; ảnh chụp lại được).
 
 Chạy tay (vd sau khi deploy):
 
@@ -86,6 +88,9 @@ nhân viên / món / điểm bán.
    `update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"owner"}' where email = '<email chủ>';`
 7. Vercel: đổi `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` sang dự án mới rồi redeploy.
 8. Chủ đăng nhập, kích hoạt lại từng tablet, đặt lại PIN chủ trên máy.
+9. Ảnh món: món vẫn giữ `image_path` nhưng bucket `product-images` ở dự án mới trống ⇒ thẻ món hiện ô icon thay ảnh
+   (không lỗi). Dự án cũ còn truy cập được thì chép thư mục `products/` của bucket sang dự án mới; mất hẳn thì chủ
+   tải lại ảnh ở Cài đặt → Món (lưu ảnh mới sẽ ghi đè `image_path`).
 
 `npm run test:db` có test sao lưu → zip → nạp vào DB trống rồi so từng dòng của mọi bảng (`tests/db/backup.test.ts`).
 

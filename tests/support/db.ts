@@ -33,6 +33,16 @@ export async function resetDb(): Promise<void> {
   });
 }
 
+/** Xóa mọi file ảnh món trong bucket `product-images` (resetDb chỉ dọn bảng, không dọn object Storage). */
+export async function clearProductImages(): Promise<void> {
+  const admin = serviceClient().storage.from('product-images');
+  const { data: dirs } = await admin.list('products');
+  for (const d of dirs ?? []) {
+    const { data: files } = await admin.list(`products/${d.name}`);
+    if (files?.length) await admin.remove(files.map((f) => `products/${d.name}/${f.name}`));
+  }
+}
+
 export async function sql<T extends pg.QueryResultRow = pg.QueryResultRow>(text: string, params: unknown[] = []): Promise<T[]> {
   return withPg(async (c) => (await c.query<T>(text, params)).rows);
 }

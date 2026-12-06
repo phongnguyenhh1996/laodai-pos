@@ -1,5 +1,5 @@
 import { defineConfig } from 'cypress';
-import { ownerClient, resetDb, sql, tabletClient, withPg } from './tests/support/db';
+import { clearProductImages, ownerClient, resetDb, sql, tabletClient, withPg } from './tests/support/db';
 import { ENV } from './tests/support/env';
 import type { OrderItem } from '@/domain/types';
 import { TabletSim, debtCustomer, item, push, wire } from './tests/support/ops';
@@ -68,7 +68,7 @@ export default defineConfig({
 
       on('task', {
         'db:reset': async () => {
-          await resetDb();
+          await Promise.all([resetDb(), clearProductImages()]);
           sims.clear();
           return null;
         },
@@ -255,6 +255,15 @@ export default defineConfig({
           const r = await sim.closeShift(boxes, plates, cash);
           if (r.status !== 'ok') throw new Error(`đóng ca: ${JSON.stringify(r)}`);
           return s.id;
+        },
+        /** Ảnh món: `image_path` đang lưu + các file của món đó trong bucket product-images. */
+        'db:productImage': async (productId: string) => {
+          const [p] = await sql<{ image_path: string | null }>('select image_path from products where id = $1', [productId]);
+          const files = await sql<{ name: string }>(
+            "select name from storage.objects where bucket_id = 'product-images' and name like 'products/' || $1 || '/%' order by name",
+            [productId],
+          );
+          return { image_path: p?.image_path ?? null, files: files.map((f) => f.name) };
         },
         /** Khách nợ trên server. */
         'db:customers': () => sql('select id, name, description, phone, created_by_shift_id from customers order by name, description'),

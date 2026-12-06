@@ -27,6 +27,15 @@ interface Job {
   tablet_name: string;
 }
 
+/** Form sửa món: chọn file ảnh mẫu → căn 2:1 → Xong (chưa lưu). */
+function chooseImage() {
+  cy.get(tid('image-file')).selectFile('cypress/fixtures/anh-mon.png', { force: true });
+  cy.get(tid('image-crop')).should('be.visible').and('contain.text', 'Căn ảnh món');
+  cy.get(tid('image-crop-done')).click();
+  cy.get(tid('image-crop')).should('not.exist');
+  cy.get(tid('image-pending')).should('contain.text', 'Chưa lưu');
+}
+
 describe('M. Cài đặt', () => {
   beforeEach(() => {
     cy.resetAll();
@@ -101,6 +110,73 @@ describe('M. Cài đặt', () => {
       expect(o.items[0].product_id).to.eq(SEED.products.xoiXeo);
       expect(JSON.stringify(o.items[0].toppings)).to.contain('Pate thêm');
     });
+  });
+
+  it('ảnh món: chủ chọn ảnh → căn 2:1 → Lưu ⇒ ảnh hiện ở danh sách; đổi ảnh xóa file cũ; gỡ ảnh xóa hết', () => {
+    cy.viewport(390, 844);
+    cy.activateTablet('B');
+    const id = SEED.products.xoiGa;
+    type Img = { image_path: string | null; files: string[] };
+
+    cy.ownerVisit(`/owner/settings/products/${id}`);
+    cy.get(tid('image-empty')).should('contain.text', 'Chưa có ảnh');
+    chooseImage();
+    cy.get(tid('settings-save')).click();
+    cy.get(tid('settings-saved')).should('be.visible');
+    cy.get(tid('image-preview'))
+      .should('have.attr', 'src')
+      .and('match', new RegExp(`/storage/v1/object/public/product-images/products/${id}/[0-9a-f-]+\\.webp$`));
+    cy.get(tid('image-preview')).should(($i) => expect(($i[0] as HTMLImageElement).naturalWidth).to.eq(640));
+    cy.task<Img>('db:productImage', id).then((first) => {
+      expect(first.files).to.deep.eq([first.image_path]);
+
+      // Danh sách món: ảnh nhỏ thay ô icon; món chưa có ảnh vẫn là icon
+      cy.get(tid('owner-back')).click();
+      cy.get(`${tid(`settings-row-${id}`)} ${tid('settings-row-image')}`).should('have.attr', 'src').and('contain', first.image_path);
+      cy.get(`${tid(`settings-row-${SEED.products.xoiXeo}`)} ${tid('settings-row-image')}`).should('not.exist');
+
+      // Đổi ảnh: đường dẫn mới, file cũ bị xóa
+      cy.get(tid(`settings-row-${id}`)).click();
+      cy.get(tid('image-choose')).should('contain.text', 'Đổi ảnh');
+      chooseImage();
+      cy.get(tid('settings-save')).click();
+      cy.get(tid('settings-saved')).should('be.visible');
+      cy.task<Img>('db:productImage', id).then((second) => {
+        expect(second.image_path).to.not.eq(first.image_path);
+        expect(second.files).to.deep.eq([second.image_path]);
+      });
+    });
+
+    // Gỡ ảnh: image_path = null, bucket không còn file của món
+    cy.get(tid('image-remove')).click();
+    cy.get(tid('image-empty')).should('be.visible');
+    cy.get(tid('settings-save')).click();
+    cy.get(tid('settings-saved')).should('be.visible');
+    cy.get(tid('image-empty')).should('be.visible');
+    cy.task<Img>('db:productImage', id).should('deep.eq', { image_path: null, files: [] });
+  });
+
+  it('ảnh món ở thực đơn: chủ tải ảnh Xôi gà ⇒ tablet thấy ảnh trên thẻ món và combo của món đó; món chưa có ảnh vẫn là icon', () => {
+    const P = SEED.products;
+    const loaded = ($i: JQuery<HTMLElement>) => expect(($i[0] as HTMLImageElement).naturalWidth).to.eq(640);
+    cy.viewport(390, 844);
+    cy.activateTablet('B');
+    cy.ownerVisit(`/owner/settings/products/${P.xoiGa}`);
+    chooseImage();
+    cy.get(tid('settings-save')).click();
+    cy.get(tid('settings-saved')).should('be.visible');
+
+    cy.viewport(1280, 800);
+    cy.activateTablet('A');
+    cy.openShift('Lan');
+    cy.newOrder();
+    cy.get(tid(`menu-product-${P.xoiGa}-image`))
+      .should('have.attr', 'data-state', 'loaded')
+      .and('have.attr', 'src')
+      .and('match', new RegExp(`/storage/v1/object/public/product-images/products/${P.xoiGa}/[0-9a-f-]+\\.webp$`));
+    cy.get(tid(`menu-product-${P.xoiGa}-image`)).should(loaded);
+    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}-image`)).should('have.attr', 'data-state', 'loaded');
+    cy.get(tid(`menu-product-${P.xoiXeo}-image`)).should('not.exist');
   });
 
   it('mẫu in: bỏ dòng / đổi chữ ⇒ xem trước đổi ngay; lưu; in thử tới Tablet A; tải lại vẫn giữ; nhật ký "In"', () => {

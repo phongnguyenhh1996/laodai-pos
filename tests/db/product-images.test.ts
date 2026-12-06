@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PRODUCT_IMAGE_BUCKET, productImagePath, productImageUrl } from '@/domain/productImage';
 import { saveSetting } from '@/owner/settings/api';
-import { anonClient, ownerClient, resetDb, serviceClient, sql, tabletClient } from '../support/db';
+import { anonClient, clearProductImages, ownerClient, resetDb, serviceClient, sql, tabletClient } from '../support/db';
 import { ENV } from '../support/env';
 import { SEED } from '../support/seed-ids';
 
@@ -26,15 +26,8 @@ beforeEach(async () => {
   [owner, tab] = await Promise.all([ownerClient(), tabletClient(SEED.tablets.A)]);
 });
 
-afterAll(async () => {
-  // Dọn file test (bảng nghiệp vụ được resetDb, còn object Storage thì không).
-  const admin = bucket(serviceClient());
-  const { data: dirs } = await admin.list('products');
-  for (const d of dirs ?? []) {
-    const { data: files } = await admin.list(`products/${d.name}`);
-    if (files?.length) await admin.remove(files.map((f) => `products/${d.name}/${f.name}`));
-  }
-});
+// Dọn file test (bảng nghiệp vụ được resetDb, còn object Storage thì không).
+afterAll(clearProductImages);
 
 describe('bucket product-images', () => {
   it('chủ tải lên được, ai cũng đọc được qua URL công khai, chủ xóa được', async () => {

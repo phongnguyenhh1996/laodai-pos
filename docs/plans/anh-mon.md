@@ -66,21 +66,23 @@ Form món chưa gửi `image_path` (lưu form không xóa ảnh); helper `produc
 
 ## Ticket 3 — Màn chủ: tải / gỡ ảnh — cửa hai chiều
 
-- [ ] Trường ảnh ở form sửa món ([entities.ts](../../src/owner/settings/entities.ts), [SettingsPages.tsx](../../src/owner/settings/SettingsPages.tsx)):
+- [x] Trường ảnh ở form sửa món ([entities.ts](../../src/owner/settings/entities.ts), [SettingsPages.tsx](../../src/owner/settings/SettingsPages.tsx)):
       ô xem trước 2:1, "Chụp / chọn ảnh", "Gỡ ảnh".
-- [ ] Bước cắt 2:1 + nén (hàm thuần tách khỏi UI để test: tính khung cắt, vòng nén đến < 150 KB). Từ chối > 15 MB / không đọc được.
-- [ ] Lưu: tải file mới → lưu món với `image_path` mới → xóa file cũ. Tải lỗi ⇒ không lưu món, báo lỗi, giữ form.
+- [x] Bước cắt 2:1 + nén (hàm thuần tách khỏi UI để test: tính khung cắt, vòng nén đến < 150 KB). Từ chối > 15 MB / không đọc được.
+- [x] Lưu: tải file mới → lưu món với `image_path` mới → xóa file cũ. Tải lỗi ⇒ không lưu món, báo lỗi, giữ form.
       Lưu món lỗi sau khi đã tải ⇒ xóa file vừa tải (không để rác).
-- [ ] Danh sách món của chủ hiện ảnh nhỏ (fallback icon).
-- [ ] Test: unit hàm cắt / nén, component form (chọn, gỡ, lỗi tải); Cypress chủ tải ảnh rồi thấy ảnh ở danh sách.
+- [x] Danh sách món của chủ hiện ảnh nhỏ (fallback icon).
+- [x] Test: unit hàm cắt / nén, component form (chọn, gỡ, lỗi tải); Cypress chủ tải ảnh rồi thấy ảnh ở danh sách.
 
 ## Ticket 4 — Thực đơn: thẻ món có ảnh — cửa hai chiều
 
-- [ ] Thẻ món ([MenuBoard.tsx](../../src/tablet/MenuBoard.tsx)): ảnh `object-cover` thay dải `ItemThumb` 64px; lỗi / đang tải ⇒ `ItemThumb`.
+- [x] Thẻ món ([MenuBoard.tsx](../../src/tablet/MenuBoard.tsx)): ảnh `object-cover` thay dải `ItemThumb` 64px; lỗi / đang tải ⇒ `ItemThumb`.
       Combo lấy ảnh món gốc. Hết món ⇒ `grayscale` + mờ.
-- [ ] Workbox `runtimeCaching` cache-first cho `/storage/v1/object/public/product-images/`, `maxEntries: 200` ([vite.config.ts](../../vite.config.ts)).
-- [ ] README mục sao lưu / khôi phục: ảnh không nằm trong zip, khôi phục xong món giữ `image_path` nhưng có thể mất ảnh nếu bucket mất.
-- [ ] Test: component thẻ có / không ảnh / lỗi ảnh / hết món / combo; Cypress thực đơn hiện ảnh.
+- [x] Workbox `runtimeCaching` cache-first cho `/storage/v1/object/public/product-images/`, `maxEntries: 200` ([vite.config.ts](../../vite.config.ts)).
+- [x] README mục sao lưu / khôi phục: ảnh không nằm trong zip, khôi phục xong món giữ `image_path` nhưng có thể mất ảnh nếu bucket mất.
+- [x] Test: component thẻ có / không ảnh / lỗi ảnh / hết món / combo; Cypress thực đơn hiện ảnh.
+      `db:reset` của Cypress dọn luôn bucket `product-images` (`clearProductImages`), không thì file lần chạy trước làm hỏng test.
+      Ảnh `<img crossorigin>` để service worker chỉ cache phản hồi CORS 200 (không cache phản hồi opaque).
 
 ## Tiêu chí xong
 

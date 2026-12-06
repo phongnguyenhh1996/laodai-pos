@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Ban, Check, Minus, Plus, Store } from 'lucide-react';
 import { AreaTitle, Badge, ItemThumb } from '@/app/kit';
 import { useIsTablet } from '@/app/useMediaQuery';
@@ -6,6 +6,7 @@ import { menuBoard, tabletPoints, type SoldOutSet } from '@/domain/catalog';
 import { formatVnd } from '@/domain/money';
 import type { Combo, Point, Product, Topping } from '@/domain/types';
 import type { Catalog } from '@/pos';
+import { productImageSrc } from '@/lib/supabase';
 
 /**
  * Tab điểm bán + lưới combo / món của điểm đang chọn, dựng từ danh mục đã đồng bộ về máy (mục 4.2).
@@ -88,6 +89,8 @@ export function MenuBoard({
   /** Điện thoại: nút nằm ở tiêu đề nhóm đầu tiên (Combo, hoặc Món khi không có combo / đang đánh dấu). */
   const showCombos = !!board && board.combos.length > 0 && !marking?.active;
   const phoneAction = (first: boolean) => (isPhone && first ? markingToggle : null);
+  /** Combo dùng ảnh món gốc (ADR 0007). */
+  const imageOf = (productId: string) => productImageSrc(catalog.products.find((p) => p.id === productId)?.image_path);
 
   return (
     <section data-testid="menu-board" className="flex flex-col gap-3">
@@ -133,7 +136,17 @@ export function MenuBoard({
           {showCombos && (
             <Grid title="Combo" count={board.combos.length} action={phoneAction(true)}>
               {board.combos.map(({ combo, price }) => (
-                <Tile key={combo.id} testId={`menu-combo-${combo.id}`} name={combo.name} tag="Combo" price={price} onClick={() => onCombo(combo)} combo soldOut={soldOut.combo(combo)} />
+                <Tile
+                  key={combo.id}
+                  testId={`menu-combo-${combo.id}`}
+                  name={combo.name}
+                  tag="Combo"
+                  price={price}
+                  image={imageOf(combo.product_id)}
+                  onClick={() => onCombo(combo)}
+                  combo
+                  soldOut={soldOut.combo(combo)}
+                />
               ))}
             </Grid>
           )}
@@ -145,6 +158,7 @@ export function MenuBoard({
                 name={p.name}
                 tag={point.name}
                 price={p.price}
+                image={productImageSrc(p.image_path)}
                 qty={marking?.active ? 0 : cartQty(p.id)}
                 soldOut={soldOut.product(p.id)}
                 marking={marking?.active}
@@ -194,6 +208,7 @@ const TILE_STEP_BTN = 'inline-flex h-8 w-8 shrink-0 items-center justify-center 
  * Thẻ món kiểu Makaryo (Figma BH1 / BHP1): thẻ trắng bo 14, ô ảnh 64 (combo nền cam nhạt), tên 14, badge (Combo / điểm bán) + giá.
  * Đang hết ⇒ cả thẻ mờ, badge "Hết" đỏ thay nhãn, giá xám gạch; ngoài chế độ đánh dấu thì không bấm được.
  * Món đã trong giỏ + có `onStep` (Figma SL1 / SLP1): viền cam, ô ảnh nền cam nhạt, giữa ô ảnh là cụm − số +.
+ * Có ảnh món (Figma AM1 / AMP1): ảnh phủ kín ô 64 thay icon (cả khi đang −/+); hết món ⇒ ảnh xám.
  * Cụm nút nằm cạnh (không lồng trong) nút thẻ; bấm phần còn lại của thẻ vẫn mở bảng topping.
  */
 function Tile({
@@ -207,6 +222,7 @@ function Tile({
   soldOut = false,
   marking = false,
   pending = false,
+  image = null,
   onStep,
 }: {
   testId: string;
@@ -220,6 +236,8 @@ function Tile({
   soldOut?: boolean;
   marking?: boolean;
   pending?: boolean;
+  /** URL ảnh món (combo: ảnh món gốc). null ⇒ ô icon. */
+  image?: string | null;
   onStep?: (delta: 1 | -1) => void;
 }) {
   const disabled = pending || (soldOut && !marking);
@@ -245,11 +263,7 @@ function Tile({
           {qty}
         </span>
       )}
-      {stepping ? (
-        <span aria-hidden className="block h-16 w-full rounded-[10px] bg-[#ffeee7]" />
-      ) : (
-        <ItemThumb combo={combo} tint className="h-16 w-full rounded-[10px]" iconClass="h-[26px] w-[26px]" />
-      )}
+      <TileImage key={image ?? ''} src={image} combo={combo} stepping={stepping} soldOut={soldOut} testId={testId} />
       <span className="flex w-full flex-col gap-1.5 px-1 pb-1">
         <span className="line-clamp-2 text-sm font-medium leading-[18px] text-[#111]">{name}</span>
         <span className="flex min-w-0 items-center gap-1.5">
@@ -286,5 +300,34 @@ function Tile({
         </button>
       </span>
     </div>
+  );
+}
+
+/**
+ * Ô ảnh 64 của thẻ món. Ảnh đè lên ô icon và chỉ hiện khi đã tải xong; đang tải / lỗi ⇒ vẫn thấy ô icon
+ * (đang −/+ thì nền cam nhạt). `key` theo URL nên đổi ảnh thì trạng thái tải bắt đầu lại.
+ */
+function TileImage({ src, combo, stepping, soldOut, testId }: { src: string | null; combo?: boolean; stepping: boolean; soldOut: boolean; testId: string }) {
+  const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const box = 'h-16 w-full rounded-[10px]';
+  return (
+    <span aria-hidden className={`relative block overflow-hidden ${box}`}>
+      {stepping ? <span className={`block bg-[#ffeee7] ${box}`} /> : <ItemThumb combo={combo} tint className={box} iconClass="h-[26px] w-[26px]" />}
+      {src && state !== 'error' && (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          crossOrigin="anonymous"
+          draggable={false}
+          onLoad={() => setState('loaded')}
+          onError={() => setState('error')}
+          data-testid={`${testId}-image`}
+          data-state={state}
+          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-fast ${state === 'loaded' ? 'opacity-100' : 'opacity-0'} ${soldOut ? 'grayscale' : ''}`}
+        />
+      )}
+    </span>
   );
 }

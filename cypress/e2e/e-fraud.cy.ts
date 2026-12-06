@@ -111,7 +111,7 @@ describe('E. Kịch bản gian lận', () => {
     cy.get(tid('order-total')).should('have.text', '62.000');
     cy.get(tid('order-serve')).click();
     cy.get('[data-testid^=queue-card-]').click();
-    cy.get('[data-testid$=-minus]').click();
+    cy.get('[data-testid^=cart-line-][data-testid$=-minus]').click();
     cy.get(tid('order-total')).should('have.text', '31.000');
     cy.get(tid('order-autosave')).should('have.attr', 'data-state', 'saved');
     cy.get(tid('order-deselect')).click(); // đơn đã lưu tự lưu khi bỏ chọn
