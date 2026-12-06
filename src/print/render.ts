@@ -1,18 +1,19 @@
+import qrcode from 'qrcode-generator';
 import type { FontSize, Line } from './types';
 
 /**
- * Danh sách dòng → ảnh đen trắng rộng 384 điểm (khổ 58mm, 203 dpi). Vẽ bằng canvas với font Be Vietnam Pro
+ * Danh sách dòng → ảnh đen trắng rộng 576 điểm (khổ 80mm, vùng in 72mm, 203 dpi). Vẽ bằng canvas với font Be Vietnam Pro
  * để giữ đúng dấu tiếng Việt và in được chữ to (máy in rẻ không có font tiếng Việt).
  *
  * Tách 2 bước: `planTicket` (thuần: xuống dòng, vị trí từng dòng, chiều cao — test được không cần canvas)
  * và `drawPlan` (vẽ lên canvas thật).
  */
 
-export const PAPER_WIDTH = 384;
-const MARGIN = 4;
+export const PAPER_WIDTH = 576;
+const MARGIN = 8;
 const CONTENT = PAPER_WIDTH - MARGIN * 2;
 
-export const FONT_PX: Record<FontSize, number> = { small: 20, normal: 24, large: 32, code: 76, code_xl: 112 };
+export const FONT_PX: Record<FontSize, number> = { small: 24, normal: 30, large: 40, code: 96, code_xl: 140 };
 const LINE_GAP = 1.25;
 export const FONT_FAMILY = '"Be Vietnam Pro", sans-serif';
 
@@ -85,6 +86,10 @@ export function planTicket(lines: Line[], measure: Measure, bottomFeed = 24): Pl
       y += 8;
       continue;
     }
+    if (l.type === 'qr') {
+      y = planQr(ops, l.data, Math.min(l.px, CONTENT), y);
+      continue;
+    }
     const px = FONT_PX[l.size];
     const lh = Math.round(px * LINE_GAP);
     const font = fontOf(l.size, l.bold);
@@ -108,6 +113,28 @@ export function planTicket(lines: Line[], measure: Measure, bottomFeed = 24): Pl
     });
   }
   return { width: PAPER_WIDTH, height: Math.ceil(y + bottomFeed), ops };
+}
+
+/** QR căn giữa: mỗi ô là số nguyên điểm (in nhiệt không mờ), lề trắng 2 ô hai bên. Trả y mới. */
+function planQr(ops: DrawOp[], data: string, maxPx: number, y: number): number {
+  const qr = qrcode(0, 'M');
+  qr.addData(data);
+  qr.make();
+  const n = qr.getModuleCount();
+  const cell = Math.max(2, Math.floor(maxPx / (n + 4)));
+  const x0 = Math.round((PAPER_WIDTH - n * cell) / 2);
+  const y0 = y + cell * 2;
+  for (let r = 0; r < n; r++) {
+    // Gộp ô đen liền nhau trên một hàng thành một hình chữ nhật (ít lệnh vẽ hơn).
+    for (let c = 0; c < n; c++) {
+      if (!qr.isDark(r, c)) continue;
+      let e = c;
+      while (e + 1 < n && qr.isDark(r, e + 1)) e++;
+      ops.push({ op: 'rect', x: x0 + c * cell, y: y0 + r * cell, w: (e - c + 1) * cell, h: cell });
+      c = e;
+    }
+  }
+  return y0 + n * cell + cell * 2;
 }
 
 /** Phần canvas cần dùng (để test bằng bản giả). */

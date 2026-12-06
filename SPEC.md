@@ -544,7 +544,8 @@ Có 3 công tắc. Công tắc **chỉ bật hoặc tắt việc in tự động
 
 ### 12.4 Bill thanh toán
 - Tự in **sau khi thanh toán thành công**, kể cả đơn ghi nợ (nếu bật công tắc).
-- Nội dung: tên quán, tên điểm bán, SĐT, địa chỉ, **mã đơn chữ to**, giờ thanh toán, Tại chỗ/Mang về, nhãn hoặc bàn, các dòng món (số lượng, đơn giá, thành tiền), dòng **Phí ship** (khi > 0), **Tổng**, "Cảm ơn quý khách", dòng chân trang tự nhập, "Không có bill = miễn phí".
+- Nội dung: tên quán, tên điểm bán, SĐT, địa chỉ, **mã đơn chữ to**, giờ thanh toán, Tại chỗ/Mang về, nhãn hoặc bàn, các dòng món (số lượng, đơn giá, thành tiền), dòng **Phí ship** (khi > 0), **Tổng**, **QR chuyển khoản** (khi chủ đã tải QR), "Cảm ơn quý khách", dòng chân trang tự nhập, "Không có bill = miễn phí".
+- QR chuyển khoản: VietQR tĩnh của quán, in kèm số tiền = Tổng và nội dung = mã đơn (mã động, CRC tính lại; tài khoản nhận giữ nguyên), dưới QR có dòng "Quét mã để chuyển khoản".
 - Đơn shipper ngoài: phụ thu in giống hệt dòng **Phí ship** (với khách hai kiểu như nhau).
 - **Không in**: hình thức thanh toán, tiền khách đưa và tiền thối, thông tin nợ, tên nhân viên, kiểu ship, tiền trả shipper.
 - **Tablet không có nút in hay in lại bill.** Bill in lỗi thì chỉ ghi lại (12.7). Server cũng chặn: tablet chỉ tạo được **một** lệnh bill cho mỗi đơn, trong 10 phút sau khi thanh toán (gọi API trực tiếp cũng không in lại được bill cũ). Chỉ **chủ in lại từ xa**. Bản in lại **giống hệt bản gốc** (không đóng dấu "bản in lại"), theo nội dung hiện tại của đơn (kể cả khi chủ đã sửa đơn sau thanh toán) và mẫu hiện tại.
@@ -552,10 +553,11 @@ Có 3 công tắc. Công tắc **chỉ bật hoặc tắt việc in tự động
 ### 12.5 Mẫu in (`print_template`, một mẫu chung)
 Chủ chỉnh trong **Cài đặt → Mẫu in**:
 - **Bật/tắt từng dòng**:
-  - Bill: tên quán, điểm bán, SĐT, địa chỉ, giờ, Tại chỗ/Mang về, nhãn hoặc bàn, đơn giá, "Cảm ơn quý khách", "Không có bill = miễn phí".
+  - Bill: tên quán, điểm bán, SĐT, địa chỉ, giờ, Tại chỗ/Mang về, nhãn hoặc bàn, đơn giá, "Cảm ơn quý khách", "Không có bill = miễn phí", QR chuyển khoản.
   - Phiếu bếp: Tại chỗ/Mang về, nhãn hoặc bàn, giờ tạo, topping.
 - **Chữ tự nhập**: tên quán, SĐT, địa chỉ, 1–3 dòng chân trang. Tên điểm bán tự lấy theo điểm bán của đơn.
 - **Cỡ chữ mã đơn**: to hoặc rất to.
+- **QR thanh toán** (`pay_qr`): chủ tải ảnh QR chuyển khoản của quán; app đọc mã ngay trên máy (ảnh không gửi lên server), chỉ nhận mã VietQR hợp lệ (đúng CRC, có tài khoản NAPAS), lưu chuỗi trong mã. Có nút đổi / gỡ.
 - **Luôn in, không tắt được**: mã đơn, món kèm số lượng, Tổng (trên bill), "ĐÃ SỬA" kèm giờ sửa (trên phiếu bếp).
 - **Xem trước**: hiện chính ảnh sẽ gửi sang máy in, vẽ bằng một đơn mẫu, đổi ngay khi chỉnh. Có nút **"In thử"**: trên tablet có máy in thì in luôn, trên điện thoại thì gửi lệnh in thử (`kind = test`) tới một quầy.
 - Mỗi lần đổi mẫu đều ghi `audit_log`.
@@ -581,4 +583,4 @@ Chủ chỉnh trong **Cài đặt → Mẫu in**:
 - Web nhận biết app native bằng `Capacitor.isNativePlatform()` + plugin có mặt; trình duyệt / PWA ⇒ không có máy in, không tự tạo lệnh in.
 
 ### 12.9 Chưa làm
-Phiếu tạm tính có VietQR chuyển khoản, bill điện tử hoặc chia sẻ online, phiếu thu nợ, khổ 80mm, máy in LAN/WiFi.
+Phiếu tạm tính (trước khi thanh toán) có VietQR, bill điện tử hoặc chia sẻ online, phiếu thu nợ, khổ 80mm, máy in LAN/WiFi.

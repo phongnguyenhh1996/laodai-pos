@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, CircleAlert, QrCode, Trash2 } from 'lucide-react';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { ErrorText, Splash, errorMessage } from '@/app/ui';
 import { layoutBill, layoutKitchen, sampleDoc } from '@/print/layout';
 import type { Line, PrintTemplate } from '@/print/types';
+import { describeVietQr, readVietQr } from '@/print/vietqr';
 import { useOwner } from '../OwnerContext';
 import { OwnerLayout } from '../OwnerLayout';
 import { RemotePrint, loadPrintTemplate, savePrintTemplate } from '../print/RemotePrint';
@@ -26,6 +27,7 @@ const BILL_LINES: Array<[keyof PrintTemplate['bill'], string]> = [
   ['unit_price', 'Đơn giá (SL > 1)'],
   ['thanks', '“Cảm ơn quý khách”'],
   ['no_bill_free', '“Không có bill = miễn phí”'],
+  ['pay_qr', 'QR chuyển khoản'],
 ];
 
 const KITCHEN_LINES: Array<[keyof PrintTemplate['kitchen'], string]> = [
@@ -126,6 +128,8 @@ export function PrintTemplatePage() {
         </div>
       </Section>
 
+      <PayQrSection value={t.pay_qr} onChange={(pay_qr) => setT({ ...t, pay_qr })} />
+
       <Section title="Cỡ chữ mã đơn">
         <div role="radiogroup" aria-label="Cỡ chữ mã đơn" className="grid grid-cols-2 gap-1 rounded-xl bg-[#efefef] p-1">
           {(['large', 'xlarge'] as const).map((c) => {
@@ -154,7 +158,7 @@ export function PrintTemplatePage() {
   );
 
   const preview = t && (
-    <Section title="Xem trước · đơn mẫu" subtitle="Khổ 58mm" testId="tpl-preview">
+    <Section title="Xem trước · đơn mẫu" subtitle="Khổ 80mm" testId="tpl-preview">
       <div className="grid grid-cols-2 items-start gap-3 rounded-xl bg-[#f8f8f8] p-3">
         <Preview title="Phiếu bếp" lines={layoutKitchen({ doc: sampleDoc(), template: t })} testId="tpl-preview-kitchen" />
         <Preview title="Bill" lines={layoutBill({ doc: sampleDoc(), template: t })} testId="tpl-preview-bill" />
@@ -171,7 +175,7 @@ export function PrintTemplatePage() {
   return (
     <OwnerLayout
       title="Mẫu in"
-      subtitle={isTablet ? 'Phiếu bếp + bill · khổ 58mm' : undefined}
+      subtitle={isTablet ? 'Phiếu bếp + bill · khổ 80mm' : undefined}
       actions={isTablet && t ? saveBtn : undefined}
       bottomBar={!isTablet && t ? saveBtn : undefined}
       back="/owner/settings"
@@ -203,6 +207,81 @@ export function PrintTemplatePage() {
           </div>
         ))}
     </OwnerLayout>
+  );
+}
+
+/** Ảnh QR → chuỗi trong mã (đọc ngay trên máy, ảnh không gửi lên server). */
+async function decodeQrImage(file: File): Promise<string | null> {
+  const [{ default: jsQR }, bitmap] = await Promise.all([import('jsqr'), createImageBitmap(file)]);
+  const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return jsQR(img.data, img.width, img.height)?.data ?? null;
+}
+
+/** QR thanh toán: chủ tải ảnh QR tĩnh của ngân hàng; bill in mã đó kèm số tiền Tổng + mã đơn. */
+function PayQrSection({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const info = value ? readVietQr(value) : null;
+
+  async function onFile(file: File | undefined) {
+    if (fileRef.current) fileRef.current.value = '';
+    if (!file) return;
+    setError(null);
+    setReading(true);
+    try {
+      const data = await decodeQrImage(file);
+      if (!data) setError('Không đọc được mã QR trong ảnh. Thử ảnh rõ hơn, chụp thẳng.');
+      else if (!readVietQr(data)) setError('Đây không phải mã VietQR chuyển khoản ngân hàng.');
+      else onChange(data);
+    } catch {
+      setError('Không mở được ảnh này.');
+    } finally {
+      setReading(false);
+    }
+  }
+
+  return (
+    <Section title="QR thanh toán" testId="tpl-pay-qr">
+      <div className="flex flex-col gap-2.5">
+        {info ? (
+          <p className="flex items-center gap-2.5 rounded-xl bg-[#f8f8f8] px-3.5 py-3 text-sm font-medium leading-[18px]" data-testid="tpl-pay-qr-info">
+            <QrCode aria-hidden className="h-5 w-5 shrink-0 text-[#c2380a]" />
+            {describeVietQr(info)}
+          </p>
+        ) : (
+          <p className="text-[13px] leading-[19px] text-[#6d6d6d]">Tải ảnh QR chuyển khoản của quán (ảnh chụp màn hình app ngân hàng). Bill sẽ in QR kèm sẵn số tiền và mã đơn làm nội dung.</p>
+        )}
+        {error && (
+          <p className="flex items-start gap-1.5 text-[13px] font-medium leading-[18px] text-[#b91c1c]" role="alert" data-testid="tpl-pay-qr-error">
+            <CircleAlert aria-hidden className="mt-px h-4 w-4 shrink-0" />
+            {error}
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button type="button" className={btn('outline', info ? '' : 'col-span-2')} disabled={reading} onClick={() => fileRef.current?.click()} data-testid="tpl-pay-qr-choose">
+            <QrCode aria-hidden className="h-4 w-4" />
+            {reading ? 'Đang đọc mã…' : info ? 'Đổi ảnh QR' : 'Tải ảnh QR'}
+          </button>
+          {info && (
+            <button type="button" className={`${btn('outline')} !text-[#b91c1c]`} onClick={() => onChange('')} data-testid="tpl-pay-qr-remove">
+              <Trash2 aria-hidden className="h-4 w-4" />
+              Gỡ QR
+            </button>
+          )}
+        </div>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} data-testid="tpl-pay-qr-file" />
+      </div>
+    </Section>
   );
 }
 
@@ -257,7 +336,7 @@ function Preview({ title, lines, testId }: { title: string; lines: Line[]; testI
   return (
     <figure className="flex min-w-0 flex-col gap-1.5 rounded-md border border-line bg-white px-2 pb-2 pt-2.5">
       <figcaption className="text-center text-[10px] font-semibold uppercase leading-[13px] text-[#888]">{title}</figcaption>
-      <div className="mx-auto w-full max-w-[384px]" data-testid={testId} data-text={lines.map((l) => ('text' in l ? l.text : 'left' in l ? `${l.left} ${l.right}` : '')).join('\n')}>
+      <div className="mx-auto w-full max-w-[576px]" data-testid={testId} data-text={lines.map((l) => ('text' in l ? l.text : 'left' in l ? `${l.left} ${l.right}` : '')).join('\n')}>
         <div ref={box} />
         {fallback && (
           <pre className="whitespace-pre-wrap font-mono text-[10px] text-black">{lines.map((l) => ('text' in l ? l.text : 'left' in l ? `${l.left}  ${l.right}` : '────────')).join('\n')}</pre>

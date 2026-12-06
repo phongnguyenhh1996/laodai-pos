@@ -1,4 +1,5 @@
 import type { DineType, Money } from '@/domain/types';
+import { readVietQr } from './vietqr';
 
 /** Mẫu in chung cho phiếu bếp + bill (SPEC 12.5). Server luôn trả đủ trường (gộp với mặc định). */
 export interface PrintTemplate {
@@ -8,6 +9,8 @@ export interface PrintTemplate {
   /** 0–3 dòng chân trang tự nhập. */
   footer: string[];
   code_size: 'large' | 'xlarge';
+  /** Chuỗi VietQR tĩnh đọc từ ảnh QR chủ tải lên; '' = chưa có. Bill in mã này kèm số tiền Tổng + mã đơn. */
+  pay_qr: string;
   bill: {
     shop_name: boolean;
     point: boolean;
@@ -19,6 +22,8 @@ export interface PrintTemplate {
     unit_price: boolean;
     thanks: boolean;
     no_bill_free: boolean;
+    /** QR chuyển khoản (chỉ in khi đã có `pay_qr`). */
+    pay_qr: boolean;
   };
   kitchen: {
     dine: boolean;
@@ -34,6 +39,7 @@ export const DEFAULT_TEMPLATE: PrintTemplate = {
   address: '',
   footer: [],
   code_size: 'large',
+  pay_qr: '',
   bill: {
     shop_name: true,
     point: true,
@@ -45,6 +51,7 @@ export const DEFAULT_TEMPLATE: PrintTemplate = {
     unit_price: true,
     thanks: true,
     no_bill_free: true,
+    pay_qr: true,
   },
   kitchen: { dine: true, label: true, time: true, toppings: true },
 };
@@ -64,6 +71,7 @@ export function normalizeTemplate(t: Partial<PrintTemplate> | null | undefined):
     ...s,
     footer: Array.isArray(s.footer) ? s.footer.filter((x) => typeof x === 'string').slice(0, 3) : [],
     code_size: s.code_size === 'xlarge' ? 'xlarge' : 'large',
+    pay_qr: typeof s.pay_qr === 'string' && readVietQr(s.pay_qr) ? s.pay_qr : '',
     bill: { ...DEFAULT_TEMPLATE.bill, ...(s.bill ?? {}) },
     kitchen: pickKnown(DEFAULT_TEMPLATE.kitchen, s.kitchen),
   };
@@ -119,4 +127,6 @@ export type Line =
   /** Hai cột: trái tự xuống dòng, phải căn phải (tên món — thành tiền). */
   | { type: 'row'; left: string; right: string; size: FontSize; bold?: boolean }
   | { type: 'rule'; dashed?: boolean }
+  /** Mã QR căn giữa, cạnh tối đa `px` điểm (đã gồm lề trắng). */
+  | { type: 'qr'; data: string; px: number }
   | { type: 'gap'; px: number };

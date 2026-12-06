@@ -1,6 +1,7 @@
 import { formatVnd } from '@/domain/money';
 import { TZ, hhmm } from '@/domain/time';
 import { DINE_LABELS } from '@/domain/types';
+import { vietQrWithAmount } from './vietqr';
 import type { EditLine, FontSize, KitchenEdit, Line, PrintDoc, PrintDocItem, PrintTemplate } from './types';
 
 /**
@@ -114,6 +115,11 @@ export function layoutBill({ doc, template, tz = TZ }: BillInput): Line[] {
   out.push({ type: 'rule' });
   out.push({ type: 'row', left: 'TỔNG', right: formatVnd(doc.total), size: 'large', bold: true });
   out.push({ type: 'rule' });
+  if (b.pay_qr && template.pay_qr) {
+    out.push({ type: 'qr', data: vietQrWithAmount(template.pay_qr, doc.total, doc.code), px: 330 });
+    out.push(center('Quét mã để chuyển khoản', 'small'));
+    out.push({ type: 'gap', px: 8 });
+  }
   if (b.thanks) out.push(center('Cảm ơn quý khách!', 'normal'));
   for (const f of template.footer) if (f.trim()) out.push(center(f.trim(), 'small'));
   if (b.no_bill_free) out.push(center('Không có bill = miễn phí', 'normal', true));
@@ -156,6 +162,7 @@ export function linesToText(lines: Line[]): string {
       if (l.type === 'text') return l.text;
       if (l.type === 'row') return `${l.left} | ${l.right}`;
       if (l.type === 'rule') return l.dashed ? '- - -' : '---';
+      if (l.type === 'qr') return '[QR]';
       return '';
     })
     .join('\n');
