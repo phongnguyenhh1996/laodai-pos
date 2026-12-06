@@ -139,7 +139,8 @@ const products: EntityDef = {
     };
   },
   fromForm: (f, c, selfId) => {
-    const v: Omit<Product, 'id'> = {
+    // Không gửi image_path: lưu form không được xóa ảnh đang có (tải / gỡ ảnh là ticket 3 của docs/plans/anh-mon.md).
+    const v: Omit<Product, 'id' | 'image_path'> = {
       menu_id: str(f, 'menu_id'),
       name: str(f, 'name').trim(),
       price: money(f, 'price', 'Giá'),

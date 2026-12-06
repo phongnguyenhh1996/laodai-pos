@@ -12,5 +12,6 @@ Mẫu: [0000-mau.md](0000-mau.md).
 | [0004](0004-in-anh-1-bit-qua-capacitor.md) | In phiếu bằng ảnh 1-bit qua app Android Capacitor + Bluetooth SPP | Đã chốt |
 | [0005](0005-sao-luu-dem-qua-telegram.md) | Sao lưu hằng đêm vào Telegram | Đã chốt |
 | [0006](0006-khoan-chi-giua-ca.md) | Khoản chi giữa ca: bảng riêng, nhân viên tự ghi, trừ vào tiền mặt kỳ vọng | Đã chốt |
+| [0007](0007-anh-mon-tren-storage.md) | Ảnh món lưu trên Supabase Storage, cache trên máy, không sao lưu | Đã chốt |
 
 ADR 0001–0005 được ghi lại ngày 2026-11-23 từ SPEC.md và README.md; quyết định gốc đã có từ trước.

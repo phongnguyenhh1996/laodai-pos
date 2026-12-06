@@ -1,9 +1,13 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { productImageUrl } from '@/domain/productImage';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export const supabaseConfigured = Boolean(url && anon);
+
+/** URL công khai của ảnh món trên dự án này (null = chưa có ảnh). */
+export const productImageSrc = (path: string | null | undefined): string | null => productImageUrl(path, url ?? 'http://127.0.0.1:54321');
 
 /** Khóa localStorage của phiên chính (tablet: phiên vai trò `tablet`; điện thoại: phiên chủ). */
 export const AUTH_STORAGE_KEY = 'laodai-auth';

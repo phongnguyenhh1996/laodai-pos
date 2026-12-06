@@ -12,7 +12,7 @@ POS cá nhân cho quán nhỏ: sáng 2 điểm bán xôi chạy song song, trưa
 |---|---|
 | App | PWA (React + Vite + TypeScript, Tailwind, `vite-plugin-pwa`) — một app, hai chế độ: **Bán hàng** (tablet) và **Chủ** (điện thoại) |
 | Dữ liệu trên máy | Không lưu dữ liệu bán hàng trên máy: đọc / ghi thẳng Supabase, cập nhật qua Realtime |
-| Backend | Supabase: Postgres + RLS, Auth, Realtime, Edge Functions, `pg_cron` |
+| Backend | Supabase: Postgres + RLS, Auth, Realtime, Storage (chỉ ảnh món), Edge Functions, `pg_cron` |
 | Thông báo | Telegram bot (Edge Function), đồng thời ghi nhật ký trong app |
 | Hosting | Cloudflare Pages (free) |
 | Thiết bị | Tablet Android cũ (Chrome 90+), bật **ghim màn hình** |
@@ -67,7 +67,8 @@ print_jobs        id, kind (kitchen|bill|test), order_id, order_rev, tablet_prof
                   device_id, detail (jsonb: món thêm/bớt của phiếu "ĐÃ SỬA"),
                   created_at, claimed_at, finished_at, error  -- mục 12.6
 products          id, menu_id, name, price, sort, active,
-                  boxes_takeaway, boxes_dinein, plates_dinein -- định mức bao bì
+                  boxes_takeaway, boxes_dinein, plates_dinein, -- định mức bao bì
+                  cans, image_path                            -- ảnh món (null = chưa có), mục 4.10
 toppings          id, menu_id, name, price, extra_box_takeaway bool, sort, active
 combos            id, menu_id, name, product_id, topping_ids[], sort, active
 price_history     id, entity_type, entity_id, old_price, new_price, changed_at
@@ -192,6 +193,16 @@ Lấy **tiền mặt từ két** của ca để mua đồ (đá, ga…). Chỉ c
 - **Chủ**: ở chi tiết ca, nút **Ghi khoản chi** (cạnh bổ sung giữa ca), được cả với ca đã đóng; hủy hoặc sửa số tiền / ghi chú mọi khoản. Ca đã đóng ⇒ **tính lại** đối soát, đánh dấu "đã điều chỉnh".
 - Mọi ghi / hủy / sửa ghi `audit_log` và báo Telegram ngay (mục 6). Không hạn mức, không chụp ảnh.
 
+### 4.10 Ảnh món
+Ảnh giúp nhân viên nhận món nhanh, ít bấm nhầm. Không phục vụ khách tự gọi món. Xem [ADR 0007](docs/adr/0007-anh-mon-tren-storage.md), Figma AM1–AM9 / AMP1–AMP9.
+- Chỉ **món** có ảnh, không bắt buộc. Topping không có. **Combo** dùng ảnh của món gốc (`product_id`), vẫn giữ badge "Combo".
+- **Thẻ món** (thực đơn tablet + điện thoại): ảnh phủ ngang ô 64px cũ. Không ảnh / đang tải / tải lỗi ⇒ icon như cũ. Hết món ⇒ ảnh xám, thẻ mờ, giá gạch. Món đang có trong giỏ ⇒ cụm − số + đè lên ảnh. Ảnh **không** hiện trong giỏ, phiếu in hay báo cáo.
+- **Chủ** tải / đổi / gỡ ảnh ở form sửa món (thẻ "Ảnh món"; tablet / nhân viên không đổi được). Chọn ảnh bằng `<input type="file" accept="image/*">` (Android tự hỏi chụp hay chọn thư viện), rồi **căn khung 2:1** (kéo ảnh, "Xong"). Nén trên máy: 640×320 WebP, < 150 KB. Đầu vào tối đa 15 MB.
+- Ảnh chỉ tải lên khi bấm **Lưu** món; Hủy ⇒ không đổi gì. Tải lỗi ⇒ không lưu món, giữ form, báo "Không tải được ảnh, thử lại".
+- Lưu ở Storage, bucket công khai `product-images`, đường dẫn `products/<product_id>/<uuid>.webp` (mới mỗi lần thay); `products.image_path` giữ đường dẫn. Thay / gỡ xong ⇒ xóa file cũ. Đổi ảnh ghi `audit_log` như mọi lần sửa món; tablet nhận qua `live_pulse`.
+- Danh sách món của chủ hiện ảnh nhỏ thay icon.
+- Sao lưu đêm không chứa file ảnh, chỉ có `image_path`.
+
 ---
 
 ## 5. Đối soát cuối ca (tính ở server)
@@ -291,7 +302,7 @@ Thiết kế: nút ≥ 56px, chữ to, tối đa 2–3 chạm cho một đơn co
 5. **Sổ nợ**: khách, dư nợ, lịch sử; **chuyển khoản nợ** sang khách khác; ghi thu nợ.
 6. **Nhật ký**.
 7. **Lương** (theo tháng, **chỉ tính theo ngày**, không tính theo giờ): ngày công = số ngày nhân viên có mở ca (giờ VN, mở nhiều ca trong ngày vẫn là 1 ngày; ca tính vào tháng của ngày mở ca) + ngày chủ đánh "có làm" trên lịch (không trùng ngày có ca) ± ngày công chủ chỉnh (khi nhân viên làm mà không mở ca, hoặc mở ca nhầm). Lương tháng = ngày công × lương một ngày + thưởng − trừ; còn phải trả = lương tháng − ứng − đã trả. Sinh nhật trong tháng. Lịch tháng của từng nhân viên: ngày có mở ca (tổng giờ), bấm ngày để xem ca hoặc đánh dấu "nghỉ" / "có làm" kèm lý do không bắt buộc (đổi qua lại / bỏ được; nghỉ không đổi lương, có làm +1 công; đánh trước được cho ngày sắp tới).
-8. **Cài đặt**: menu / món / topping (cờ "thêm hộp") / combo / giá (có lịch sử), nhân viên (SĐT, CCCD, sinh nhật, lương một ngày), điểm bán, hồ sơ tablet + mặc định đầu ca + 3 công tắc in tự động, **mẫu in** (xem trước, in thử — mục 12.5), Telegram, ngưỡng màu chờ, giờ tổng kết ngày, mật khẩu.
+8. **Cài đặt**: menu / món (có **ảnh món**, mục 4.10) / topping (cờ "thêm hộp") / combo / giá (có lịch sử), nhân viên (SĐT, CCCD, sinh nhật, lương một ngày), điểm bán, hồ sơ tablet + mặc định đầu ca + 3 công tắc in tự động, **mẫu in** (xem trước, in thử — mục 12.5), Telegram, ngưỡng màu chờ, giờ tổng kết ngày, mật khẩu.
 
 ---
 

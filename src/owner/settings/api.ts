@@ -21,7 +21,7 @@ export type SettingsTable = 'menus' | 'points' | 'products' | 'toppings' | 'comb
 const COLUMNS: Record<SettingsTable, string> = {
   menus: 'id,name',
   points: 'id,name,menu_id,active,default_dine_type,sort',
-  products: 'id,menu_id,name,price,sort,active,boxes_takeaway,boxes_dinein,plates_dinein,cans',
+  products: 'id,menu_id,name,price,sort,active,boxes_takeaway,boxes_dinein,plates_dinein,cans,image_path',
   toppings: 'id,menu_id,name,price,extra_box_takeaway,sort,active',
   combos: 'id,menu_id,name,product_id,topping_ids,sort,active',
   staff: 'id,name,active,sort',

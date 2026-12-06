@@ -14,6 +14,7 @@ export const product = (p: Partial<Product> & Pick<Product, 'id'>): Product => (
   boxes_dinein: 1,
   plates_dinein: 0,
   cans: 0,
+  image_path: null,
   ...p,
 });
 

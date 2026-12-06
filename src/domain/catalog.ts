@@ -127,7 +127,7 @@ export function checkMenu(m: Omit<Menu, 'id'>, menus: readonly Menu[], selfId: s
 }
 
 export function checkProduct(
-  p: Omit<Product, 'id'>,
+  p: Omit<Product, 'id' | 'image_path'>,
   ctx: { menus: readonly Menu[]; products: readonly Product[] },
   selfId: string | null = null,
 ): void {
