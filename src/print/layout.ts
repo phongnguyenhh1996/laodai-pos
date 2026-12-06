@@ -8,7 +8,8 @@ import type { EditLine, FontSize, KitchenEdit, Line, PrintDoc, PrintDocItem, Pri
  * Phiếu → danh sách dòng (chữ, cỡ, căn lề, kẻ ngang). Hàm thuần, không đụng canvas: `render.ts` vẽ đúng danh sách này.
  *
  * Luôn in, không tắt được: mã đơn, món kèm số lượng, Tổng (bill), "ĐÃ SỬA" kèm giờ sửa (phiếu bếp).
- * Bill KHÔNG BAO GIỜ có hình thức thanh toán, tiền đưa / thối, nợ, nhân viên: `PrintDoc` không chứa các trường đó.
+ * Bill KHÔNG BAO GIỜ có hình thức thanh toán, tiền đưa / thối, nợ, nhân viên: `PrintDoc` không chứa các trường đó
+ * (chỉ có cờ `transfer` để quyết định in QR chuyển khoản).
  */
 
 export interface KitchenInput {
@@ -115,7 +116,7 @@ export function layoutBill({ doc, template, tz = TZ }: BillInput): Line[] {
   out.push({ type: 'rule' });
   out.push({ type: 'row', left: 'TỔNG', right: formatVnd(doc.total), size: 'large', bold: true });
   out.push({ type: 'rule' });
-  if (b.pay_qr && template.pay_qr) {
+  if (b.pay_qr && template.pay_qr && doc.transfer) {
     out.push({ type: 'qr', data: vietQrWithAmount(template.pay_qr, doc.total, doc.code), px: 330 });
     out.push(center('Quét mã để chuyển khoản', 'small'));
     out.push({ type: 'gap', px: 8 });
@@ -141,6 +142,7 @@ export function sampleDoc(now = new Date()): PrintDoc {
     paid_at: at,
     edited_at: null,
     total: 77000,
+    transfer: true,
     items: [
       { name: 'Xôi gà', qty: 2, unit_price: 25000, toppings: [{ name: 'Trứng', price: 6000 }] },
       { name: 'Xôi xéo', qty: 1, unit_price: 15000, toppings: [] },

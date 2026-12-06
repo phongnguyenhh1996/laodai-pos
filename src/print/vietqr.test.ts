@@ -72,6 +72,13 @@ describe('QR trên bill', () => {
     expect(linesToText(layoutBill({ doc, template: normalizeTemplate({}) }))).not.toContain('[QR]');
   });
 
+  it('chỉ in QR khi đơn trả bằng chuyển khoản (tiền mặt / nợ / chưa trả / server cũ thì không)', () => {
+    expect(linesToText(layoutBill({ doc: { ...doc, transfer: false }, template: tpl }))).not.toContain('[QR]');
+    const { transfer: _omit, ...oldServer } = doc;
+    expect(linesToText(layoutBill({ doc: oldServer, template: tpl }))).not.toContain('[QR]');
+    expect(linesToText(layoutBill({ doc: { ...doc, transfer: true }, template: tpl }))).toContain('[QR]');
+  });
+
   it('ảnh QR vẽ ra quét lại được đúng chuỗi', () => {
     const lines = layoutBill({ doc, template: tpl });
     const qr = lines.find((l) => l.type === 'qr')!;

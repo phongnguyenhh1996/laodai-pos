@@ -72,6 +72,6 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | Phiếu "ĐÃ SỬA" | `print_jobs.detail` | Phiếu bếp in lại khi sửa đơn, chỉ món thêm / bớt |
 | In từ xa | `print_jobs` | Máy không in được (điện thoại chủ) tạo lệnh, tablet của quầy nhận và in |
 | Mẫu in | `print_template` | Một mẫu chung cho phiếu bếp và bill |
-| QR thanh toán | `print_template.pay_qr` | VietQR tĩnh của quán; bill in kèm số tiền Tổng và mã đơn làm nội dung chuyển khoản |
+| QR thanh toán | `print_template.pay_qr` | VietQR tĩnh của quán; bill (chỉ đơn chuyển khoản) in kèm số tiền Tổng và mã đơn làm nội dung chuyển khoản |
 | Sổ lương | `payroll_entries` | Thưởng / trừ / ứng / trả / ngày công; không sửa, ghi nhầm thì hủy |
 | Sao lưu đêm | `nightly-backup`, `backup_runs` | Zip mọi bảng gửi vào Telegram lúc 03:00 |

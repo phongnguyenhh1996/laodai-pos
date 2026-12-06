@@ -215,4 +215,15 @@ describe('shift_ship_defaults', () => {
     expect(Object.keys(doc)).not.toContain('ship_payout');
     expect(Object.keys(doc)).not.toContain('ship_mode');
   });
+
+  it('print_doc: cờ transfer theo hình thức thanh toán, không lộ payment_method', async () => {
+    const o = await sim.createOrder([item('xoiGa')], EXT);
+    const doc = async () => (await sql('select private.print_doc($1) d', [o.id]))[0].d;
+    expect((await doc()).transfer).toBe(false);
+    expect(Object.keys(await doc())).not.toContain('payment_method');
+    await sql(`update public.orders set payment_method = 'transfer' where id = $1`, [o.id]);
+    expect((await doc()).transfer).toBe(true);
+    await sql(`update public.orders set payment_method = 'cash' where id = $1`, [o.id]);
+    expect((await doc()).transfer).toBe(false);
+  });
 });
