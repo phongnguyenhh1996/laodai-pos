@@ -20,6 +20,8 @@ import {
   setCustomer,
   setDineType,
   setLineQty,
+  stepProductQty,
+  lastLineOf,
   type DraftCustomer,
   stepLineQty,
   switchPoint,
@@ -35,6 +37,35 @@ const COM: Point = { id: 'com', name: 'Cơm gà', menu_id: COM_MENU, active: tru
 const POINTS = [XOI_A, XOI_B, COM];
 
 describe('cart', () => {
+  it('thêm món theo số phần: một dòng qty n, trùng dòng ⇒ cộng vào', () => {
+    let items = addProduct([], 'l1', XOI_GA, [TRUNG], XOI_MENU, 3);
+    expect(items).toHaveLength(1);
+    expect(items[0].qty).toBe(3);
+    items = addProduct(items, 'l2', XOI_GA, [TRUNG], XOI_MENU, 2);
+    expect(items).toHaveLength(1);
+    expect(items[0].qty).toBe(5);
+    expect(() => addProduct([], 'l1', XOI_GA, [], XOI_MENU, 0)).toThrow();
+  });
+
+  it('−/+ trên thẻ món đổi dòng cuối cùng của món đó, về 0 ⇒ bỏ dòng', () => {
+    let items = addProduct([], 'l1', XOI_GA, [TRUNG], XOI_MENU);
+    items = addProduct(items, 'l2', XOI_XEO, [], XOI_MENU);
+    items = addProduct(items, 'l3', XOI_GA, [], XOI_MENU);
+    expect(lastLineOf(items, XOI_GA.id)?.id).toBe('l3');
+    items = stepProductQty(items, XOI_GA.id, 1);
+    expect(items.map((it) => [it.id, it.qty])).toEqual([
+      ['l1', 1],
+      ['l2', 1],
+      ['l3', 2],
+    ]);
+    items = stepProductQty(items, XOI_GA.id, -1);
+    items = stepProductQty(items, XOI_GA.id, -1);
+    expect(items.map((it) => it.id)).toEqual(['l1', 'l2']);
+    items = stepProductQty(items, XOI_GA.id, -1);
+    expect(items.map((it) => it.id)).toEqual(['l2']);
+    expect(() => stepProductQty(items, XOI_GA.id, 1)).toThrow(CartError);
+  });
+
   it('đơn mới theo mặc định Tại chỗ / Mang về của điểm bán', () => {
     expect(newDraft(XOI_A)).toMatchObject({ point_id: 'xoi-a', dine_type: 'takeaway', items: [], label: '' });
     expect(newDraft(COM).dine_type).toBe('dinein');

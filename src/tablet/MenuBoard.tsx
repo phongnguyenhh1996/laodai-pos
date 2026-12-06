@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Ban, Check, Store } from 'lucide-react';
+import { Ban, Check, Minus, Plus, Store } from 'lucide-react';
 import { AreaTitle, Badge, ItemThumb } from '@/app/kit';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { menuBoard, tabletPoints, type SoldOutSet } from '@/domain/catalog';
@@ -36,6 +36,7 @@ export function MenuBoard({
   soldOut = NOTHING_SOLD_OUT,
   marking,
   cartQty = () => 0,
+  onStepProduct,
 }: {
   catalog: Catalog;
   pointId: string;
@@ -45,8 +46,10 @@ export function MenuBoard({
   onProduct: (p: Product) => void;
   soldOut?: SoldOutSet;
   marking?: SoldOutMarking;
-  /** Số phần của món đang có trong giỏ (chấm cam trên thẻ món). */
+  /** Số phần của món đang có trong giỏ (thẻ món hiện − số +). */
   cartQty?: (productId: string) => number;
+  /** −/+ trên thẻ món đã có trong giỏ (Figma SL1 / SLP1). Không có ⇒ chỉ hiện chấm số lượng. */
+  onStepProduct?: (p: Product, delta: 1 | -1) => void;
 }) {
   const isPhone = !useIsTablet();
   const points = tabletPoints(catalog.profile, catalog.points);
@@ -147,6 +150,7 @@ export function MenuBoard({
                 marking={marking?.active}
                 pending={marking?.pending === `product:${p.id}`}
                 onClick={() => (marking?.active ? marking.onToggle('product', p.id, !soldOut.product(p.id)) : onProduct(p))}
+                onStep={onStepProduct && ((delta) => onStepProduct(p, delta))}
               />
             ))}
           </Grid>
@@ -183,9 +187,14 @@ function Grid({ title, count, action, children }: { title: string; count: number
   );
 }
 
+/** Nút −/+ trên thẻ món: 32, bo 10 (cùng kiểu −/+ dòng giỏ, nhỏ hơn); + nền cam. */
+const TILE_STEP_BTN = 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition-colors duration-fast';
+
 /**
  * Thẻ món kiểu Makaryo (Figma BH1 / BHP1): thẻ trắng bo 14, ô ảnh 64 (combo nền cam nhạt), tên 14, badge (Combo / điểm bán) + giá.
  * Đang hết ⇒ cả thẻ mờ, badge "Hết" đỏ thay nhãn, giá xám gạch; ngoài chế độ đánh dấu thì không bấm được.
+ * Món đã trong giỏ + có `onStep` (Figma SL1 / SLP1): viền cam, ô ảnh nền cam nhạt, giữa ô ảnh là cụm − số +.
+ * Cụm nút nằm cạnh (không lồng trong) nút thẻ; bấm phần còn lại của thẻ vẫn mở bảng topping.
  */
 function Tile({
   testId,
@@ -198,6 +207,7 @@ function Tile({
   soldOut = false,
   marking = false,
   pending = false,
+  onStep,
 }: {
   testId: string;
   name: string;
@@ -210,9 +220,11 @@ function Tile({
   soldOut?: boolean;
   marking?: boolean;
   pending?: boolean;
+  onStep?: (delta: 1 | -1) => void;
 }) {
   const disabled = pending || (soldOut && !marking);
-  return (
+  const stepping = !!onStep && qty > 0 && !soldOut;
+  const card = (
     <button
       type="button"
       onClick={onClick}
@@ -220,11 +232,11 @@ function Tile({
       data-testid={testId}
       data-sold-out={soldOut || undefined}
       aria-label={soldOut ? `${name} (hết)` : qty > 0 ? `${name} (${qty} trong giỏ)` : undefined}
-      className={`relative flex min-w-0 flex-col gap-2 rounded-[14px] border border-line bg-white p-2 text-left transition-colors duration-fast disabled:cursor-not-allowed ${
+      className={`relative flex w-full min-w-0 flex-col gap-2 rounded-[14px] border bg-white p-2 ${stepping ? 'border-brand' : 'border-line'} text-left transition-colors duration-fast disabled:cursor-not-allowed ${
         soldOut ? `opacity-60 ${marking ? 'hover:border-brand' : ''}` : 'hover:border-line-strong active:bg-[#f8f8f8]'
       } ${pending ? 'opacity-60' : ''}`}
     >
-      {qty > 0 && !soldOut && (
+      {qty > 0 && !soldOut && !stepping && (
         <span
           aria-hidden
           className="num absolute right-3 top-3 z-[1] flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-white"
@@ -233,7 +245,11 @@ function Tile({
           {qty}
         </span>
       )}
-      <ItemThumb combo={combo} tint className="h-16 w-full rounded-[10px]" iconClass="h-[26px] w-[26px]" />
+      {stepping ? (
+        <span aria-hidden className="block h-16 w-full rounded-[10px] bg-[#ffeee7]" />
+      ) : (
+        <ItemThumb combo={combo} tint className="h-16 w-full rounded-[10px]" iconClass="h-[26px] w-[26px]" />
+      )}
       <span className="flex w-full flex-col gap-1.5 px-1 pb-1">
         <span className="line-clamp-2 text-sm font-medium leading-[18px] text-[#111]">{name}</span>
         <span className="flex min-w-0 items-center gap-1.5">
@@ -253,5 +269,22 @@ function Tile({
         </span>
       </span>
     </button>
+  );
+  if (!stepping || !onStep) return card;
+  return (
+    <div className="relative min-w-0">
+      {card}
+      <span className="absolute left-1/2 top-5 z-[1] flex -translate-x-1/2 items-center gap-1 rounded-xl bg-white p-1 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
+        <button type="button" className={`${TILE_STEP_BTN} bg-[#f3f3f3] text-[#111] hover:bg-[#e9e9e9]`} onClick={() => onStep(-1)} aria-label={`Bớt ${name}`} data-testid={`${testId}-minus`}>
+          <Minus aria-hidden className="h-4 w-4" strokeWidth={2.2} />
+        </button>
+        <span className="num w-[26px] text-center text-[15px] font-bold leading-[19px] text-[#111]" data-testid={`${testId}-qty`}>
+          {qty}
+        </span>
+        <button type="button" className={`${TILE_STEP_BTN} bg-brand text-white hover:bg-brand-strong`} onClick={() => onStep(1)} aria-label={`Thêm ${name}`} data-testid={`${testId}-plus`}>
+          <Plus aria-hidden className="h-4 w-4" strokeWidth={2.2} />
+        </button>
+      </span>
+    </div>
   );
 }

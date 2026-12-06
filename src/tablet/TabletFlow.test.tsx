@@ -430,6 +430,56 @@ describe('tạo đơn & thanh toán', () => {
     expect(tid('order-total')).toHaveTextContent('50.000');
   });
 
+  it('bảng topping chọn số phần: Thêm 3 ⇒ 1 dòng số lượng 3; thẻ món có − số + đổi dòng cuối của món', async () => {
+    await startShift();
+    await newOrder();
+    click(`menu-product-${XOI_GA.id}`);
+    expect(tid('topping-qty')).toHaveTextContent('1');
+    expect(tid('topping-qty-minus')).toBeDisabled();
+    click(`topping-option-${TRUNG.id}`);
+    click('topping-qty-plus');
+    click('topping-qty-plus');
+    expect(tid('topping-add')).toHaveTextContent('Thêm 3 · 93.000');
+    click('topping-qty-minus');
+    click('topping-qty-plus');
+    click('topping-add');
+    const lines = () => within(tid('cart-lines')).getAllByRole('listitem');
+    expect(lines()).toHaveLength(1);
+    expect(within(lines()[0]).getByTestId(/-qty$/)).toHaveTextContent('3');
+    expect(tid('order-total')).toHaveTextContent('93.000');
+
+    // Thẻ món: − số + thay chấm số lượng; + thêm một phần giống dòng cuối (không mở bảng topping).
+    const tile = `menu-product-${XOI_GA.id}`;
+    expect(tid(`${tile}-qty`)).toHaveTextContent('3');
+    click(`${tile}-plus`);
+    expect(screen.queryByTestId('topping-sheet')).toBeNull();
+    expect(tid(`${tile}-qty`)).toHaveTextContent('4');
+    expect(tid('order-total')).toHaveTextContent('124.000');
+
+    // Thêm dòng không topping ⇒ − bớt ở dòng đó (dòng cuối), về 0 thì bỏ dòng.
+    addProduct(XOI_GA.id);
+    expect(lines()).toHaveLength(2);
+    expect(tid(`${tile}-qty`)).toHaveTextContent('5');
+    click(`${tile}-minus`);
+    expect(lines()).toHaveLength(1);
+    expect(within(lines()[0]).getByTestId(/-qty$/)).toHaveTextContent('4');
+    for (let i = 0; i < 4; i++) click(`${tile}-minus`);
+    expect(screen.queryByTestId(`${tile}-qty`)).toBeNull();
+    expect(screen.queryByTestId(`${tile}-minus`)).toBeNull();
+    await cartIsNew();
+  });
+
+  it('đổi món: bảng topping không có dòng Số phần, giữ số lượng dòng cũ', async () => {
+    await startShift();
+    await newOrder();
+    addProduct(XOI_XEO.id);
+    const line = within(tid('cart-lines')).getAllByRole('listitem')[0];
+    fireEvent.click(within(line).getByTestId(/-pick$/));
+    click(`menu-product-${XOI_GA.id}`);
+    expect(screen.queryByTestId('topping-qty-row')).toBeNull();
+    expect(tid('topping-add')).toHaveTextContent('Đổi');
+  });
+
   it('C12: chuyển tab Xôi ↔ Cơm gà: đơn gắn đúng điểm bán; đơn đã có món thì không chuyển sang menu khác', async () => {
     await startShift();
     await newOrder();

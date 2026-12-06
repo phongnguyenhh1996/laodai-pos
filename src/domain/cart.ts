@@ -91,9 +91,11 @@ export function addProduct(
   product: Product,
   toppings: Topping[],
   menuId: string,
+  /** Số phần (bảng topping cho chọn trước khi thêm). Trùng dòng đã có ⇒ cộng vào dòng đó. */
+  qty = 1,
 ): OrderItem[] {
   if (product.menu_id !== menuId) throw new CartError(`Món "${product.name}" không thuộc menu của điểm bán`);
-  return addLine(items, buildItem(newId, product, toppings, 1));
+  return addLine(items, buildItem(newId, product, toppings, qty));
 }
 
 export function addCombo(
@@ -163,6 +165,19 @@ export function stepLineQty(items: readonly OrderItem[], lineId: string, delta: 
   const line = items.find((it) => it.id === lineId);
   if (!line) throw new CartError('Không có dòng này trong đơn');
   return setLineQty(items, lineId, line.qty + delta);
+}
+
+/** Dòng cuối cùng trong giỏ của món `productId` (cả dòng từ combo có món đó): nút −/+ trên thẻ món tác động vào dòng này. */
+export function lastLineOf(items: readonly OrderItem[], productId: string): OrderItem | undefined {
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].product_id === productId) return items[i];
+  return undefined;
+}
+
+/** −/+ trên thẻ món: đổi số lượng dòng cuối cùng của món đó (+ = thêm một phần giống hệt, − về 0 ⇒ bỏ dòng). */
+export function stepProductQty(items: readonly OrderItem[], productId: string, delta: 1 | -1): OrderItem[] {
+  const line = lastLineOf(items, productId);
+  if (!line) throw new CartError('Món này chưa có trong đơn');
+  return stepLineQty(items, line.id, delta);
 }
 
 /** Tổng đơn = tiền món + phí ship (chỉ đơn ship). */

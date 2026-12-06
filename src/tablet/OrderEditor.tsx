@@ -15,6 +15,7 @@ import {
   replaceWithProduct,
   setDineType,
   stepLineQty,
+  stepProductQty,
   switchPoint,
   toDraftCustomer,
   withShipDefaults,
@@ -393,11 +394,12 @@ export function OrderEditor({
   }
 
   /** Thêm món mới, hoặc thay dòng đang chọn (khách đổi món). */
-  function putProduct(p: Product, tops: Topping[]) {
+  /** `qty`: số phần chọn ở bảng topping (đổi món thì giữ số lượng dòng cũ, bỏ qua `qty`). */
+  function putProduct(p: Product, tops: Topping[], qty = 1) {
     const target = swapLine?.id;
     edit((x) => {
       if (target) return { ...x, items: replaceWithProduct(x.items, target, uuidv7(), p, tops, menuId) };
-      const items = addProduct(x.items, uuidv7(), p, tops, menuId);
+      const items = addProduct(x.items, uuidv7(), p, tops, menuId, qty);
       jumpTo(x.items, items);
       return { ...x, items };
     });
@@ -425,9 +427,9 @@ export function OrderEditor({
     }
   }
 
-  function addWithToppings(p: Product, toppingIds: string[]) {
+  function addWithToppings(p: Product, toppingIds: string[], qty: number) {
     const tops = toppingIds.map((id) => cat.toppings.find((t) => t.id === id)).filter((t): t is Topping => !!t);
-    putProduct(p, tops);
+    putProduct(p, tops, qty);
     setDialog(null);
   }
 
@@ -747,6 +749,7 @@ export function OrderEditor({
           onCombo={onCombo}
           onProduct={onProduct}
           cartQty={cartQty}
+          onStepProduct={(p, delta) => edit((x) => ({ ...x, items: stepProductQty(x.items, p.id, delta) }))}
           soldOut={soldOut}
           marking={{
             active: marking,
@@ -949,7 +952,7 @@ export function OrderEditor({
           initial={dialog.initial}
           soldOut={soldOut}
           swapping={!!swapLine}
-          onAdd={(ids) => addWithToppings(dialog.product, ids)}
+          onAdd={(ids, qty) => addWithToppings(dialog.product, ids, qty)}
           onCancel={() => setDialog(null)}
         />
       )}
@@ -1009,6 +1012,9 @@ export function OrderEditor({
   );
 }
 
+/** Nút −/+ dòng Số phần trong bảng topping: 44, bo 12; tắt ⇒ mờ. */
+const SHEET_QTY_BTN = (tone: string) => `inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-40 ${tone}`;
+
 function ToppingSheet({
   product,
   toppings,
@@ -1023,13 +1029,15 @@ function ToppingSheet({
   initial: string[];
   /** Topping đang hết: không chọn thêm được (đã có sẵn trong món đang đổi thì vẫn bỏ được). */
   soldOut: SoldOutSet;
-  /** Đang đổi món ⇒ nút xác nhận thay dòng đã chọn chứ không thêm dòng mới. */
+  /** Đang đổi món ⇒ nút xác nhận thay dòng đã chọn chứ không thêm dòng mới, không có dòng Số phần (Figma SL3). */
   swapping: boolean;
-  onAdd: (ids: string[]) => void;
+  onAdd: (ids: string[], qty: number) => void;
   onCancel: () => void;
 }) {
   const [picked, setPicked] = useState<string[]>(() => initial.filter((id) => toppings.some((t) => t.id === id)));
-  const price = product.price + toppings.filter((t) => picked.includes(t.id)).reduce((s, t) => s + t.price, 0);
+  const [qty, setQty] = useState(1);
+  const unit = product.price + toppings.filter((t) => picked.includes(t.id)).reduce((s, t) => s + t.price, 0);
+  const price = unit * (swapping ? 1 : qty);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   return (
     <Sheet testId="topping-sheet" title={product.name} subtitle={`Chọn topping (có thể bỏ qua) · ${formatVnd(product.price)}`} onClose={onCancel}>
@@ -1059,13 +1067,39 @@ function ToppingSheet({
           );
         })}
       </div>
+      {!swapping && (
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-3" data-testid="topping-qty-row">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-base font-semibold leading-5 text-[#111]">Số phần</span>
+            <span className="text-[13px] leading-4 text-[#888]">Cùng topping, thêm một lần</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              className={SHEET_QTY_BTN('bg-[#f3f3f3] text-[#111] hover:bg-[#e9e9e9]')}
+              disabled={qty <= 1}
+              onClick={() => setQty((q) => Math.max(1, q - 1))}
+              aria-label="Bớt một phần"
+              data-testid="topping-qty-minus"
+            >
+              <Minus aria-hidden className="h-[22px] w-[22px]" strokeWidth={2.2} />
+            </button>
+            <span className="num w-10 text-center text-lg font-bold leading-6 text-[#111]" data-testid="topping-qty">
+              {qty}
+            </span>
+            <button type="button" className={SHEET_QTY_BTN('bg-brand text-white hover:bg-brand-strong')} onClick={() => setQty((q) => q + 1)} aria-label="Thêm một phần" data-testid="topping-qty-plus">
+              <Plus aria-hidden className="h-[22px] w-[22px]" strokeWidth={2.2} />
+            </button>
+          </span>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className="btn btn-secondary min-h-[52px]" onClick={onCancel} data-testid="topping-cancel">
           Hủy
         </button>
-        <button type="button" className="btn btn-primary min-h-[52px]" onClick={() => onAdd(picked)} data-testid="topping-add">
+        <button type="button" className="btn btn-primary min-h-[52px]" onClick={() => onAdd(picked, swapping ? 1 : qty)} data-testid="topping-add">
           {swapping ? <ArrowLeftRight aria-hidden className="h-5 w-5" /> : <Plus aria-hidden className="h-5 w-5" />}
-          {swapping ? 'Đổi' : 'Thêm'} · {formatVnd(price)}
+          {swapping ? 'Đổi' : qty > 1 ? `Thêm ${qty}` : 'Thêm'} · {formatVnd(price)}
         </button>
       </div>
     </Sheet>
