@@ -63,14 +63,21 @@ và 162px với đơn ship (vừa 2 dòng, 1 dòng/trang khi có ▲▼). Điệ
 
 Ghi chú T2: bảng mở thì tự lưu vẫn chạy (chỉ dừng lúc đang gõ địa chỉ). Dòng phụ đầu bảng còn "Đơn mới · tổng X" (bỏ phí / trả shipper vì đã thấy ngay trong bảng).
 Test id mới: `order-ship-summary-mode` (hàng 2), `ship-summary-payout-missing`, `ship-sheet-address-missing`. "Xong" không còn bị khóa khi thiếu địa chỉ.
-Hàng 2 thiếu chỗ thì cắt phần xám, giữ chữ đỏ "chưa chọn trả ship". Chưa gắn badge DONE trong Figma (GB1–GB5, GBP1–GBP5).
+Hàng 2 thiếu chỗ thì cắt phần xám, giữ chữ đỏ "chưa chọn trả ship". Badge DONE (06/12) đã gắn trên GB1–GB5, GBP1–GBP5 (368:2…368:29).
 
 ## Ticket 3 — Trang giỏ
 
-- [ ] Hàm thuần chia trang (số dòng / trang từ chiều cao, trang sau khi thêm / xóa / +/−) trong `src/domain/` hoặc cạnh `OrderEditor`, có unit test.
-- [ ] Đo chiều cao vùng dòng món (ResizeObserver); không đo được (jsdom) ⇒ hiện hết, không chia trang.
-- [ ] Thanh `▲ n / N ▼`, ẩn khi một trang.
-- [ ] Cypress 1280×800: đơn nhiều món hiện ▲▼, thêm món nhảy tới trang cuối.
+- [x] Hàm thuần chia trang (số dòng / trang từ chiều cao, trang sau khi thêm / xóa / +/−) trong `src/domain/` hoặc cạnh `OrderEditor`, có unit test.
+- [x] Đo chiều cao vùng dòng món (ResizeObserver); không đo được (jsdom) ⇒ hiện hết, không chia trang.
+- [x] Thanh `▲ n / N ▼`, ẩn khi một trang.
+- [x] Cypress 1280×800: đơn nhiều món hiện ▲▼, thêm món nhảy tới trang cuối.
+
+Ghi chú T3: `src/tablet/cartPages.ts`. Trang giữ bằng "dòng neo" (chỉ số một dòng trên trang đang xem) thay vì số trang: khung co / giãn
+(bật Ship, xoay máy) vẫn ở đúng các dòng đang xem; neo quá cuối (xóa dòng) ⇒ trang cuối. Chia trang tham lam theo chiều cao từng dòng
+(hằng số theo class CSS: tablet 77 / 80 có topping, điện thoại 61 / 72), chỉ chiều cao khung là đo. Thêm món trùng dòng cũ (cộng số lượng)
+cũng nhảy tới dòng đó. Điện thoại thu gọn giỏ giữ số đo cũ ⇒ mở lại vẫn ở trang cũ (GBP10). Cypress C24 chạy cả 1280×800 và 390×844.
+Số đo so Figma GB8 / GBP8: khung dòng món 256 (Figma 254), thanh ▲▼ lệch ≤ 2px. Badge DONE 370:2…370:23 trên GB7–GB10, GBP7–GBP10
+(GB6 / GBP6 bàn phím thuộc T4).
 
 ## Ticket 4 — Né bàn phím
 

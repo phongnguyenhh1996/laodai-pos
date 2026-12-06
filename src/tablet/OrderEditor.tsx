@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { ArrowLeftRight, Banknote, Bike, ChefHat, ChevronUp, Check, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
+import { ArrowLeftRight, Banknote, Bike, ChefHat, ChevronDown, ChevronUp, Check, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { v7 as uuidv7 } from 'uuid';
 import {
   addCombo,
@@ -38,6 +38,7 @@ import { useDebtBook } from './debt';
 import { ShipSheet, ShipSummary } from './ShipSheet';
 import { ReprintKitchenButton } from './PrinterStatus';
 import type { ToastTone } from './Toast';
+import { cartPage, touchedLine } from './cartPages';
 import { CartPay, DebtSheet, type ConfirmPay, type PayMethod, type PayOrder } from './CartPay';
 import type { PaymentInput } from '@/pos';
 
@@ -50,6 +51,14 @@ const DINE_TYPES: ReadonlyArray<{ id: DineType; Icon: typeof ShoppingBag }> = [
 const DELETE_REASONS = (['mistake', 'customer_left', 'customer_changed', 'other'] as const).map((id) => ({ id, label: DELETE_REASON_LABELS[id] }));
 
 /** Nút −/+ của dòng món (Figma BH2 / BHP2): 36 (điện thoại 34) nền xám bo 10. */
+/**
+ * Trang giỏ: chiều cao một dòng món theo class của `cartLines` (py + ô ảnh / chữ + viền đáy 1px), [không topping, có topping].
+ * Thanh ▲▼ = nút 40 + đệm 8 / 4 (Figma GB8 / GBP8).
+ */
+const LINE_H = { tablet: [77, 80], phone: [61, 72] } as const;
+const PAGER_H = 52;
+const PAGER_BTN =
+  'flex h-10 w-10 items-center justify-center rounded-xl bg-[#f3f3f3] text-[#111] transition-colors duration-fast hover:bg-[#e9e9e9] disabled:opacity-[.35] disabled:hover:bg-[#f3f3f3]';
 const QTY_BTN = 'flex h-[34px] w-[34px] shrink-0 md:h-9 md:w-9 items-center justify-center rounded-[10px] bg-[#f3f3f3] text-[#111] transition-colors duration-fast hover:bg-[#e9e9e9]';
 
 const PAY_METHOD_KEYS = ['cash', 'transfer', 'debt'] as const;
@@ -118,6 +127,19 @@ export function OrderEditor({
   /** Bảng giao hàng đang mở. Thay đổi trong bảng tự lưu như giỏ (trừ lúc đang gõ địa chỉ). */
   const [shipOpen, setShipOpen] = useState(false);
   const isTablet = useIsTablet();
+  /** Trang giỏ: dòng neo (dòng nằm trên trang đang xem) và chiều cao khung dòng món đo được (null = chưa đo, vd. jsdom ⇒ hiện hết). */
+  const [anchor, setAnchor] = useState(0);
+  const [linesEl, setLinesEl] = useState<HTMLDivElement | null>(null);
+  const [linesH, setLinesH] = useState<number | null>(null);
+  useEffect(() => {
+    if (!linesEl || typeof ResizeObserver === 'undefined') return;
+    // Giỏ thu gọn trên điện thoại (khung ẩn, cao 0) ⇒ giữ số đo cũ: mở lại vẫn ở trang cũ.
+    const ro = new ResizeObserver(() => {
+      if (linesEl.clientHeight > 0) setLinesH(linesEl.clientHeight);
+    });
+    ro.observe(linesEl);
+    return () => ro.disconnect();
+  }, [linesEl]);
   const busyRef = useRef(false);
 
   // Các lần ghi (tự lưu và nút bấm) chạy nối tiếp, luôn đọc bản nháp / đơn mới nhất qua ref.
@@ -364,22 +386,32 @@ export function OrderEditor({
     edit((x) => switchPoint(x, cat.points, p));
   }
 
+  /** Thêm món ⇒ Trang giỏ nhảy tới trang chứa dòng vừa thêm. Đổi món, +/− ⇒ giữ trang. */
+  function jumpTo(prev: CartDraft['items'], next: CartDraft['items']) {
+    const i = touchedLine(prev, next);
+    if (i >= 0) setAnchor(i);
+  }
+
   /** Thêm món mới, hoặc thay dòng đang chọn (khách đổi món). */
   function putProduct(p: Product, tops: Topping[]) {
     const target = swapLine?.id;
-    edit((x) => ({
-      ...x,
-      items: target ? replaceWithProduct(x.items, target, uuidv7(), p, tops, menuId) : addProduct(x.items, uuidv7(), p, tops, menuId),
-    }));
+    edit((x) => {
+      if (target) return { ...x, items: replaceWithProduct(x.items, target, uuidv7(), p, tops, menuId) };
+      const items = addProduct(x.items, uuidv7(), p, tops, menuId);
+      jumpTo(x.items, items);
+      return { ...x, items };
+    });
     setSwapId(null);
   }
 
   function onCombo(c: Combo) {
     const target = swapLine?.id;
-    edit((x) => ({
-      ...x,
-      items: target ? replaceWithCombo(x.items, target, uuidv7(), c, cat.products, cat.toppings, menuId) : addCombo(x.items, uuidv7(), c, cat.products, cat.toppings, menuId),
-    }));
+    edit((x) => {
+      if (target) return { ...x, items: replaceWithCombo(x.items, target, uuidv7(), c, cat.products, cat.toppings, menuId) };
+      const items = addCombo(x.items, uuidv7(), c, cat.products, cat.toppings, menuId);
+      jumpTo(x.items, items);
+      return { ...x, items };
+    });
     setSwapId(null);
   }
 
@@ -542,62 +574,103 @@ export function OrderEditor({
     </span>
   );
 
-  /** Dòng món (Figma BH2): ô ảnh, tên, topping dòng phụ, thành tiền cam đậm, −/+ 36. Bấm tên ⇒ chọn dòng để đổi món. */
+  const lineH = isTablet ? LINE_H.tablet : LINE_H.phone;
+  const pageView = cartPage(
+    d.items.map((it) => lineH[it.toppings_snap.length > 0 ? 1 : 0]),
+    linesH,
+    PAGER_H,
+    anchor,
+  );
+  const pages = pageView.starts.length;
+
+  /**
+   * Dòng món (Figma BH2): ô ảnh, tên, topping dòng phụ, thành tiền cam đậm, −/+ 36. Bấm tên ⇒ chọn dòng để đổi món.
+   * Trang giỏ (Figma GB7–GB10 / GBP7–GBP10): chỉ hiện các dòng vừa khung, thanh ▲ n / N ▼ ở đáy khung khi nhiều trang.
+   */
   const cartLines = (
-    <ul className={`${cartOpen ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col overflow-y-auto md:flex md:min-h-fit md:overflow-visible md:px-4`} data-testid="cart-lines">
-      {empty && (
-        <li className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center">
-          <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-[#f4f4f4] text-[#b5b5b5]">
-            <ShoppingBag className="h-7 w-7" />
-          </span>
-          <span className="text-base font-semibold leading-5 text-[#111]">Chưa có món</span>
-          <span className="text-[13px] leading-4 text-[#888]">Bấm combo hoặc món để thêm</span>
-        </li>
-      )}
-      {d.items.map((it) => {
-        const picking = swapLine?.id === it.id;
-        return (
-          <li
-            key={it.id}
-            data-testid={`cart-line-${it.id}`}
-            data-product={it.product_id}
-            data-swapping={picking || undefined}
-            className={`flex items-center gap-3 border-b py-2 last:border-b-0 md:py-3 ${picking ? 'rounded-xl border-brand bg-[#ffeee7] px-2 ring-2 ring-brand/30' : 'border-line'}`}
-          >
-            <ItemThumb className="h-11 w-11 rounded-xl md:h-[52px] md:w-[52px]" iconClass="h-5 w-5 md:h-6 md:w-6" />
-            <button
-              type="button"
-              className="flex min-w-0 flex-1 flex-col gap-[3px] rounded-lg text-left"
-              aria-pressed={picking}
-              aria-label={`Đổi món ${lineSummary(it)}`}
-              onClick={() => {
-                // Điện thoại: chọn dòng để đổi ⇒ thu gọn giỏ cho thấy thực đơn.
-                if (!picking) setCartOpen(false);
-                setSwapId((cur) => (cur === it.id ? null : it.id));
-              }}
-              data-testid={`cart-line-${it.id}-pick`}
-            >
-              <span className="truncate text-sm font-semibold leading-[18px] text-[#111]">{it.name_snap}</span>
-              {it.toppings_snap.length > 0 && <span className="truncate text-xs leading-[15px] text-[#888]">+ {it.toppings_snap.map((t) => t.name).join(', ')}</span>}
-              <span className="num text-[13px] font-semibold leading-4 text-[#c2380a]" data-testid={`cart-line-${it.id}-total`}>
-                {picking ? 'Chọn món mới…' : formatVnd(lineTotal(it))}
-              </span>
-            </button>
-            <span className="flex shrink-0 items-center gap-1">
-              <button type="button" className={QTY_BTN} onClick={() => edit((x) => ({ ...x, items: stepLineQty(x.items, it.id, -1) }))} aria-label="Bớt" data-testid={`cart-line-${it.id}-minus`}>
-                <Minus aria-hidden className="h-[18px] w-[18px]" />
-              </button>
-              <span className="num w-[26px] text-center text-[15px] font-bold leading-[19px] text-[#111]" data-testid={`cart-line-${it.id}-qty`}>
-                {it.qty}
-              </span>
-              <button type="button" className={QTY_BTN} onClick={() => edit((x) => ({ ...x, items: stepLineQty(x.items, it.id, 1) }))} aria-label="Thêm" data-testid={`cart-line-${it.id}-plus`}>
-                <Plus aria-hidden className="h-[18px] w-[18px]" />
-              </button>
+    <div ref={setLinesEl} className={`${cartOpen ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col md:flex`} data-testid="cart-lines-area">
+      <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto md:px-4" data-testid="cart-lines">
+        {empty && (
+          <li className="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-center">
+            <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-[#f4f4f4] text-[#b5b5b5]">
+              <ShoppingBag className="h-7 w-7" />
             </span>
+            <span className="text-base font-semibold leading-5 text-[#111]">Chưa có món</span>
+            <span className="text-[13px] leading-4 text-[#888]">Bấm combo hoặc món để thêm</span>
           </li>
-        );
-      })}
-    </ul>
+        )}
+        {d.items.slice(pageView.start, pageView.end).map((it) => {
+          const picking = swapLine?.id === it.id;
+          return (
+            <li
+              key={it.id}
+              data-testid={`cart-line-${it.id}`}
+              data-product={it.product_id}
+              data-swapping={picking || undefined}
+              className={`flex items-center gap-3 border-b py-2 last:border-b-0 md:py-3 ${picking ? 'rounded-xl border-brand bg-[#ffeee7] px-2 ring-2 ring-brand/30' : 'border-line'}`}
+            >
+              <ItemThumb className="h-11 w-11 rounded-xl md:h-[52px] md:w-[52px]" iconClass="h-5 w-5 md:h-6 md:w-6" />
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 flex-col gap-[3px] rounded-lg text-left"
+                aria-pressed={picking}
+                aria-label={`Đổi món ${lineSummary(it)}`}
+                onClick={() => {
+                  // Điện thoại: chọn dòng để đổi ⇒ thu gọn giỏ cho thấy thực đơn.
+                  if (!picking) setCartOpen(false);
+                  setSwapId((cur) => (cur === it.id ? null : it.id));
+                }}
+                data-testid={`cart-line-${it.id}-pick`}
+              >
+                <span className="truncate text-sm font-semibold leading-[18px] text-[#111]">{it.name_snap}</span>
+                {it.toppings_snap.length > 0 && <span className="truncate text-xs leading-[15px] text-[#888]">+ {it.toppings_snap.map((t) => t.name).join(', ')}</span>}
+                <span className="num text-[13px] font-semibold leading-4 text-[#c2380a]" data-testid={`cart-line-${it.id}-total`}>
+                  {picking ? 'Chọn món mới…' : formatVnd(lineTotal(it))}
+                </span>
+              </button>
+              <span className="flex shrink-0 items-center gap-1">
+                <button type="button" className={QTY_BTN} onClick={() => edit((x) => ({ ...x, items: stepLineQty(x.items, it.id, -1) }))} aria-label="Bớt" data-testid={`cart-line-${it.id}-minus`}>
+                  <Minus aria-hidden className="h-[18px] w-[18px]" />
+                </button>
+                <span className="num w-[26px] text-center text-[15px] font-bold leading-[19px] text-[#111]" data-testid={`cart-line-${it.id}-qty`}>
+                  {it.qty}
+                </span>
+                <button type="button" className={QTY_BTN} onClick={() => edit((x) => ({ ...x, items: stepLineQty(x.items, it.id, 1) }))} aria-label="Thêm" data-testid={`cart-line-${it.id}-plus`}>
+                  <Plus aria-hidden className="h-[18px] w-[18px]" />
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {pages > 1 && (
+        <div className="flex shrink-0 items-center justify-center gap-4 pb-1 pt-2" data-testid="cart-pager">
+          <button
+            type="button"
+            className={PAGER_BTN}
+            disabled={pageView.page === 0}
+            onClick={() => setAnchor(pageView.starts[pageView.page - 1])}
+            aria-label="Trang trước"
+            data-testid="cart-page-prev"
+          >
+            <ChevronUp aria-hidden className="h-5 w-5" />
+          </button>
+          <span className="num min-w-8 text-center text-[15px] font-bold leading-[19px] text-[#111]" data-testid="cart-page">
+            {pageView.page + 1} / {pages}
+          </span>
+          <button
+            type="button"
+            className={PAGER_BTN}
+            disabled={pageView.page === pages - 1}
+            onClick={() => setAnchor(pageView.starts[pageView.page + 1])}
+            aria-label="Trang sau"
+            data-testid="cart-page-next"
+          >
+            <ChevronDown aria-hidden className="h-5 w-5" />
+          </button>
+        </div>
+      )}
+    </div>
   );
 
   const errorNotice = (

@@ -612,4 +612,91 @@ describe('C. Bán hàng', () => {
       });
     });
   }
+
+  for (const vp of VIEWPORTS) {
+    it(`C24 (${vp.name}): Trang giỏ: đơn nhiều món không cuộn, ▲ n / N ▼; thêm món ⇒ nhảy tới trang chứa dòng đó; xóa dòng làm trang trống ⇒ lùi trang`, () => {
+      cy.viewport(vp.w, vp.h);
+      const P = SEED.products;
+      const C = SEED.combos;
+      const phone = vp.w < 768;
+      const lines = () => cy.get(`${tid('cart-lines')} > li[data-testid^=cart-line-]`);
+      const openCart = () =>
+        cy.get(tid('cart-toggle')).then(($t) => {
+          if ($t.is(':visible') && $t.attr('aria-expanded') === 'false') cy.wrap($t).click();
+        });
+      const closeCart = () =>
+        cy.get(tid('cart-toggle')).then(($t) => {
+          if ($t.is(':visible') && $t.attr('aria-expanded') === 'true') cy.wrap($t).click();
+        });
+      const add = (what: { product: string } | { combo: string }) => {
+        closeCart();
+        if ('combo' in what) cy.get(tid(`menu-combo-${what.combo}`)).click();
+        else {
+          cy.get(tid(`menu-product-${what.product}`)).click();
+          cy.get(tid('topping-add')).click();
+        }
+        openCart();
+      };
+      /** Giỏ không có thanh cuộn: dòng món và cả cột giỏ vừa khung. */
+      const noScroll = () =>
+        cy.get(tid('cart-lines')).should(($ul) => {
+          expect($ul[0].scrollHeight, 'dòng món').to.be.at.most($ul[0].clientHeight);
+          const col = $ul[0].closest('[data-testid=cart]')!;
+          expect(col.scrollHeight, 'cột giỏ').to.be.at.most(col.clientHeight + 1);
+        });
+
+      cy.openShift('Lan');
+      cy.newOrder();
+      add({ product: P.xoiGa });
+      add({ product: P.xoiXeo });
+      cy.get(tid('cart-pager')).should('not.exist'); // vừa một trang ⇒ không có ▲▼
+
+      const all = [{ product: P.xoiPate }, { product: P.xoiTc }, { combo: C.xoiGaTrung }, { combo: C.xoiXeoChaRuoc }];
+      for (const w of all) {
+        add(w);
+        // Dòng vừa thêm luôn nằm trên trang đang xem.
+        const pid = 'combo' in w ? null : w.product;
+        if (pid) cy.get(`[data-testid^=cart-line-][data-product="${pid}"]`).should('be.visible');
+        noScroll();
+      }
+      cy.get(tid('cart-pager')).should('be.visible');
+      cy.get(tid('cart-page'))
+        .invoke('text')
+        .then((t) => {
+          const [page, pages] = t.split('/').map((x) => Number(x.trim()));
+          expect(pages, 'số trang').to.be.greaterThan(1);
+          expect(page, 'đang ở trang cuối (vừa thêm dòng cuối)').to.eq(pages);
+          cy.get(tid('cart-page-next')).should('be.disabled');
+          lines().last().should('have.attr', 'data-product', SEED.products.xoiXeo); // combo Xôi xéo chả ruốc
+
+          // ▲ về tới trang 1, mọi dòng đều tới được; tổng số dòng = 6.
+          const seen = new Set<string>();
+          const collect = () => lines().each(($li) => void seen.add(String($li.attr('data-testid'))));
+          collect();
+          for (let i = pages; i > 1; i--) {
+            cy.get(tid('cart-page-prev')).click();
+            cy.get(tid('cart-page')).should('have.text', `${i - 1} / ${pages}`);
+            noScroll();
+            collect();
+          }
+          cy.get(tid('cart-page-prev')).should('be.disabled');
+          cy.wrap(seen).its('size').should('eq', 6);
+
+          // Đang ở trang 1, thêm lại combo cuối (cộng số lượng dòng cuối) ⇒ nhảy tới trang cuối.
+          add({ combo: C.xoiXeoChaRuoc });
+          cy.get(tid('cart-page')).should('have.text', `${pages} / ${pages}`);
+          lines().last().find('[data-testid$=-qty]').should('have.text', '2');
+
+          // +/− giữ trang; bớt hết dòng của trang cuối (chỉ một dòng) ⇒ lùi một trang.
+          lines().last().find('[data-testid$=-minus]').click();
+          cy.get(tid('cart-page')).should('have.text', `${pages} / ${pages}`);
+          lines().then(($ls) => {
+            if ($ls.length !== 1) return;
+            cy.wrap($ls).find('[data-testid$=-minus]').click();
+            cy.get(tid('cart-page')).should('have.text', `${pages - 1} / ${pages - 1}`);
+          });
+        });
+      if (phone) cy.get(tid('cart-toggle')).should('be.visible');
+    });
+  }
 });
