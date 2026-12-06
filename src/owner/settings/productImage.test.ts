@@ -50,6 +50,18 @@ describe('saveProductWithImage', () => {
     expect(t.log[2]).toBe(`remove ${OLD}`);
   });
 
+  it('ảnh JPEG (iPhone) ⇒ đường dẫn đuôi .jpg', async () => {
+    const t = setup();
+    await t.run({ kind: 'new', blob: new Blob(['x'], { type: 'image/jpeg' }), url: 'blob:2' });
+    expect(t.log[0]).toMatch(new RegExp(`^upload products/${PID}/[0-9a-f-]{36}\\.jpg$`));
+  });
+
+  it('ảnh loại khác (PNG) ⇒ ImageUploadError, không tải, không lưu', async () => {
+    const t = setup();
+    await expect(t.run({ kind: 'new', blob: new Blob(['x'], { type: 'image/png' }), url: 'blob:3' })).rejects.toBeInstanceOf(ImageUploadError);
+    expect(t.log).toEqual([]);
+  });
+
   it('ảnh mới cho món chưa có ảnh ⇒ không xóa gì', async () => {
     const t = setup();
     await t.run(NEW, PID, null);

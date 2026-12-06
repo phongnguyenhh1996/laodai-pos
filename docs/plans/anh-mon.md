@@ -19,7 +19,7 @@ Nhân viên mới nhận món bằng chữ nên dễ bấm nhầm. Thêm **ảnh
 - [x] Chỉ chủ tải / gỡ ảnh, ở form sửa món (điện thoại + web). Tablet / nhân viên không đổi được.
 - [x] Chọn ảnh bằng `<input type="file" accept="image/*">` của trình duyệt (Android tự hỏi chụp hay chọn thư viện).
       **Không** thêm plugin Camera của Capacitor ⇒ không phải cài lại APK.
-- [x] Chọn xong ⇒ bước cắt khung **2:1** (kéo căn, "Xong"). Nén trên máy: 640×320 WebP, < 150 KB (vượt thì nén lại chất lượng thấp hơn).
+- [x] Chọn xong ⇒ bước cắt khung **2:1** (kéo căn, "Xong"). Nén trên máy: 640×320 WebP, < 150 KB (vượt thì nén lại chất lượng thấp hơn). Máy không nén được WebP (iPhone) ⇒ JPEG `.jpg` (sửa sau, ADR 0007).
       Đầu vào tối đa 15 MB, chỉ nhận ảnh trình duyệt đọc được.
 - [x] Ảnh chỉ tải lên khi bấm **Lưu** món; Hủy ⇒ không đổi gì. Tải lỗi ⇒ **không lưu cả món**, giữ form, báo "Không tải được ảnh, thử lại".
 - [x] Lưu: Supabase Storage, bucket **công khai** `product-images`; `products.image_path` (null = chưa có ảnh). Không base64 trong DB.

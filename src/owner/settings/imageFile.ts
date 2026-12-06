@@ -28,7 +28,10 @@ export async function loadImage(file: Blob): Promise<LoadedImage> {
   return { img, url, width: img.naturalWidth, height: img.naturalHeight, release: () => URL.revokeObjectURL(url) };
 }
 
-/** Cắt khung 2:1 tại vị trí (fx, fy), thu về 640×320 và nén WebP < 150 KB. */
+/**
+ * Cắt khung 2:1 tại vị trí (fx, fy), thu về 640×320 và nén < 150 KB: WebP, hoặc JPEG khi trình duyệt không nén được
+ * WebP (Safari / mọi trình duyệt trên iPhone: toBlob WebP trả PNG). Bucket nhận cả hai.
+ */
 export async function renderCrop(image: LoadedImage, fx: number, fy: number): Promise<Blob> {
   const { sx, sy, sw, sh } = coverCrop(image.width, image.height, fx, fy);
   const canvas = document.createElement('canvas');
@@ -38,18 +41,17 @@ export async function renderCrop(image: LoadedImage, fx: number, fy: number): Pr
   if (!ctx) throw new ImageError('Máy không xử lý được ảnh. Thử lại.');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(image.img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-  return compressToLimit(
-    (q) =>
-      new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob(
-          (b) => {
-            // Trình duyệt không nén được WebP thì trả PNG: bucket chỉ nhận WebP.
-            if (b && b.type === 'image/webp') resolve(b);
-            else reject(new ImageError('Trình duyệt này không nén được ảnh WebP. Dùng Chrome bản mới.'));
-          },
-          'image/webp',
-          q,
-        ),
-      ),
-  );
+  const toBlob = (type: string, q: number) =>
+    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, q));
+  let webp = true;
+  return compressToLimit(async (q) => {
+    if (webp) {
+      const b = await toBlob('image/webp', q);
+      if (b?.type === 'image/webp') return b;
+      webp = false;
+    }
+    const b = await toBlob('image/jpeg', q);
+    if (b?.type === 'image/jpeg') return b;
+    throw new ImageError('Máy không nén được ảnh. Thử lại.');
+  });
 }

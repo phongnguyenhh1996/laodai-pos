@@ -1,7 +1,7 @@
 // Tải / gỡ ảnh món (ADR 0007, SPEC mục 4.10, docs/plans/anh-mon.md ticket 3).
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { v4 as uuidv4 } from 'uuid';
-import { PRODUCT_IMAGE_BUCKET, productImagePath } from '@/domain/productImage';
+import { PRODUCT_IMAGE_BUCKET, productImagePath, productImageType } from '@/domain/productImage';
 
 /** Ảnh trên form món, chưa lưu: giữ nguyên, gỡ, hoặc ảnh mới đã cắt + nén (`url` = object URL để xem trước). */
 export type ImageDraft = { kind: 'keep' } | { kind: 'remove' } | { kind: 'new'; blob: Blob; url: string };
@@ -27,7 +27,7 @@ export function supabaseImageStore(client: SupabaseClient): ImageStore {
   return {
     async upload(path, blob) {
       // Đường dẫn bất biến ⇒ cache lâu, không bao giờ ghi đè.
-      const { error } = await bucket().upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
+      const { error } = await bucket().upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
       if (error) throw error;
     },
     async remove(path) {
@@ -64,8 +64,10 @@ export async function saveProductWithImage(opts: {
     await discard(store, oldPath);
     return savedId;
   }
+  const type = productImageType(draft.blob.type);
+  if (!type) throw new ImageUploadError();
   const productId = id ?? (opts.newId ?? uuidv4)();
-  const path = productImagePath(productId, uuidv4());
+  const path = productImagePath(productId, uuidv4(), type);
   try {
     await store.upload(path, draft.blob);
   } catch {

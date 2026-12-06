@@ -1,12 +1,20 @@
 /**
  * Ảnh món (ADR 0007, SPEC mục 4.10): file ở bucket công khai `product-images` của Supabase Storage,
- * `products.image_path` giữ đường dẫn bất biến `products/<product_id>/<uuid>.webp` (mới mỗi lần thay).
+ * `products.image_path` giữ đường dẫn bất biến `products/<product_id>/<uuid>.webp|.jpg` (mới mỗi lần thay).
  */
 export const PRODUCT_IMAGE_BUCKET = 'product-images';
 
+/** Loại file bucket nhận: WebP, hoặc JPEG khi trình duyệt không nén được WebP (Safari / iPhone). */
+export type ProductImageType = 'image/webp' | 'image/jpeg';
+
 /** Đường dẫn file mới cho món `productId` (khớp check `products_image_path_format` trong DB). */
-export function productImagePath(productId: string, fileId: string): string {
-  return `products/${productId}/${fileId}.webp`;
+export function productImagePath(productId: string, fileId: string, type: ProductImageType = 'image/webp'): string {
+  return `products/${productId}/${fileId}.${type === 'image/jpeg' ? 'jpg' : 'webp'}`;
+}
+
+/** Loại file của blob đã nén; loại khác bucket không nhận ⇒ null. */
+export function productImageType(mime: string): ProductImageType | null {
+  return mime === 'image/webp' || mime === 'image/jpeg' ? mime : null;
 }
 
 /**

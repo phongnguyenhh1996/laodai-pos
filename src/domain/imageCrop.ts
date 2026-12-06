@@ -11,7 +11,7 @@ export const IMAGE_OUTPUT = { width: 640, height: 320 } as const;
 export const IMAGE_MAX_BYTES = 150_000;
 /** Ảnh chọn từ máy tối đa 15 MB. */
 export const IMAGE_MAX_INPUT_BYTES = 15 * 1024 * 1024;
-/** Chất lượng WebP thử lần lượt đến khi file đủ nhỏ. */
+/** Chất lượng WebP / JPEG thử lần lượt đến khi file đủ nhỏ. */
 export const IMAGE_QUALITIES = [0.82, 0.72, 0.6, 0.48, 0.36, 0.25] as const;
 
 export class ImageError extends Error {}
@@ -67,7 +67,7 @@ export function panFraction(f: number, deltaPx: number, overflowPx: number): num
 
 /**
  * Nén lần lượt theo `qualities` đến khi file nhỏ hơn `maxBytes`. Không lần nào đủ nhỏ ⇒ ImageError.
- * `encode` trả file ảnh ở chất lượng q (vd. canvas.toBlob WebP).
+ * `encode` trả file ảnh ở chất lượng q (vd. canvas.toBlob WebP / JPEG).
  */
 export async function compressToLimit<T extends { size: number }>(
   encode: (quality: number) => Promise<T>,

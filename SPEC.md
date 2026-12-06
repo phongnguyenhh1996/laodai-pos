@@ -198,9 +198,9 @@ Lấy **tiền mặt từ két** của ca để mua đồ (đá, ga…). Chỉ c
 Ảnh giúp nhân viên nhận món nhanh, ít bấm nhầm. Không phục vụ khách tự gọi món. Xem [ADR 0007](docs/adr/0007-anh-mon-tren-storage.md), Figma AM1–AM9 / AMP1–AMP9.
 - Chỉ **món** có ảnh, không bắt buộc. Topping không có. **Combo** dùng ảnh của món gốc (`product_id`), vẫn giữ badge "Combo".
 - **Thẻ món** (thực đơn tablet + điện thoại): ảnh phủ ngang ô 64px cũ. Không ảnh / đang tải / tải lỗi ⇒ icon như cũ. Hết món ⇒ ảnh xám, thẻ mờ, giá gạch. Món đang có trong giỏ ⇒ cụm − số + đè lên ảnh. Ảnh **không** hiện trong giỏ, phiếu in hay báo cáo.
-- **Chủ** tải / đổi / gỡ ảnh ở form sửa món (thẻ "Ảnh món"; tablet / nhân viên không đổi được). Chọn ảnh bằng `<input type="file" accept="image/*">` (Android tự hỏi chụp hay chọn thư viện), rồi **căn khung 2:1** (kéo ảnh, "Xong"). Nén trên máy: 640×320 WebP, < 150 KB. Đầu vào tối đa 15 MB.
+- **Chủ** tải / đổi / gỡ ảnh ở form sửa món (thẻ "Ảnh món"; tablet / nhân viên không đổi được). Chọn ảnh bằng `<input type="file" accept="image/*">` (Android tự hỏi chụp hay chọn thư viện), rồi **căn khung 2:1** (kéo ảnh, "Xong"). Nén trên máy: 640×320 WebP, < 150 KB (máy không nén được WebP như iPhone ⇒ JPEG, cùng giới hạn). Đầu vào tối đa 15 MB.
 - Ảnh chỉ tải lên khi bấm **Lưu** món; Hủy ⇒ không đổi gì. Tải lỗi ⇒ không lưu món, giữ form, báo "Không tải được ảnh, thử lại".
-- Lưu ở Storage, bucket công khai `product-images`, đường dẫn `products/<product_id>/<uuid>.webp` (mới mỗi lần thay); `products.image_path` giữ đường dẫn. Thay / gỡ xong ⇒ xóa file cũ. Đổi ảnh ghi `audit_log` như mọi lần sửa món; tablet nhận qua `live_pulse`.
+- Lưu ở Storage, bucket công khai `product-images`, đường dẫn `products/<product_id>/<uuid>.webp` hoặc `.jpg` (mới mỗi lần thay); `products.image_path` giữ đường dẫn. Thay / gỡ xong ⇒ xóa file cũ. Đổi ảnh ghi `audit_log` như mọi lần sửa món; tablet nhận qua `live_pulse`.
 - Danh sách món của chủ hiện ảnh nhỏ thay icon.
 - Sao lưu đêm không chứa file ảnh, chỉ có `image_path`.
 

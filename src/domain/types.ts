@@ -75,7 +75,7 @@ export interface Product {
   plates_dinein: number;
   /** Lon mỗi phần (nước uống), tính như nhau cho mọi loại đơn. */
   cans: number;
-  /** Ảnh món: đường dẫn trong bucket `product-images` (`products/<id>/<uuid>.webp`), null = chưa có (ADR 0007). */
+  /** Ảnh món: đường dẫn trong bucket `product-images` (`products/<id>/<uuid>.webp` hoặc `.jpg`), null = chưa có (ADR 0007). */
   image_path: string | null;
 }
 

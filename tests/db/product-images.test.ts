@@ -1,5 +1,5 @@
 // Ảnh món (ADR 0007): bucket công khai `product-images` — ai cũng đọc, chỉ chủ ghi / xóa; `products.image_path` chỉ nhận
-// đường dẫn products/<id của chính món>/<uuid>.webp; đổi ảnh đi qua đường sửa món của chủ (có nhật ký).
+// đường dẫn products/<id của chính món>/<uuid>.webp|.jpg; đổi ảnh đi qua đường sửa món của chủ (có nhật ký).
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PRODUCT_IMAGE_BUCKET, productImagePath, productImageUrl } from '@/domain/productImage';
@@ -67,7 +67,15 @@ describe('bucket product-images', () => {
     expect((await res.arrayBuffer()).byteLength).toBe(2048);
   });
 
-  it('chủ cũng chỉ ghi được vào thư mục products/, đúng WebP, dưới 150 KB', async () => {
+  it('chủ tải được JPEG (máy không nén được WebP, vd. iPhone)', async () => {
+    const path = productImagePath(XOI_GA, crypto.randomUUID(), 'image/jpeg');
+    const jpeg = new Blob([new Uint8Array(2048).fill(7)], { type: 'image/jpeg' });
+    const { error } = await bucket(owner).upload(path, jpeg, { contentType: 'image/jpeg' });
+    expect(error).toBeNull();
+    expect(await exists(path)).toBe(true);
+  });
+
+  it('chủ cũng chỉ ghi được vào thư mục products/, đúng WebP / JPEG, dưới 150 KB', async () => {
     const outside = await bucket(owner).upload(`khac/${crypto.randomUUID()}.webp`, webp(), { contentType: 'image/webp' });
     expect(outside.error).not.toBeNull();
     const png = await bucket(owner).upload(newPath(), new Blob([new Uint8Array(100)], { type: 'image/png' }), { contentType: 'image/png' });
@@ -103,10 +111,18 @@ describe('products.image_path', () => {
     expect(row.image_path).toBeNull();
   });
 
-  it('từ chối đường dẫn sai: món khác, không phải .webp, ngoài products/, có ..', async () => {
+  it('nhận đường dẫn .jpg của chính món', async () => {
+    const path = productImagePath(XOI_GA, crypto.randomUUID(), 'image/jpeg');
+    await saveSetting(owner, 'products', XOI_GA, { image_path: path });
+    const [row] = await sql<{ image_path: string | null }>('select image_path from products where id = $1', [XOI_GA]);
+    expect(row.image_path).toBe(path);
+  });
+
+  it('từ chối đường dẫn sai: món khác, không phải .webp / .jpg, ngoài products/, có ..', async () => {
     const bad = [
       newPath(SEED.products.xoiXeo),
       `products/${XOI_GA}/${crypto.randomUUID()}.png`,
+      `products/${XOI_GA}/${crypto.randomUUID()}.jpeg`,
       `khac/${XOI_GA}/${crypto.randomUUID()}.webp`,
       `products/${XOI_GA}/../x.webp`,
       `products/${XOI_GA}/a/b.webp`,

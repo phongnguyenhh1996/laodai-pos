@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { PRODUCT_IMAGE_BUCKET, productImagePath, productImageUrl } from './productImage';
+import { PRODUCT_IMAGE_BUCKET, productImagePath, productImageType, productImageUrl } from './productImage';
 
 describe('ảnh món', () => {
   it('đường dẫn file: products/<id>/<uuid>.webp', () => {
     expect(productImagePath('p-1', 'abc-123')).toBe('products/p-1/abc-123.webp');
+    expect(productImagePath('p-1', 'abc-123', 'image/webp')).toBe('products/p-1/abc-123.webp');
+  });
+
+  it('JPEG (máy không nén được WebP, vd. iPhone) ⇒ đuôi .jpg', () => {
+    expect(productImagePath('p-1', 'abc-123', 'image/jpeg')).toBe('products/p-1/abc-123.jpg');
+  });
+
+  it('chỉ nhận WebP / JPEG, loại khác ⇒ null', () => {
+    expect(productImageType('image/webp')).toBe('image/webp');
+    expect(productImageType('image/jpeg')).toBe('image/jpeg');
+    expect(productImageType('image/png')).toBeNull();
+    expect(productImageType('')).toBeNull();
   });
 
   it('URL công khai ghép từ URL dự án, bỏ dấu / thừa', () => {
