@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Ảnh món trên thẻ món thực đơn (ADR 0007, plan anh-mon ticket 4): ảnh thay ô icon khi đã tải xong,
 // đang tải / lỗi / chưa có ảnh ⇒ ô icon; combo dùng ảnh món gốc; hết món ⇒ ảnh xám.
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { COMBO_PATE, COMBO_XOI_FULL, XOI_GA, XOI_XEO } from '@/domain/fixtures';
 import type { SoldOutSet } from '@/domain/catalog';
@@ -87,6 +87,38 @@ describe('thẻ món có ảnh', () => {
     expect(tile(`menu-product-${XOI_GA.id}`)).toHaveClass('opacity-60');
     expect(tile(`menu-product-${XOI_GA.id}`)).toBeDisabled();
     expect(img(`menu-combo-${COMBO_XOI_FULL.id}`)).toHaveClass('grayscale');
+  });
+
+  it('ảnh đã tải một lần: thẻ dựng lại (vd. đổi đơn) hiện ảnh ngay, không qua ô icon / mờ dần', () => {
+    renderBoard();
+    const id = `menu-product-${XOI_GA.id}`;
+    fireEvent.load(img(id)!);
+    cleanup();
+    renderBoard();
+    expect(img(id)).toHaveAttribute('data-state', 'loaded');
+    expect(img(id)).toHaveClass('opacity-100');
+    expect(screen.getByTestId(`${id}-price`)).toHaveClass('text-white');
+    // combo dùng cùng ảnh món gốc ⇒ cũng có ngay
+    expect(img(`menu-combo-${COMBO_XOI_FULL.id}`)).toHaveAttribute('data-state', 'loaded');
+  });
+
+  it('thêm món vào giỏ lần đầu / bớt về 0: thẻ và ảnh giữ nguyên, không dựng lại', () => {
+    const props = (qty: number) => (
+      <MenuBoard catalog={catalog} pointId="xoi-a" onSelectPoint={noop} onCombo={noop} onProduct={noop} cartQty={(id) => (id === XOI_GA.id ? qty : 0)} onStepProduct={noop} />
+    );
+    const { rerender } = render(props(0));
+    const id = `menu-product-${XOI_GA.id}`;
+    const card = tile(id);
+    const photo = img(id)!;
+    fireEvent.load(photo);
+    rerender(props(1));
+    expect(screen.getByTestId(`${id}-plus`)).toBeInTheDocument();
+    expect(tile(id)).toBe(card);
+    expect(img(id)).toBe(photo);
+    rerender(props(0));
+    expect(screen.queryByTestId(`${id}-plus`)).toBeNull();
+    expect(tile(id)).toBe(card);
+    expect(img(id)).toBe(photo);
   });
 
   it('món đang trong giỏ: ảnh vẫn hiện dưới cụm − số +', () => {

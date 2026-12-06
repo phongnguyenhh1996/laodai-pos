@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Ban, Check, Minus, Plus, Store } from 'lucide-react';
 import { AreaTitle, Badge, ItemThumb } from '@/app/kit';
 import { useIsTablet } from '@/app/useMediaQuery';
+import { isImageLoaded, markImageLoaded } from '@/app/loadedImages';
 import { menuBoard, tabletPoints, type SoldOutSet } from '@/domain/catalog';
 import { formatVnd } from '@/domain/money';
 import { visibleTag } from '@/domain/tags';
@@ -244,8 +245,8 @@ function Tile({
 }) {
   const disabled = pending || (soldOut && !marking);
   const stepping = !!onStep && qty > 0 && !soldOut;
-  // Ảnh đã tải xong ⇒ chữ trắng trên nền mờ tối; chưa có / đang tải / lỗi ⇒ ô icon, chữ đen.
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  // Ảnh đã tải xong ⇒ chữ trắng trên nền mờ tối; chưa có / đang tải / lỗi ⇒ ô icon, chữ đen. Đã tải trong phiên này ⇒ có ngay.
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(() => (isImageLoaded(image) ? image : null));
   const photo = !!image && loadedSrc === image;
   const ink = photo ? 'text-white' : 'text-[#111]';
   const card = (
@@ -294,31 +295,33 @@ function Tile({
       </span>
     </button>
   );
-  if (!stepping || !onStep) return card;
+  // Luôn bọc cùng một khung: đổi giữa có / không có cụm −/+ không làm React dựng lại nút thẻ (ảnh nháy).
   return (
     <div className="relative min-w-0">
       {card}
-      <span className="absolute left-1/2 top-5 z-[1] flex -translate-x-1/2 md:top-[34px] items-center gap-1 rounded-xl bg-white p-1 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-        <button type="button" className={`${TILE_STEP_BTN} bg-[#f3f3f3] text-[#111] hover:bg-[#e9e9e9]`} onClick={() => onStep(-1)} aria-label={`Bớt ${name}`} data-testid={`${testId}-minus`}>
-          <Minus aria-hidden className="h-4 w-4" strokeWidth={2.2} />
-        </button>
-        <span className="num w-[26px] text-center text-[15px] font-bold leading-[19px] text-[#111]" data-testid={`${testId}-qty`}>
-          {qty}
+      {stepping && onStep && (
+        <span className="absolute left-1/2 top-5 z-[1] flex -translate-x-1/2 md:top-[34px] items-center gap-1 rounded-xl bg-white p-1 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
+          <button type="button" className={`${TILE_STEP_BTN} bg-[#f3f3f3] text-[#111] hover:bg-[#e9e9e9]`} onClick={() => onStep(-1)} aria-label={`Bớt ${name}`} data-testid={`${testId}-minus`}>
+            <Minus aria-hidden className="h-4 w-4" strokeWidth={2.2} />
+          </button>
+          <span className="num w-[26px] text-center text-[15px] font-bold leading-[19px] text-[#111]" data-testid={`${testId}-qty`}>
+            {qty}
+          </span>
+          <button type="button" className={`${TILE_STEP_BTN} bg-brand text-white hover:bg-brand-strong`} onClick={() => onStep(1)} aria-label={`Thêm ${name}`} data-testid={`${testId}-plus`}>
+            <Plus aria-hidden className="h-4 w-4" strokeWidth={2.2} />
+          </button>
         </span>
-        <button type="button" className={`${TILE_STEP_BTN} bg-brand text-white hover:bg-brand-strong`} onClick={() => onStep(1)} aria-label={`Thêm ${name}`} data-testid={`${testId}-plus`}>
-          <Plus aria-hidden className="h-4 w-4" strokeWidth={2.2} />
-        </button>
-      </span>
+      )}
     </div>
   );
 }
 
 /**
  * Ảnh phủ cả thẻ món (khung 4:3, Figma TMB1 / TMBP1). Ảnh đè lên ô icon và chỉ hiện khi đã tải xong; đang tải / lỗi ⇒ vẫn
- * thấy ô icon. `key` theo URL nên đổi ảnh thì trạng thái tải bắt đầu lại.
+ * thấy ô icon. `key` theo URL nên đổi ảnh thì trạng thái tải bắt đầu lại. Ảnh đã tải trong phiên này ⇒ hiện ngay, không mờ dần.
  */
 function TileImage({ src, combo, soldOut, testId, onLoaded }: { src: string | null; combo?: boolean; soldOut: boolean; testId: string; onLoaded: () => void }) {
-  const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const [state, setState] = useState<'loading' | 'loaded' | 'error'>(() => (isImageLoaded(src) ? 'loaded' : 'loading'));
   return (
     <span aria-hidden className="absolute inset-0 block">
       <ItemThumb combo={combo} tint className="h-full w-full rounded-none pb-10" iconClass="h-8 w-8" />
@@ -331,6 +334,7 @@ function TileImage({ src, combo, soldOut, testId, onLoaded }: { src: string | nu
           crossOrigin="anonymous"
           draggable={false}
           onLoad={() => {
+            markImageLoaded(src);
             setState('loaded');
             onLoaded();
           }}

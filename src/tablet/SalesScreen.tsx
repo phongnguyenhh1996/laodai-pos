@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { OrderEditor, type OrderDone } from './OrderEditor';
+import { OrderEditor, type MenuScroll, type OrderDone } from './OrderEditor';
 import { LeaveGuardContext, type LeaveGuard } from './parts';
 import { QueueStrip } from './QueueStrip';
 import { useToast } from './Toast';
@@ -18,6 +18,8 @@ export function SalesScreen() {
   const [newSeq, setNewSeq] = useState(0);
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   const paidId = useRef<string | null>(null);
+  /** Giỏ dựng lại mỗi lần đổi đơn; thực đơn vẫn cuộn đúng chỗ cũ. */
+  const menuScroll = useRef<MenuScroll | null>(null);
 
   // Luật rời đơn của giỏ đang mở; menu (sidebar / ☰) cũng gọi qua đây trước khi sang màn khác.
   const leaveRef = useRef<LeaveGuard | null>(null);
@@ -68,6 +70,7 @@ export function SalesScreen() {
           setNewSeq((n) => n + 1);
         }}
         hideCard={(id) => setHiddenIds(id ? new Set([id]) : new Set())}
+        menuScroll={menuScroll}
       />
     </main>
   );

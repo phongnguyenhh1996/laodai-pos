@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { ArrowLeftRight, Bike, ChefHat, ChevronDown, ChevronUp, Check, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { v7 as uuidv7 } from 'uuid';
 import {
@@ -68,6 +68,12 @@ const AUTOSAVE_MS = 800;
 type Dialog = { kind: 'toppings'; product: Product; initial: string[] } | { kind: 'delete' } | { kind: 'discard'; go: () => void } | null;
 
 /** Giỏ xong việc với đơn đang sửa ⇒ về đơn mới trống. */
+/** Vị trí cuộn thực đơn của một điểm bán. */
+export interface MenuScroll {
+  point: string;
+  top: number;
+}
+
 export interface OrderDone {
   /** Thông báo một lần (đã thu / đã xóa / đơn đổi ở máy khác). */
   toast?: { text: string; tone: ToastTone };
@@ -94,6 +100,7 @@ export function OrderEditor({
   onDone,
   onClose,
   hideCard,
+  menuScroll,
 }: {
   orderId: string | null;
   /** Màn Bán hàng gọi trước khi đổi đơn đang chọn / sang màn khác (luật rời đơn). */
@@ -104,10 +111,13 @@ export function OrderEditor({
   onClose: () => void;
   /** Ẩn thẻ của đơn vừa tạo đang thu tiền ngay (null = hiện lại). */
   hideCard: (id: string | null) => void;
+  /** Vị trí cuộn thực đơn, giữ qua các lần giỏ dựng lại (đổi đơn): cùng điểm bán ⇒ cuộn về chỗ cũ. */
+  menuScroll?: MutableRefObject<MenuScroll | null>;
 }) {
   const { catalog, orders, lastPointId, setLastPointId } = useTablet();
-  const [saved, setSaved] = useState<Order | null>(null);
-  const [draft, setDraft] = useState<CartDraft | null>(null);
+  // Có sẵn đơn / bản nháp ngay lần render đầu: đổi đơn (giỏ dựng lại) không thay thực đơn bằng màn chờ.
+  const [saved, setSaved] = useState<Order | null>(() => (orderId ? (orders.find((o) => o.id === orderId) ?? null) : null));
+  const [draft, setDraft] = useState<CartDraft | null>(() => initialDraft());
   const [dialog, setDialog] = useState<Dialog>(null);
   /** Dòng đang chọn để đổi món: bấm món / combo kế tiếp sẽ thay dòng này thay vì thêm mới. */
   const [swapId, setSwapId] = useState<string | null>(null);
@@ -287,22 +297,36 @@ export function OrderEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remote, busy]);
 
+  /** Bản nháp đầu tiên: đơn đang chọn (đã có trên máy), hoặc đơn mới ở điểm bán gần nhất; chưa có danh mục / đơn ⇒ null (màn chờ). */
+  function initialDraft(): CartDraft | null {
+    if (orderId) {
+      const o = orders.find((x) => x.id === orderId);
+      return o ? draftOf(o, null) : null;
+    }
+    const ps = catalog ? tabletPoints(catalog.profile, catalog.points) : [];
+    return ps.length > 0 ? newDraft(ps.find((p) => p.id === lastPointId) ?? ps[0], pos.cachedShipDefaults()) : null;
+  }
+
   function adopt(o: Order) {
     savedRef.current = o;
     setSaved(o);
-    setDraft((prev) => ({
+    setDraft((prev) => draftOf(o, prev?.customer ?? null));
+  }
+
+  function draftOf(o: Order, currentCustomer: DraftCustomer | null): CartDraft {
+    return {
       point_id: o.point_id,
       dine_type: o.dine_type,
       dine_type_touched: true,
       label: o.label ?? '',
       address: o.address ?? '',
-      customer: customerOf(o, prev?.customer ?? null),
+      customer: customerOf(o, currentCustomer),
       ship_fee: o.ship_fee ?? 0,
       ship_mode: o.ship_mode ?? 'shop',
       ship_payout: o.ship_payout ?? 0,
       ship_touched: true,
       items: o.items,
-    }));
+    };
   }
 
   /** Khách của đơn đã lưu, lấy từ danh sách khách (khách vừa tạo chưa có trong danh sách ⇒ giữ bản trên màn). */
@@ -319,6 +343,17 @@ export function OrderEditor({
   useEffect(() => {
     if (pointGone && draft && draft.items.length === 0) setDraft(switchPoint(draft, points, points[0]));
   }, [pointGone, draft, points]);
+
+  // Thực đơn vừa hiện (giỏ mới dựng lại) ⇒ cuộn về chỗ cũ nếu cùng điểm bán.
+  const menuEl = useRef<HTMLDivElement | null>(null);
+  const menuRestored = useRef(false);
+  useLayoutEffect(() => {
+    const el = menuEl.current;
+    if (!el || menuRestored.current) return;
+    menuRestored.current = true;
+    const m = menuScroll?.current;
+    if (m && m.point === draftRef.current?.point_id) el.scrollTop = m.top;
+  });
 
   const cell = 'min-h-0 md:col-start-1 md:row-start-2';
   if (!catalog)
@@ -721,7 +756,14 @@ export function OrderEditor({
   // Tablet (md+), theo Figma: hàng đợi + thực đơn ở cột giữa, cột giỏ trắng bên phải (đầu đơn ở đầu cột).
   return (
     <div data-testid="order-screen" data-point={d.point_id} data-order={saved?.id} className="contents">
-      <div className={`${sheetFull ? 'hidden' : 'flex'} row-start-2 min-h-0 flex-col gap-3 overflow-y-auto px-4 py-3 md:col-start-1 md:flex md:p-5`}>
+      <div
+        ref={menuEl}
+        data-testid="menu-scroll"
+        onScroll={(e) => {
+          if (menuScroll) menuScroll.current = { point: d.point_id, top: e.currentTarget.scrollTop };
+        }}
+        className={`${sheetFull ? 'hidden' : 'flex'} row-start-2 min-h-0 flex-col gap-3 overflow-y-auto px-4 py-3 md:col-start-1 md:flex md:p-5`}
+      >
         {swapLine && (
           <div
             data-testid="swap-banner"

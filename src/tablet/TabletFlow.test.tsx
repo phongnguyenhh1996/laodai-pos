@@ -664,6 +664,37 @@ describe('tạo đơn & thanh toán', () => {
   });
 });
 
+describe('đổi đơn: thực đơn không nháy', () => {
+  it('chọn / bỏ chọn đơn: giỏ dựng lại nhưng thực đơn không bị thay bằng màn chờ, vẫn cuộn ở chỗ cũ', async () => {
+    await startShift();
+    await newOrder();
+    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    await createOrder();
+    const [o] = server.openOrders();
+
+    const scroller = tid('menu-scroll');
+    scroller.scrollTop = 240;
+    fireEvent.scroll(scroller);
+
+    const splashes: Node[] = [];
+    const watch = new MutationObserver((records) => {
+      for (const r of records) r.addedNodes.forEach((n) => n instanceof Element && (n.matches('[data-testid="splash"]') || n.querySelector('[data-testid="splash"]')) && splashes.push(n));
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+
+    click(`queue-card-${o.id}`);
+    expect(await screen.findByTestId('order-code')).toHaveTextContent(o.code);
+    expect(tid('menu-scroll').scrollTop).toBe(240);
+    click('order-deselect');
+    await cartIsNew();
+    expect(tid('menu-scroll').scrollTop).toBe(240);
+
+    await Promise.resolve();
+    watch.disconnect();
+    expect(splashes).toHaveLength(0);
+  });
+});
+
 describe('hàng đợi', () => {
   it('C14/C15: 3 đơn, cũ nhất ở trên; vàng ≥ 5 phút, đỏ ≥ 10 phút; Đã ra món ⇒ xuống nhóm Chờ thanh toán; chip lọc', async () => {
     const t0 = Date.parse('2026-11-18T00:00:00.000Z');
