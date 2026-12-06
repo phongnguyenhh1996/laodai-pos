@@ -155,7 +155,8 @@ Màn **Bán hàng** gộp hàng đợi, gọi món (4.2) và thanh toán (4.4) v
 - Mã đơn: 1 chữ + 2 số, ví dụ `A30` (chữ đầu bỏ `I L O`), ngẫu nhiên, không trùng trong ngày của tablet. Không phản ánh số lượng đơn.
 
 ### 4.4 Thanh toán
-Thanh toán ngay trong giỏ của màn Bán hàng, không có màn riêng: nút chính **"Thu đủ tiền mặt"** (1 chạm) và hàng **TM · CK · Ghi nợ**; bấm một hình thức thì phần của nó mở ngay trong giỏ (Ghi nợ mở thành bảng đè lên giỏ).
+Thanh toán ngay trong giỏ của màn Bán hàng, không có màn riêng. Chân giỏ chỉ có nút: nút chính **"Thanh toán · <tổng>"**, đơn mới thêm **Tạo đơn**, đơn đã tạo thêm **Đã ra món** (khi còn chờ ra món) và **Xóa đơn**. Số món, phí ship và hàng **TM · CK · Ghi nợ** chỉ hiện sau khi bấm Thanh toán (mặc định Tiền mặt); Ghi nợ mở thành bảng đè lên giỏ.
+**Tạo đơn** giữ đơn vừa tạo làm đơn đang chọn (giỏ không về đơn mới) để ra món / thanh toán tiếp; bấm ✕ để về đơn mới.
 Chọn một hình thức (không chia, không nợ một phần). Số cần thu là tổng đơn, **đã gồm phí ship** (giỏ hiện dòng "Phí ship" riêng):
 - **Tiền mặt**: nút mệnh giá nhanh "Khách đưa" (đủ tiền, 50k, 100k, 200k, 500k, nhập tay) → hiện tiền thối.
 - **Chuyển khoản**: nhân viên xác nhận đã nhận.
@@ -281,7 +282,7 @@ Mỗi tin có link mở thẳng chi tiết trong app chủ.
 ### Tablet (chế độ bán hàng)
 1. **Đăng nhập**: đăng nhập chủ → chọn quầy (chỉ một lần).
 2. **Mở ca**: danh sách tên nhân viên → Mở ca.
-3. **Bán hàng** (màn hình chính, mục 4.2–4.4): hàng đợi (chip lọc + thẻ đơn cuộn ngang) ở trên; thực đơn (tab điểm bán, combo, món, topping; nút **Báo hết món**, mục 4.8) ở giữa; giỏ (Tại chỗ / Mang về / Ship, nhãn, món → Lưu / Đã ra món / Thu đủ tiền mặt / TM · CK · Ghi nợ / Xóa / In lại phiếu bếp, nút ✕ bỏ chọn đơn) bên phải.
+3. **Bán hàng** (màn hình chính, mục 4.2–4.4): hàng đợi (chip lọc + thẻ đơn cuộn ngang) ở trên; thực đơn (tab điểm bán, combo, món, topping; nút **Báo hết món**, mục 4.8) ở giữa; giỏ (Tại chỗ / Mang về / Ship, nhãn, món → Thanh toán / Tạo đơn / Đã ra món / Xóa / In lại phiếu bếp, nút ✕ bỏ chọn đơn) bên phải.
    - Tablet (md+): sidebar (tên quầy, ca, menu **Bán hàng** · Thu nợ · Chi tiền · Đóng ca, chế độ chủ) | hàng đợi + thực đơn | cột giỏ.
    - Điện thoại: hàng đợi thu nhỏ ở đầu, thực đơn ở giữa, giỏ thu gọn ở đáy (chọn đơn ⇒ giỏ tự mở rộng); menu phụ trong nút **☰** trên header.
 4. **Thu nợ**.
@@ -292,7 +293,7 @@ Mỗi tin có link mở thẳng chi tiết trong app chủ.
 
 In ấn (mục 12): icon trạng thái máy in trên header màn Bán hàng (bấm ⇒ chi tiết + "Kết nối lại"), nút "In lại phiếu bếp" trong giỏ khi đang chọn đơn, in lỗi ⇒ toast đỏ.
 
-Thiết kế: nút ≥ 56px, chữ to, tối đa 2–3 chạm cho một đơn combo, hiện trạng thái kết nối (đã kết nối / đang kết nối / mất kết nối; mất kết nối thì có dải báo đỏ mỏng, không dùng toast vì là trạng thái kéo dài).
+Thiết kế: nút ≥ 56px, chữ to, tối đa 4 chạm cho một đơn combo trả đủ tiền mặt, hiện trạng thái kết nối (đã kết nối / đang kết nối / mất kết nối; mất kết nối thì có dải báo đỏ mỏng, không dùng toast vì là trạng thái kéo dài).
 
 ### Chế độ chủ (vào bằng mật khẩu chủ trên bất kỳ máy nào đã chọn quầy; giao diện tối ưu cho điện thoại)
 1. **Tổng quan** (realtime): doanh thu hôm nay theo điểm; các ca đang mở; đơn đang chờ lâu.
@@ -448,7 +449,7 @@ Mỗi kịch bản bắt đầu bằng `cy.task('db:reset')` để reset và see
 
 **C. Bán hàng**
 
-10. Bấm combo 1 lần rồi thanh toán tiền mặt "đủ tiền": tối đa 3 chạm từ màn Bán hàng đến lúc xong đơn.
+10. Bấm combo 1 lần rồi thanh toán tiền mặt "đủ tiền" (Thanh toán → Đủ tiền → Đã thu tiền): tối đa 4 chạm từ màn Bán hàng đến lúc xong đơn.
 11. Món + 2 topping, mang về: tổng tiền đúng, nút Tại chỗ/Mang về mặc định đúng theo điểm bán.
 12. Chuyển tab Xôi ↔ Cơm gà trong cùng ca: đơn được gắn nhãn điểm bán đúng.
 13. Nhân viên không có ô nào để sửa giá hay giảm giá.

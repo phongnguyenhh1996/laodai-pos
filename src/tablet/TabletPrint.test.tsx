@@ -14,6 +14,26 @@ import { ACT, CATALOG, activateDevice, resetTablet, server, useFakeServer } from
 
 const tid = (id: string) => screen.getByTestId(id);
 const click = (id: string) => fireEvent.click(tid(id));
+/**
+ * Tạo đơn: đơn vừa tạo thành đơn đang chọn (giỏ giữ đơn, URL `?order=`), rồi bỏ chọn (✕) để giỏ về đơn mới.
+ */
+async function saveAndDeselect() {
+  click('order-save');
+  await waitFor(() => {
+    expect(tid('order-code')).not.toHaveTextContent('Đơn mới');
+    expect(new URLSearchParams(window.location.search).get('order')).toBeTruthy();
+  });
+  expect(screen.queryByTestId('order-save')).toBeNull();
+  expect(tid('order-pay')).toBeEnabled();
+  click('order-deselect');
+  await cartIsNew();
+}
+/** Thu đủ tiền mặt từ giỏ: Thanh toán → Đủ tiền → Đã thu tiền. */
+function payExact() {
+  click('order-pay');
+  click('cash-exact');
+  click('pay-confirm');
+}
 
 let created: CreateArgs[];
 let finished: Array<{ ok: boolean; error?: string | null }>;
@@ -98,9 +118,8 @@ async function createOrder(productIds = [XOI_GA.id]) {
     click(`menu-product-${p}`);
     click('topping-add');
   }
-  click('order-save');
+  await saveAndDeselect();
   await waitFor(() => expect(server.openOrders()).toHaveLength(before + 1));
-  await cartIsNew();
   return server.openOrders().at(-1)!;
 }
 
@@ -141,7 +160,7 @@ describe('tablet in phiếu', () => {
 
     fireEvent.click(await screen.findByTestId(`queue-card-${o.id}`));
     expect(await screen.findByTestId('order-code')).toHaveTextContent(o.code);
-    click('order-pay-exact');
+    payExact();
     await cartIsNew();
     await waitFor(() => expect(kinds()).toEqual(['kitchen:auto', 'kitchen:auto', 'bill:auto']));
     expect(finished.every((f) => f.ok)).toBe(true);
@@ -159,7 +178,7 @@ describe('tablet in phiếu', () => {
     fireEvent.click(await screen.findByTestId(`queue-card-${o.id}`));
     fireEvent.click(await screen.findByTestId('order-reprint'));
     await waitFor(() => expect(kinds()).toEqual(['kitchen:staff']));
-    click('order-pay-exact');
+    payExact();
     await cartIsNew();
     await new Promise((r) => setTimeout(r, 20));
     expect(kinds()).toEqual(['kitchen:staff']);

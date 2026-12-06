@@ -27,11 +27,11 @@ interface DbOrder {
   payment_method: string | null;
 }
 
-/** Bán một combo và thu đủ tiền mặt (3 chạm). */
+/** Bán một combo và thu đủ tiền mặt (4 chạm). */
 function sellCombo(combo: keyof typeof SEED.combos) {
   cy.newOrder();
   cy.get(tid(`menu-combo-${SEED.combos[combo]}`)).click();
-  cy.get(tid('order-pay-exact')).click();
+  cy.payExact();
   cy.get(tid('toast')).should('be.visible');
 }
 
@@ -128,7 +128,7 @@ describe('B. Ca', () => {
     cy.newOrder();
     cy.get(tid('order-label')).type('chuyển ca');
     cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
-    cy.get(tid('order-save')).click();
+    cy.createOrderAndDeselect();
     cy.get('[data-testid^=queue-card-]').should('have.length', 1);
 
     // Lan đóng ca: không bị chặn dù còn đơn mở
@@ -145,7 +145,7 @@ describe('B. Ca', () => {
     cy.openShift('Mai');
     cy.get('[data-testid^=queue-card-]').should('have.length', 1).first().should('contain.text', 'chuyển ca');
     cy.get('[data-testid^=queue-card-]').first().click();
-    cy.get(tid('order-pay-cash')).click();
+    cy.openPay();
     cy.get(tid('cash-quick-50000')).click();
     cy.get(tid('pay-confirm')).click();
     cy.get(tid('queue-empty')).should('be.visible');
@@ -208,7 +208,8 @@ describe('B. Ca', () => {
     cy.newOrder();
     cy.get(tid('order-label')).type('còn mở');
     cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
-    cy.get(tid('order-serve')).click();
+    cy.createOrder();
+    cy.get(tid('order-serve')).should('be.enabled').click();
     cy.waitLive();
 
     // Chủ kích hoạt lại trên máy trống
@@ -216,7 +217,7 @@ describe('B. Ca', () => {
     cy.get(tid('queue-screen')).should('be.visible');
     cy.get(tid('shift-staff')).should('contain.text', 'Lan');
     cy.get('[data-testid^=queue-card-][data-group=pay]').should('have.length', 1).and('contain.text', 'còn mở').click();
-    cy.get(tid('order-pay-cash')).click();
+    cy.openPay();
     cy.get(tid('cash-exact')).click();
     cy.get(tid('pay-confirm')).click();
     cy.get(tid('open-close-shift')).click();
@@ -282,7 +283,7 @@ describe('B. Ca', () => {
       cy.get(tid('topping-add')).click();
     }
     cy.get('[data-testid^=cart-line-][data-testid$=-qty]').should('have.length', 1).and('have.text', '2');
-    cy.get(tid('order-pay-exact')).click();
+    cy.payExact();
     cy.get(tid('toast')).should('be.visible');
 
     // Đóng ca: chỉ hộp, lon, tiền (dùng 3 lon, đơn ghi 2 lon)

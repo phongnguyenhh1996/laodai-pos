@@ -209,7 +209,7 @@ export function ItemThumb({ combo, tint, className = 'h-[52px] w-[52px] rounded-
 }
 
 /**
- * Nút màn nhân viên (Figma BH): chữ 15 đậm cao 45, `lg` chữ 16 cao 50 (nút chính "Thu đủ tiền mặt").
+ * Nút màn nhân viên (Figma BH): chữ 15 đậm cao 45, `lg` chữ 16 cao 50 (nút chính "Thanh toán").
  * primary = cam, secondary = viền trắng, danger = đỏ nhạt (xóa), dangerSolid = đỏ ("Bỏ thay đổi"). Tắt = xám cho mọi kiểu.
  */
 export const STAFF_BTN = {

@@ -38,7 +38,7 @@ function comboOrder(combo: keyof typeof SEED.combos, label?: string) {
     });
     cy.get(tid('order-label')).type(label);
   }
-  cy.get(tid('order-save')).click();
+  cy.createOrderAndDeselect();
   cy.newOrder();
 }
 
@@ -61,12 +61,14 @@ describe('C. Bán hàng', () => {
   });
 
   for (const vp of VIEWPORTS) {
-    it(`C10 (${vp.name}): combo 1 chạm rồi "Thu đủ tiền mặt": 2 chạm (≤ 3) từ màn Bán hàng đến lúc xong đơn`, () => {
+    it(`C10 (${vp.name}): combo 1 chạm rồi Thanh toán → Đủ tiền → Đã thu tiền: 4 chạm từ màn Bán hàng đến lúc xong đơn`, () => {
       cy.viewport(vp.w, vp.h);
       cy.openShift('Lan');
       cy.newOrder(); // màn Bán hàng: giỏ sẵn là đơn mới, không cần chạm
       cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click(); // 1
-      cy.get(tid('order-pay-exact')).should('contain.text', '31.000').click(); // 2
+      cy.get(tid('order-pay')).should('contain.text', '31.000').click(); // 2
+      cy.get(tid('cash-exact')).click(); // 3
+      cy.get(tid('pay-confirm')).click(); // 4
       cy.get(tid('toast')).should('contain.text', '31.000');
       cy.get('[data-testid^=queue-card-]').should('not.exist');
       cy.newOrder();
@@ -94,7 +96,7 @@ describe('C. Bán hàng', () => {
     cy.get(tid('order-total')).should('have.text', '28.000');
 
     cy.get(tid(`point-tab-${SEED.points.com}`)).should('be.disabled'); // đơn xôi không chuyển sang menu cơm
-    cy.get(tid('order-save')).click();
+    cy.createOrderAndDeselect();
 
     cy.newOrder();
     cy.get(tid(`point-tab-${SEED.points.com}`)).click();
@@ -116,13 +118,13 @@ describe('C. Bán hàng', () => {
     cy.newOrder();
     cy.get(tid(`point-tab-${SEED.points.com}`)).click();
     cy.get(tid(`menu-combo-${SEED.combos.comGaCanh}`)).click();
-    cy.get(tid('order-save')).click();
+    cy.createOrderAndDeselect();
     // Đơn kế tiếp mở đúng tab đang bán (Cơm gà); quay lại Xôi
     cy.newOrder();
     cy.get(tid(`point-tab-${SEED.points.com}`)).should('have.attr', 'aria-selected', 'true');
     cy.get(tid(`point-tab-${SEED.points.xoiA}`)).click();
     cy.get(tid(`menu-combo-${SEED.combos.xoiXeoChaRuoc}`)).click();
-    cy.get(tid('order-save')).click();
+    cy.createOrder();
     cards().should('have.length', 3);
 
     cy.waitLive();
@@ -145,7 +147,7 @@ describe('C. Bán hàng', () => {
       .first()
       .should('have.attr', 'data-testid', 'order-label');
     cy.get('[data-testid*=price-input], [data-testid*=discount]').should('not.exist');
-    cy.get(tid('order-pay-cash')).click();
+    cy.openPay();
     // Thanh toán trong giỏ: ô nhập duy nhất là "khách đưa"
     cy.get(`${tid('cart-pay')} input, ${tid('cart-pay')} textarea`).should('have.length', 1).first().should('have.attr', 'data-testid', 'cash-manual');
     cy.get(tid('pay-method-transfer')).click();
@@ -219,7 +221,7 @@ describe('C. Bán hàng', () => {
     // Thanh toán đơn "hai"
     cards().eq(1).click();
     cy.get(tid('order-code')).invoke('text').should('match', CODE);
-    cy.get(tid('order-pay-cash')).click();
+    cy.openPay();
     // Nhập tay theo nghìn: gõ 1000 = 1.000.000đ; bấm nút tiền nhanh thì ô nhập tay xóa
     cy.get(tid('cash-manual')).type('1000').should('have.value', '1.000');
     cy.get(tid('cash-change')).should('have.text', '972.000');
@@ -247,7 +249,7 @@ describe('C. Bán hàng', () => {
     cards().first().invoke('attr', 'data-testid').then((t) => {
       const id = String(t).replace('queue-card-', '');
       cy.get(tid(`queue-card-${id}`)).click();
-      cy.get(tid('order-pay-transfer')).click();
+      cy.openPay('transfer');
       cy.get(tid('pay-transfer-confirm')).click();
       cy.get(tid('queue-empty')).should('be.visible');
       cy.get(tid(`queue-card-${id}`)).should('not.exist');
@@ -282,7 +284,7 @@ describe('C. Bán hàng', () => {
       cy.get(tid('topping-add')).click();
     }
     cy.get(tid('order-total')).should('have.text', '65.000'); // 2 × 25.000 + 15.000
-    cy.get(tid('order-save')).click();
+    cy.createOrderAndDeselect();
     cy.newOrder();
     cy.get('[data-testid^=queue-card-]').click();
 
@@ -354,13 +356,10 @@ describe('C. Bán hàng', () => {
     cy.get(tid('ship-sheet-done')).click();
     cy.get(tid('order-ship-summary')).should('contain.text', '12 Lê Lợi');
     cy.get(tid('order-ship-summary-mode')).should('have.text', 'Quán ship · phí 15k');
-    cy.get(tid('order-pay-exact')).should('contain.text', '46.000');
+    cy.get(tid('order-pay')).should('contain.text', '46.000');
 
-    // Hàng TM · CK · Ghi nợ nằm trên một hàng; Đã ra món + Tạo đơn một hàng; chữ không bị cắt.
-    for (const row of [
-      ['order-pay-cash', 'order-pay-transfer', 'order-pay-debt'],
-      ['order-serve', 'order-save'],
-    ]) {
+    // Chân giỏ chỉ còn nút: Thanh toán, Tạo đơn (mỗi nút một hàng); chữ không bị cắt.
+    for (const row of [['order-pay'], ['order-save']]) {
       cy.get(tid(row[0])).then(($first) => {
         const top = $first[0].getBoundingClientRect().top;
         for (const id of row) {
@@ -374,7 +373,7 @@ describe('C. Bán hàng', () => {
     }
 
 
-    cy.get(tid('order-save')).click();
+    cy.createOrderAndDeselect();
     cy.newOrder();
     cards().first().find('[data-testid^=queue-ship-fee-]').should('have.text', '+15k ship');
 
@@ -396,13 +395,13 @@ describe('C. Bán hàng', () => {
     cy.get(tid('order-ship-mode-external')).click();
     cy.get(tid('order-ship-fee-title')).should('have.text', 'Phụ thu');
     cy.get(tid('order-payout-missing')).should('be.visible');
-    cy.get(tid('order-pay-cash')).should('be.disabled');
+    cy.get(tid('order-pay')).should('be.disabled');
     cy.get(tid('order-ship-fee-5000')).click();
     cy.get(tid('order-ship-payout-10000')).click();
     cy.get(tid('order-total')).should('have.text', '36.000'); // không cộng 10.000 trả shipper
     cy.get(tid('ship-sheet-done')).click();
     cy.get(tid('order-ship-summary-mode')).should('have.text', 'Shipper ngoài · phụ thu 5k · trả ship 10k');
-    cy.get(tid('order-pay-cash')).should('not.be.disabled').click();
+    cy.get(tid('order-pay')).should('not.be.disabled').click();
     cy.get(tid('pay-total')).should('have.text', '36.000');
     cy.get(tid('pay-ship-payout')).should('have.text', 'Trả shipper (lấy từ két)−10.000');
     cy.get(tid('pay-method-transfer')).click();
@@ -460,7 +459,7 @@ describe('C. Bán hàng', () => {
     cy.get(tid('order-ship-payout-10000')).click();
     cy.get(tid('order-address')).type('12 Lê Lợi');
     cy.get(tid('ship-sheet-done')).click();
-    cy.get(tid('order-save')).click();
+    cy.createOrderAndDeselect();
     cy.newOrder();
     cards().should('have.length', 1).and('contain.text', 'Ship ngoài · trả 10k');
     cards().should(($c) => expect($c[0].getBoundingClientRect().right).to.be.at.most(360));
@@ -573,7 +572,7 @@ describe('C. Bán hàng', () => {
 
       // TM
       cards().first().click();
-      cy.get(tid('order-pay-cash')).click();
+      cy.openPay();
       cy.get(tid('cart-pay')).should('be.visible');
       cy.location('pathname').should('eq', '/');
       cy.get(tid('pay-total')).should('have.text', '31.000');
@@ -586,7 +585,7 @@ describe('C. Bán hàng', () => {
 
       // CK
       cards().first().click();
-      cy.get(tid('order-pay-transfer')).click();
+      cy.openPay('transfer');
       cy.get(tid('pay-transfer-confirm')).click();
       cy.get(tid('toast')).should('contain.text', 'chuyển khoản');
       cy.newOrder();
@@ -594,7 +593,7 @@ describe('C. Bán hàng', () => {
 
       // Ghi nợ: bảng đè lên giỏ
       cards().first().click();
-      cy.get(tid('order-pay-debt')).click();
+      cy.openPay('debt');
       cy.get(tid('pay-debt')).should('be.visible');
       cy.get(tid('debt-name')).type('Tú');
       cy.get(tid('pay-debt-confirm')).click();
@@ -628,11 +627,12 @@ describe('C. Bán hàng', () => {
         cy.get(tid('cart-toggle')).then(($t) => {
           if ($t.is(':visible') && $t.attr('aria-expanded') === 'true') cy.wrap($t).click();
         });
-      const add = (what: { product: string } | { combo: string }) => {
+      const add = (what: { product: string; toppings?: string[] } | { combo: string }) => {
         closeCart();
         if ('combo' in what) cy.get(tid(`menu-combo-${what.combo}`)).click();
         else {
           cy.get(tid(`menu-product-${what.product}`)).click();
+          for (const t of what.toppings ?? []) cy.get(tid(`topping-option-${t}`)).click();
           cy.get(tid('topping-add')).click();
         }
         openCart();
@@ -651,7 +651,18 @@ describe('C. Bán hàng', () => {
       add({ product: P.xoiXeo });
       cy.get(tid('cart-pager')).should('not.exist'); // vừa một trang ⇒ không có ▲▼
 
-      const all = [{ product: P.xoiPate }, { product: P.xoiTc }, { combo: C.xoiGaTrung }, { combo: C.xoiXeoChaRuoc }];
+      // Chân giỏ chỉ còn nút ⇒ khung dòng món cao hơn: cần 10 dòng khác nhau (món + topping khác nhau) để chắc chắn có nhiều trang.
+      const T = SEED.toppings;
+      const all = [
+        { product: P.xoiPate },
+        { product: P.xoiTc },
+        { product: P.xoiGa, toppings: [T.cha] },
+        { product: P.xoiXeo, toppings: [T.trung] },
+        { product: P.xoiPate, toppings: [T.ruoc] },
+        { product: P.xoiTc, toppings: [T.trung] },
+        { combo: C.xoiGaTrung },
+        { combo: C.xoiXeoChaRuoc },
+      ];
       for (const w of all) {
         add(w);
         // Dòng vừa thêm luôn nằm trên trang đang xem.
@@ -669,7 +680,7 @@ describe('C. Bán hàng', () => {
           cy.get(tid('cart-page-next')).should('be.disabled');
           lines().last().should('have.attr', 'data-product', SEED.products.xoiXeo); // combo Xôi xéo chả ruốc
 
-          // ▲ về tới trang 1, mọi dòng đều tới được; tổng số dòng = 6.
+          // ▲ về tới trang 1, mọi dòng đều tới được; tổng số dòng = 10.
           const seen = new Set<string>();
           const collect = () => lines().each(($li) => void seen.add(String($li.attr('data-testid'))));
           collect();
@@ -680,7 +691,7 @@ describe('C. Bán hàng', () => {
             collect();
           }
           cy.get(tid('cart-page-prev')).should('be.disabled');
-          cy.wrap(seen).its('size').should('eq', 6);
+          cy.wrap(seen).its('size').should('eq', 10);
 
           // Đang ở trang 1, thêm lại combo cuối (cộng số lượng dòng cuối) ⇒ nhảy tới trang cuối.
           add({ combo: C.xoiXeoChaRuoc });

@@ -37,8 +37,8 @@ export function SalesScreen() {
     if (r.paidId) paidId.current = r.paidId;
     if (r.toast) toast(r.toast.text, r.toast.tone);
     setHiddenIds(new Set());
-    setSelected(null);
-    setNewSeq((n) => n + 1);
+    setSelected(r.selectId ?? null);
+    if (!r.selectId) setNewSeq((n) => n + 1);
   }
 
   return (

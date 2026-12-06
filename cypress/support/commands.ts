@@ -33,8 +33,16 @@ declare global {
       storedAccessToken(): Chainable<string>;
       /** Trên màn mở ca của tablet: chọn tên → Mở ca ⇒ màn Bán hàng. */
       openShift(staff: StaffKey): Chainable<null>;
-      /** Giỏ đang là đơn mới trống (không chọn thẻ nào; sau Tạo đơn / Ra món / Thanh toán / Xóa giỏ tự về đây). */
+      /** Giỏ đang là đơn mới trống (không chọn thẻ nào; sau Ra món / Thanh toán / Xóa giỏ tự về đây). */
       newOrder(): Chainable<null>;
+      /** Bấm Tạo đơn: đơn vừa tạo thành đơn đang chọn (giỏ giữ đơn). Trả mã đơn. */
+      createOrder(): Chainable<string>;
+      /** Tạo đơn rồi bỏ chọn (✕) ⇒ giỏ về đơn mới trống. */
+      createOrderAndDeselect(): Chainable<null>;
+      /** Bấm Thanh toán trong giỏ (mở phần thanh toán, mặc định Tiền mặt), rồi chọn hình thức nếu khác Tiền mặt. */
+      openPay(method?: 'cash' | 'transfer' | 'debt'): Chainable<null>;
+      /** Thu đủ tiền mặt từ giỏ: Thanh toán → Đủ tiền → Đã thu tiền. */
+      payExact(): Chainable<null>;
       /** Tablet đang kết nối realtime với server (chỉ báo "Đã kết nối"). Mọi thao tác đã hiện trên màn đều đã nằm trên server. */
       waitLive(): Chainable<null>;
     }
@@ -131,5 +139,35 @@ export {};
 Cypress.Commands.add('newOrder', () => {
   cy.get('[data-testid=order-code]').should('have.text', 'Đơn mới');
   cy.get('[data-testid^=cart-line-]').should('not.exist');
+  return cy.wrap(null, { log: false });
+});
+
+Cypress.Commands.add('createOrder', () => {
+  cy.get('[data-testid=order-save]').click();
+  cy.get('[data-testid=order-save]').should('not.exist');
+  cy.location('search').should('match', /order=/);
+  return cy
+    .get('[data-testid=order-code]')
+    .invoke('text')
+    .should('match', /^[A-Z]\d{2}$/);
+});
+
+Cypress.Commands.add('createOrderAndDeselect', () => {
+  cy.createOrder();
+  cy.get('[data-testid=order-deselect]').click();
+  cy.newOrder();
+  return cy.wrap(null, { log: false });
+});
+
+Cypress.Commands.add('openPay', (method: 'cash' | 'transfer' | 'debt' = 'cash') => {
+  cy.get('[data-testid=order-pay]').click();
+  if (method !== 'cash') cy.get(`[data-testid=pay-method-${method}]`).click();
+  return cy.wrap(null, { log: false });
+});
+
+Cypress.Commands.add('payExact', () => {
+  cy.openPay();
+  cy.get('[data-testid=cash-exact]').click();
+  cy.get('[data-testid=pay-confirm]').click();
   return cy.wrap(null, { log: false });
 });

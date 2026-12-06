@@ -70,7 +70,7 @@ export function ActivateScreen() {
           <br />
           chốt ca gọn.
         </p>
-        <p className="relative hidden max-w-[380px] text-base font-medium leading-6 md:block">Combo + thanh toán đủ tiền chỉ 3 chạm từ hàng đợi.</p>
+        <p className="relative hidden max-w-[380px] text-base font-medium leading-6 md:block">Combo + thanh toán đủ tiền chỉ 4 chạm từ hàng đợi.</p>
         <div className="relative hidden gap-2 md:flex">
           {(
             [

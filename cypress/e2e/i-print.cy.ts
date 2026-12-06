@@ -42,7 +42,7 @@ function tabletWithPrinter() {
 function comboOrder() {
   cy.newOrder();
   cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
-  cy.get(tid('order-save')).click();
+  cy.createOrderAndDeselect();
   cy.get(tid('queue-screen')).should('be.visible');
 }
 
@@ -69,7 +69,7 @@ describe('I. In phiếu', () => {
     cy.get(tid('order-reprint')).click();
     waitJobs(['kitchen:auto:printed', 'kitchen:auto:printed', 'kitchen:staff:printed']);
 
-    cy.get(tid('order-pay-exact')).click();
+    cy.payExact();
     cy.newOrder();
     waitJobs(['kitchen:auto:printed', 'kitchen:auto:printed', 'kitchen:staff:printed', 'bill:auto:printed']);
     cy.get('[data-testid*=bill]').should('not.exist');
@@ -89,7 +89,7 @@ describe('I. In phiếu', () => {
     cy.window().then((w) => {
       (w as unknown as { __laodaiFakePrinter: { fail: string | null } }).__laodaiFakePrinter.fail = 'Hết giấy';
     });
-    cy.get(tid('order-pay-exact')).click();
+    cy.payExact();
     cy.newOrder();
     cy.get(tid('print-error')).should('contain.text', 'Hết giấy');
     cy.get(tid('print-error-retry')).should('not.exist'); // bill: tablet không in lại được
@@ -104,7 +104,7 @@ describe('I. In phiếu', () => {
     tabletWithPrinter();
     comboOrder();
     cy.get('[data-testid^=queue-card-]').first().click();
-    cy.get(tid('order-pay-exact')).click();
+    cy.payExact();
     waitJobs(['kitchen:auto:printed', 'bill:auto:printed']).then((js) => {
       // Chủ vào chế độ chủ ngay trên tablet (phiên tạm); dịch vụ in của máy vẫn nghe lệnh của quầy.
       cy.task<Array<{ id: string; code: string }>>('db:orders', 'A').then((os) => {

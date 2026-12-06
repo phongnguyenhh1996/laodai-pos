@@ -13,7 +13,7 @@ function sell(opts: { combo?: keyof typeof SEED.combos; product?: keyof typeof S
     cy.get(tid(`menu-product-${SEED.products[opts.product]}`)).click();
     cy.get(tid('topping-add')).click();
   }
-  cy.get(tid('order-pay-exact')).click();
+  cy.payExact();
   cy.get(tid('toast')).should('be.visible');
 }
 
@@ -22,7 +22,7 @@ function sellAsTransfer(combo: keyof typeof SEED.combos, point?: keyof typeof SE
   cy.newOrder();
   if (point) cy.get(tid(`point-tab-${SEED.points[point]}`)).click();
   cy.get(tid(`menu-combo-${SEED.combos[combo]}`)).click();
-  cy.get(tid('order-pay-transfer')).click();
+  cy.openPay('transfer');
   cy.get(tid('pay-transfer-confirm')).click();
   cy.get(tid('toast')).should('be.visible');
 }
@@ -64,7 +64,8 @@ describe('E. Kịch bản gian lận', () => {
     cy.openShift('Lan');
     cy.newOrder();
     cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
-    cy.get(tid('order-serve')).click();
+    cy.createOrder();
+    cy.get(tid('order-serve')).should('be.enabled').click();
     cy.get('[data-testid^=queue-code-]').invoke('text').then((code) => {
       cy.get('[data-testid^=queue-card-]').click();
       cy.get(tid('order-delete')).click();
@@ -109,7 +110,8 @@ describe('E. Kịch bản gian lận', () => {
     cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
     cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click(); // 2 phần
     cy.get(tid('order-total')).should('have.text', '62.000');
-    cy.get(tid('order-serve')).click();
+    cy.createOrder();
+    cy.get(tid('order-serve')).should('be.enabled').click();
     cy.get('[data-testid^=queue-card-]').click();
     cy.get('[data-testid^=cart-line-][data-testid$=-minus]').click();
     cy.get(tid('order-total')).should('have.text', '31.000');

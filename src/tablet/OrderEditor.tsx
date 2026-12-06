@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import { ArrowLeftRight, Banknote, Bike, ChefHat, ChevronDown, ChevronUp, Check, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
+import { ArrowLeftRight, Bike, ChefHat, ChevronDown, ChevronUp, Check, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { v7 as uuidv7 } from 'uuid';
 import {
   addCombo,
@@ -32,7 +32,7 @@ import { DINE_LABELS, type Combo, type DeleteReason, type DineType, type Order, 
 import { pos } from '@/lib/pos';
 import { Splash, errorMessage } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
-import { Badge, FIELD, FIELD_ICON, IconTile, ItemThumb, PayMethodTile, Segmented, SheetHandle, iconBtn, staffBtn } from '@/app/kit';
+import { Badge, FIELD, FIELD_ICON, IconTile, ItemThumb, Segmented, SheetHandle, iconBtn, staffBtn } from '@/app/kit';
 import { MenuBoard } from './MenuBoard';
 import { Notice, Sheet, useTablet, type LeaveGuard } from './parts';
 import { useDebtBook } from './debt';
@@ -62,8 +62,6 @@ const PAGER_BTN =
   'flex h-10 w-10 items-center justify-center rounded-xl bg-[#f3f3f3] text-[#111] transition-colors duration-fast hover:bg-[#e9e9e9] disabled:opacity-[.35] disabled:hover:bg-[#f3f3f3]';
 const QTY_BTN = 'flex h-[34px] w-[34px] shrink-0 md:h-9 md:w-9 items-center justify-center rounded-[10px] bg-[#f3f3f3] text-[#111] transition-colors duration-fast hover:bg-[#e9e9e9]';
 
-const PAY_METHOD_KEYS = ['cash', 'transfer', 'debt'] as const;
-
 /** Chờ ngần này sau lần sửa cuối mới tự lưu (gõ nhãn, bấm +/− liên tục chỉ ra một update_order). */
 const AUTOSAVE_MS = 800;
 
@@ -75,6 +73,8 @@ export interface OrderDone {
   toast?: { text: string; tone: ToastTone };
   /** Đơn vừa thanh toán trên máy này: thẻ rời hàng đợi kèm dấu "Đã thanh toán". */
   paidId?: string;
+  /** Vừa tạo đơn: chọn luôn đơn đó thay vì về đơn mới trống. */
+  selectId?: string;
 }
 
 /**
@@ -82,7 +82,7 @@ export interface OrderDone {
  * `orderId` = đơn đang chọn trong hàng đợi; null = đơn mới. Màn Bán hàng dựng lại component này mỗi khi đổi đơn đang chọn.
  * Điện thoại (Figma MS1 / MS2): chọn Ship không mở bàn phím; địa chỉ + khách nhập trong bảng riêng.
  * Nhân viên thấy giá nhưng không có ô nào để sửa giá hay giảm giá.
- * Đơn mới chỉ ghi lên server khi bấm Tạo đơn / Đã ra món / Thanh toán.
+ * Đơn mới chỉ ghi lên server khi bấm Tạo đơn hoặc xác nhận thu tiền; Tạo đơn giữ đơn vừa tạo làm đơn đang chọn.
  * Đơn đã lưu thì tự lưu mỗi khi sửa (gom các chạm liên tiếp thành một update_order).
  * Máy khác sửa / thanh toán / xóa cùng đơn: đơn trong giỏ cập nhật theo (nếu chưa sửa dở) hoặc về đơn mới kèm thông báo.
  *
@@ -454,10 +454,11 @@ export function OrderEditor({
     onDone(r);
   };
 
+  /** Tạo đơn: đơn vừa tạo thành đơn đang chọn (giỏ giữ đơn đó để ra món / thanh toán tiếp). */
   const save = () =>
     run(async () => {
-      await flush();
-      done();
+      const o = await flush();
+      done({ selectId: o.id });
     });
   const serve = () =>
     run(async () => {
@@ -493,12 +494,6 @@ export function OrderEditor({
       }
     });
   const confirmPay: ConfirmPay = (payment, toast) => void payNow(() => payment, (o) => toast(o.code));
-  /** Thu đủ tiền mặt ngay từ giỏ: combo + thanh toán đủ tiền chỉ mất 2–3 chạm từ màn Bán hàng. */
-  const payExact = () =>
-    payNow(
-      (o) => ({ method: 'cash', cash_given: o.total }),
-      (o) => `Đã thu ${formatVnd(o.total)} – đơn ${o.code}`,
-    );
   const remove = (reason: DeleteReason) =>
     run(async () => {
       if (!saved) return;
@@ -531,8 +526,6 @@ export function OrderEditor({
   const isShip = d.dine_type === 'delivery';
   const { ship_fee: shipFee, ship_mode: shipMode, ship_payout: payout } = draftShip(d);
   const external = shipMode === 'external';
-  /** Shipper ngoài: phí ship gọi là "Phụ thu". */
-  const feeNoun = external ? 'Phụ thu' : 'Phí ship';
   /** Đơn đang thanh toán, theo bản nháp (đơn mới chưa có mã). */
   const payOrder: PayOrder = {
     code: saved?.code ?? null,
@@ -681,27 +674,31 @@ export function OrderEditor({
     </Notice>
   );
 
-  const payExactBtn = (
-    <button type="button" className={staffBtn('primary', 'lg', 'w-full shrink-0 max-md:min-h-12')} disabled={blocked} onClick={() => void payExact()} data-testid="order-pay-exact">
-      <Banknote aria-hidden />
+  const payBtn = (
+    <button type="button" className={staffBtn('primary', 'lg', 'w-full shrink-0 max-md:min-h-12')} disabled={blocked || empty} onClick={() => openPay('cash')} data-testid="order-pay">
+      <Wallet aria-hidden />
       <span>
-        Thu đủ tiền mặt · <span className="num">{formatVnd(total)}</span>
+        Thanh toán ·{' '}
+        <span className="num" data-testid="order-total">
+          {formatVnd(total)}
+        </span>
       </span>
     </button>
   );
 
+  /** Đơn mới: chỉ Tạo đơn. Đơn đã tạo: Đã ra món (khi còn chờ ra món) + Xóa đơn. */
   const actionRow = (
     <div className="order-2 grid shrink-0 grid-cols-2 gap-2 md:order-none">
-      {saved?.status !== 'served' && (
+      {!saved && (
+        <button type="button" className={staffBtn('secondary', 'md', 'col-span-2')} disabled={blocked || empty} onClick={() => void save()} data-testid="order-save">
+          <Save aria-hidden />
+          Tạo đơn
+        </button>
+      )}
+      {saved?.status === 'open' && (
         <button type="button" className={staffBtn('secondary')} disabled={blocked} onClick={() => void serve()} data-testid="order-serve">
           <ChefHat aria-hidden />
           Đã ra món
-        </button>
-      )}
-      {!saved && (
-        <button type="button" className={staffBtn('secondary')} disabled={blocked} onClick={() => void save()} data-testid="order-save">
-          <Save aria-hidden />
-          Tạo đơn
         </button>
       )}
       {saved && (
@@ -874,45 +871,10 @@ export function OrderEditor({
               </div>
               {cartLines}
             </div>
-            {/* Tablet: tóm tắt dạng sheet (Figma BH2): số món, phí, tổng, trả shipper, hình thức thanh toán, nút.
-                Điện thoại: `contents`, chỉ còn nút (tổng ở dòng tóm tắt); thứ tự Thu đủ → TM / CK / Ghi nợ → nút phụ bằng `order`. */}
-            <div className="contents md:relative md:flex md:shrink-0 md:flex-col md:gap-3 md:rounded-t-[20px] md:bg-white md:px-4 md:pb-4 md:pt-2.5 md:shadow-[0_-6px_24px_rgba(0,0,0,0.08)]">
-              <SheetHandle className="hidden md:block" />
-              <div className="hidden flex-col gap-1.5 text-sm leading-[18px] md:flex">
-                <span className="flex items-center justify-between text-[#6d6d6d]">
-                  Số món <span className="num font-semibold text-[#111]">{itemCount}</span>
-                </span>
-                {shipFee > 0 && (
-                  <span className="flex items-center justify-between text-[#6d6d6d]">
-                    {feeNoun}
-                    <span className="num font-semibold text-[#111]" data-testid="order-ship-fee">
-                      {formatVnd(shipFee)}
-                    </span>
-                  </span>
-                )}
-              </div>
-              <span className="hidden items-center justify-between md:flex">
-                <span className="text-base font-bold leading-5 text-[#111]">Tổng</span>
-                <span className="num text-2xl font-bold leading-[30px] text-[#111]" data-testid="order-total">
-                  {formatVnd(total)}
-                </span>
-              </span>
-              {payout > 0 && (
-                <span className="hidden items-center justify-between text-sm font-semibold leading-[18px] text-[#b91c1c] md:flex" data-testid="order-ship-payout-line">
-                  Trả shipper (lấy từ két)
-                  <span className="num">{formatVnd(-payout)}</span>
-                </span>
-              )}
-              <span aria-hidden className="hidden h-px shrink-0 bg-line md:block" />
-              <span className="hidden text-[13px] font-semibold leading-4 text-[#6d6d6d] md:block">Hình thức thanh toán</span>
-              {/* Thanh toán hình thức khác: mở ngay trong giỏ. */}
-              <div className="order-1 grid shrink-0 grid-cols-3 gap-2 md:order-none md:gap-2.5" role="group" aria-label="Hình thức thanh toán">
-                {PAY_METHOD_KEYS.map((m) => (
-                  <PayMethodTile key={m} method={m} inline={!isTablet} disabled={blocked} onClick={() => void openPay(m)} data-testid={`order-pay-${m}`} />
-                ))}
-              </div>
+            {/* Chân giỏ (Figma GT1–GT3 / GTP1–GTP3): chỉ nút. Tổng nằm trên nút Thanh toán; số món, phí ship, hình thức thanh toán chỉ hiện khi bấm Thanh toán. */}
+            <div className="contents md:relative md:flex md:shrink-0 md:flex-col md:gap-2.5 md:border-t md:border-line md:bg-white md:px-4 md:pb-4 md:pt-3">
               {errorNotice}
-              {payExactBtn}
+              {payBtn}
               {actionRow}
             </div>
           </>

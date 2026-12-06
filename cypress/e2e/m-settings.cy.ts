@@ -101,7 +101,7 @@ describe('M. Cài đặt', () => {
     cy.get(tid(`menu-product-${SEED.products.xoiXeo}`)).click();
     cy.get<string>('@topping').then((t) => cy.get(tid(`topping-option-${t}`)).should('contain.text', '+7.000'));
     cy.get(tid('topping-cancel')).click();
-    cy.get(tid('order-pay-exact')).click();
+    cy.payExact();
     cy.get(tid('toast')).should('be.visible');
     cy.waitLive();
     cy.task<Array<{ total: number; status: string; items: Array<{ product_id: string; toppings: Array<{ name: string }> }> }>>('db:orders', 'A').then(([o]) => {

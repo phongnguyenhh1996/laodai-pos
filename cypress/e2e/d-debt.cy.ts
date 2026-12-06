@@ -17,7 +17,7 @@ interface DbOrder {
 function sellOnDebt() {
   cy.newOrder();
   cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
-  cy.get(tid('order-pay-debt')).click();
+  cy.openPay('debt');
 }
 
 describe('D. Ghi nợ & thu nợ', () => {
