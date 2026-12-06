@@ -23,7 +23,7 @@ import {
   type DraftCustomer,
 } from '@/domain/cart';
 import { DELETE_REASON_LABELS } from '@/domain/audit';
-import { soldOutAt, tabletPoints, type SoldOutSet } from '@/domain/catalog';
+import { salesRank, soldOutAt, tabletPoints, type SoldOutSet } from '@/domain/catalog';
 import { formatVnd } from '@/domain/money';
 import { shipProblem } from '@/domain/orderWrite';
 import { lineTotal, orderTotal, selectableToppings } from '@/domain/pricing';
@@ -948,7 +948,7 @@ export function OrderEditor({
       {dialog?.kind === 'toppings' && (
         <ToppingSheet
           product={dialog.product}
-          toppings={selectableToppings(cat.toppings, menuId)}
+          toppings={selectableToppings(cat.toppings, menuId, salesRank(cat.sales, 'topping'))}
           initial={dialog.initial}
           soldOut={soldOut}
           swapping={!!swapLine}

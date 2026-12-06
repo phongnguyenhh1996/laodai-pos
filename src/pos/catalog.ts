@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { SoldOut } from '@/domain/catalog';
+import type { MenuSale, SoldOut } from '@/domain/catalog';
 import type { Combo, Customer, Menu, Money, Point, Product, Staff, TabletProfile, Topping } from '@/domain/types';
 
 /**
@@ -28,6 +28,8 @@ export interface CatalogData {
   balances: Record<string, Money>;
   /** Món / topping báo hết hôm nay ở các điểm bán của quầy (thiếu ⇒ không có gì hết). */
   sold_out?: SoldOut[];
+  /** Số bán 30 ngày gần nhất để xếp bảng chọn (thiếu ⇒ theo thứ tự chủ nhập). */
+  sales?: MenuSale[];
 }
 
 export interface Catalog extends CatalogData {
@@ -84,7 +86,12 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       if (error) throw new CatalogFetchError(`Không tải được món hết: ${error.message}`);
       return (data ?? []) as SoldOut[];
     };
-    const [profile, config, menus, points, products, toppings, combos, staff, customers, balances, sold_out] = await Promise.all([
+    const salesQuery = async (): Promise<MenuSale[]> => {
+      const { data, error } = await client.rpc('menu_sales');
+      if (error) throw new CatalogFetchError(`Không tải được số bán: ${error.message}`);
+      return ((data ?? []) as MenuSale[]).map((r) => ({ ...r, qty: Number(r.qty) }));
+    };
+    const [profile, config, menus, points, products, toppings, combos, staff, customers, balances, sold_out, sales] = await Promise.all([
       profileQuery(),
       configQuery(),
       table<Menu>('menus'),
@@ -96,7 +103,8 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       table<Customer>('customers'),
       balancesQuery(),
       soldOutQuery(),
+      salesQuery(),
     ]);
-    return { profile, config, menus, points, products, toppings, combos, staff, customers, balances, sold_out };
+    return { profile, config, menus, points, products, toppings, combos, staff, customers, balances, sold_out, sales };
   };
 }

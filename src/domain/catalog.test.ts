@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CatalogError, activeStaff, checkCombo, checkMenu, checkPoint, checkProduct, checkStaff, checkTabletProfile,
-  checkTopping, menuBoard, parseCountInput, soldOutAt, sortCatalog, tabletPoints,
+  checkTopping, menuBoard, parseCountInput, salesRank, soldOutAt, sortCatalog, tabletPoints, type MenuSale,
 } from './catalog';
 import {
   CANH, CHA, COMBOS, COMBO_XOI_FULL, COM_GA, COM_MENU, PATE_CU, PRODUCTS, TOPPINGS, TRUNG, XOI_GA, XOI_MENU,
@@ -64,6 +64,21 @@ describe('tablet dựng bảng chọn từ danh mục', () => {
     expect(board.toppings.map((t) => t.id)).toEqual(['trung', 'cha']);
     expect(board.combos).toEqual([{ combo: COMBO_XOI_FULL, price: 25_000 + 6_000 + 8_000 }]);
     expect(menuBoard(COM_MENU, PRODUCTS, TOPPINGS, COMBOS).products.map((p) => p.id)).toEqual(['com-ga']);
+  });
+
+  it('bán chạy 30 ngày lên trước; bằng số / chưa bán thì theo thứ tự chủ nhập', () => {
+    const sales: MenuSale[] = [
+      { item_kind: 'product', item_id: 'xoi-xeo', qty: 40 },
+      { item_kind: 'product', item_id: 'xoi-ga', qty: 3 },
+      { item_kind: 'topping', item_id: 'cha', qty: 9 },
+      // Cùng id nhưng khác loại ⇒ không lẫn sang món.
+      { item_kind: 'combo', item_id: 'xoi-ga', qty: 999 },
+    ];
+    const board = menuBoard(XOI_MENU, PRODUCTS, TOPPINGS, COMBOS, sales);
+    expect(board.products.map((p) => p.id)).toEqual(['xoi-xeo', 'xoi-ga']);
+    expect(board.toppings.map((t) => t.id)).toEqual(['cha', 'trung']);
+    expect(menuBoard(XOI_MENU, PRODUCTS, TOPPINGS, COMBOS, []).products.map((p) => p.id)).toEqual(['xoi-ga', 'xoi-xeo']);
+    expect(salesRank(sales, 'product')('khong-co')).toBe(0);
   });
 
   it('đổi giá trong danh mục ⇒ bảng chọn (và combo) dùng giá mới', () => {

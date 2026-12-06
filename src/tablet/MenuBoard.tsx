@@ -63,7 +63,7 @@ export function MenuBoard({
     );
   }
 
-  const board = point ? menuBoard(point.menu_id, catalog.products, catalog.toppings, catalog.combos) : null;
+  const board = point ? menuBoard(point.menu_id, catalog.products, catalog.toppings, catalog.combos, catalog.sales) : null;
   /** Số món + combo của mỗi điểm bán (dòng phụ trên thẻ điểm bán). */
   const count = (p: Point) => {
     const b = menuBoard(p.menu_id, catalog.products, catalog.toppings, catalog.combos);

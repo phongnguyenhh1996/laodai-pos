@@ -1,6 +1,6 @@
 // Danh mục (menu, món, topping, combo, điểm bán, nhân viên, hồ sơ tablet):
 // kiểm tra dữ liệu chủ nhập ở Cài đặt và cách tablet dựng bảng chọn từ danh mục đã đồng bộ.
-import { comboPrice, selectableCombos, selectableProducts, selectableToppings } from './pricing';
+import { comboPrice, selectableCombos, selectableProducts, selectableToppings, type SalesRank } from './pricing';
 import { COUNT_ITEMS, type Combo, type Menu, type Money, type Point, type Product, type Staff, type TabletProfile, type Topping } from './types';
 
 export class CatalogError extends Error {}
@@ -60,26 +60,40 @@ export function soldOutAt(rows: readonly SoldOut[] | undefined, pointId: string,
   return { product, topping, combo: (c) => product(c.product_id) || c.topping_ids.some(topping) };
 }
 
+/** Số phần bán 30 ngày gần nhất của một món / topping / combo, gộp mọi điểm bán (RPC `menu_sales`). */
+export interface MenuSale {
+  item_kind: 'product' | 'topping' | 'combo';
+  item_id: string;
+  qty: number;
+}
+
+/** Hàm xếp hạng bán chạy cho một loại; không có số bán ⇒ 0 (xếp theo thứ tự chủ nhập). */
+export function salesRank(rows: readonly MenuSale[] | undefined, kind: MenuSale['item_kind']): SalesRank {
+  const qty = new Map((rows ?? []).filter((r) => r.item_kind === kind).map((r) => [r.item_id, Number(r.qty)]));
+  return (id) => qty.get(id) ?? 0;
+}
+
 export interface MenuBoard {
   combos: Array<{ combo: Combo; price: Money }>;
   products: Product[];
   toppings: Topping[];
 }
 
-/** Bảng chọn của một menu: chỉ thứ còn bán; giá combo = tổng thành phần. */
+/** Bảng chọn của một menu: chỉ thứ còn bán, bán chạy lên trước; giá combo = tổng thành phần. */
 export function menuBoard(
   menuId: string,
   products: Product[],
   toppings: Topping[],
   combos: Combo[],
+  sales?: readonly MenuSale[],
 ): MenuBoard {
   return {
-    combos: selectableCombos(combos, products, toppings, menuId).map((combo) => ({
+    combos: selectableCombos(combos, products, toppings, menuId, salesRank(sales, 'combo')).map((combo) => ({
       combo,
       price: comboPrice(combo, products, toppings),
     })),
-    products: selectableProducts(products, menuId),
-    toppings: selectableToppings(toppings, menuId),
+    products: selectableProducts(products, menuId, salesRank(sales, 'product')),
+    toppings: selectableToppings(toppings, menuId, salesRank(sales, 'topping')),
   };
 }
 

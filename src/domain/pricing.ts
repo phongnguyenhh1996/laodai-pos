@@ -92,12 +92,20 @@ export function setItemQty(item: OrderItem, qty: number): OrderItem {
 const bySort = <T extends { sort: number; name: string }>(a: T, b: T) =>
   a.sort - b.sort || a.name.localeCompare(b.name, 'vi');
 
-export function selectableProducts(products: Product[], menuId: string): Product[] {
-  return products.filter((p) => p.menu_id === menuId && p.active).sort(bySort);
+/** Số phần đã bán của một món / topping / combo (theo id). Có ⇒ bán chạy lên trước, bằng số thì theo thứ tự chủ nhập. */
+export type SalesRank = (id: string) => number;
+
+const byRank =
+  (rank?: SalesRank) =>
+  <T extends { id: string; sort: number; name: string }>(a: T, b: T) =>
+    (rank ? rank(b.id) - rank(a.id) : 0) || bySort(a, b);
+
+export function selectableProducts(products: Product[], menuId: string, rank?: SalesRank): Product[] {
+  return products.filter((p) => p.menu_id === menuId && p.active).sort(byRank(rank));
 }
 
-export function selectableToppings(toppings: Topping[], menuId: string): Topping[] {
-  return toppings.filter((t) => t.menu_id === menuId && t.active).sort(bySort);
+export function selectableToppings(toppings: Topping[], menuId: string, rank?: SalesRank): Topping[] {
+  return toppings.filter((t) => t.menu_id === menuId && t.active).sort(byRank(rank));
 }
 
 /** Combo chỉ hiện khi bản thân combo và mọi thành phần còn bán. */
@@ -106,6 +114,7 @@ export function selectableCombos(
   products: Product[],
   toppings: Topping[],
   menuId: string,
+  rank?: SalesRank,
 ): Combo[] {
   const activeP = new Set(products.filter((p) => p.active).map((p) => p.id));
   const activeT = new Set(toppings.filter((t) => t.active).map((t) => t.id));
@@ -117,5 +126,5 @@ export function selectableCombos(
         activeP.has(c.product_id) &&
         c.topping_ids.every((id) => activeT.has(id)),
     )
-    .sort(bySort);
+    .sort(byRank(rank));
 }

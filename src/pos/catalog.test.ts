@@ -33,6 +33,7 @@ function fakeClient(
   rpc: Result,
   balances: Result = { data: [], error: null },
   soldOut: Result = { data: [], error: null },
+  sales: Result = { data: [], error: null },
 ) {
   const calls: Array<{ table: string; cols: string; eq?: [string, string] }> = [];
   const client = {
@@ -51,7 +52,9 @@ function fakeClient(
         },
       };
     },
-    rpc: vi.fn(async (fn: string) => (fn === 'customer_balances' ? balances : fn === 'sold_out_today' ? soldOut : rpc)),
+    rpc: vi.fn(async (fn: string) =>
+      fn === 'customer_balances' ? balances : fn === 'sold_out_today' ? soldOut : fn === 'menu_sales' ? sales : rpc,
+    ),
   };
   return { client: client as unknown as SupabaseClient, calls };
 }
@@ -71,7 +74,7 @@ describe('createSupabaseCatalogSource', () => {
 
   it('đọc đủ các bảng danh mục + hồ sơ của chính tablet + cấu hình', async () => {
     const { client, calls } = fakeClient(tables(), ok(d.config));
-    expect(await createSupabaseCatalogSource(client)('tab-a')).toEqual({ ...d, sold_out: [] });
+    expect(await createSupabaseCatalogSource(client)('tab-a')).toEqual({ ...d, sold_out: [], sales: [] });
     expect(calls.find((c) => c.table === 'tablet_profiles')?.eq).toEqual(['id', 'tab-a']);
     expect(client.rpc).toHaveBeenCalledWith('tablet_config');
   });
@@ -112,6 +115,13 @@ describe('createSupabaseCatalogSource', () => {
     expect((await createSupabaseCatalogSource(client)('tab-a')).sold_out).toEqual(rows);
     const bad = fakeClient(tables(), ok(d.config), ok([]), { data: null, error: { message: 'boom' } });
     await expect(createSupabaseCatalogSource(bad.client)('tab-a')).rejects.toThrow('món hết');
+  });
+
+  it('số bán 30 ngày (menu_sales, bigint có thể về dạng chuỗi ⇒ đổi sang số); lỗi ⇒ báo lỗi', async () => {
+    const { client } = fakeClient(tables(), ok(d.config), ok([]), ok([]), ok([{ item_kind: 'product', item_id: 'xoi-ga', qty: '12' }]));
+    expect((await createSupabaseCatalogSource(client)('tab-a')).sales).toEqual([{ item_kind: 'product', item_id: 'xoi-ga', qty: 12 }]);
+    const bad = fakeClient(tables(), ok(d.config), ok([]), ok([]), { data: null, error: { message: 'boom' } });
+    await expect(createSupabaseCatalogSource(bad.client)('tab-a')).rejects.toThrow('số bán');
   });
 
   it('bảng trả null ⇒ danh sách rỗng', async () => {

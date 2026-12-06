@@ -24,6 +24,7 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | Món | `products` | Có giá và định mức bao bì (`boxes_*`, `plates_dinein`, `cans`) |
 | Topping | `toppings` | Thêm vào món, có thể cần thêm hộp khi mang về |
 | Combo | `combos` | Món + topping cố định. Giá = tổng, không có giá combo riêng |
+| Bán chạy | `menu_sales()` | Số phần bán 30 ngày gần nhất của món / topping / combo, gộp mọi điểm bán, bỏ đơn xóa. Thực đơn tablet xếp theo số này; bằng số thì theo **thứ tự** chủ nhập. Tải cùng danh mục nên thẻ không nhảy chỗ giữa lúc bán |
 | Hết món | `sold_out` | Khóa món / topping theo điểm bán trong ngày; "bán lại" = ghi `cleared_at` |
 | Loại đơn | `dine_type` | `dinein` tại chỗ, `takeaway` mang về, `delivery` ship |
 | Phí ship | `ship_fee` | Chỉ đơn ship, đã nằm trong `total`. Với shipper ngoài, UI gọi là **phụ thu** |
