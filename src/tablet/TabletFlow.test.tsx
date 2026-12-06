@@ -27,7 +27,7 @@ async function createOrder() {
   click('order-deselect');
   await cartIsNew();
 }
-/** Thu đủ tiền mặt từ giỏ: Thanh toán → Đủ tiền → Đã thu tiền. */
+/** Thu đủ tiền mặt từ giỏ: Thanh toán → Đủ tiền → Hoàn tất đơn. */
 function payExact() {
   click('order-pay');
   click('cash-exact');
@@ -134,7 +134,7 @@ describe('mở ca', () => {
 });
 
 describe('tạo đơn & thanh toán', () => {
-  it('C10: combo 1 chạm + thu đủ tiền mặt (Thanh toán → Đủ tiền → Đã thu tiền) = 4 chạm từ màn Bán hàng đến lúc xong đơn', async () => {
+  it('C10: combo 1 chạm + thu đủ tiền mặt (Thanh toán → Đủ tiền → Hoàn tất đơn) = 4 chạm từ màn Bán hàng đến lúc xong đơn', async () => {
     await startShift();
     fireEvent.click(await screen.findByTestId(`menu-combo-${COMBO_XOI_FULL.id}`)); // 1
     payExact(); // 2–4

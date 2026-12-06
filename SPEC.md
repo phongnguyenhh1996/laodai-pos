@@ -449,7 +449,7 @@ Mỗi kịch bản bắt đầu bằng `cy.task('db:reset')` để reset và see
 
 **C. Bán hàng**
 
-10. Bấm combo 1 lần rồi thanh toán tiền mặt "đủ tiền" (Thanh toán → Đủ tiền → Đã thu tiền): tối đa 4 chạm từ màn Bán hàng đến lúc xong đơn.
+10. Bấm combo 1 lần rồi thanh toán tiền mặt "đủ tiền" (Thanh toán → Đủ tiền → Hoàn tất đơn): tối đa 4 chạm từ màn Bán hàng đến lúc xong đơn.
 11. Món + 2 topping, mang về: tổng tiền đúng, nút Tại chỗ/Mang về mặc định đúng theo điểm bán.
 12. Chuyển tab Xôi ↔ Cơm gà trong cùng ca: đơn được gắn nhãn điểm bán đúng.
 13. Nhân viên không có ô nào để sửa giá hay giảm giá.

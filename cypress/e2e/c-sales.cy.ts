@@ -61,7 +61,7 @@ describe('C. Bán hàng', () => {
   });
 
   for (const vp of VIEWPORTS) {
-    it(`C10 (${vp.name}): combo 1 chạm rồi Thanh toán → Đủ tiền → Đã thu tiền: 4 chạm từ màn Bán hàng đến lúc xong đơn`, () => {
+    it(`C10 (${vp.name}): combo 1 chạm rồi Thanh toán → Đủ tiền → Hoàn tất đơn: 4 chạm từ màn Bán hàng đến lúc xong đơn`, () => {
       cy.viewport(vp.w, vp.h);
       cy.openShift('Lan');
       cy.newOrder(); // màn Bán hàng: giỏ sẵn là đơn mới, không cần chạm

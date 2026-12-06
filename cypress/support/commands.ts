@@ -41,7 +41,7 @@ declare global {
       createOrderAndDeselect(): Chainable<null>;
       /** Bấm Thanh toán trong giỏ (mở phần thanh toán, mặc định Tiền mặt), rồi chọn hình thức nếu khác Tiền mặt. */
       openPay(method?: 'cash' | 'transfer' | 'debt'): Chainable<null>;
-      /** Thu đủ tiền mặt từ giỏ: Thanh toán → Đủ tiền → Đã thu tiền. */
+      /** Thu đủ tiền mặt từ giỏ: Thanh toán → Đủ tiền → Hoàn tất đơn. */
       payExact(): Chainable<null>;
       /** Tablet đang kết nối realtime với server (chỉ báo "Đã kết nối"). Mọi thao tác đã hiện trên màn đều đã nằm trên server. */
       waitLive(): Chainable<null>;

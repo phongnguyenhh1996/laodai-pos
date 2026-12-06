@@ -201,7 +201,7 @@ export function CartPay({
             data-testid="pay-transfer-confirm"
           >
             <CircleCheck aria-hidden />
-            Đã nhận chuyển khoản
+            Hoàn tất đơn
           </button>
         ) : (
           <button
@@ -212,7 +212,7 @@ export function CartPay({
             data-testid="pay-confirm"
           >
             <CircleCheck aria-hidden />
-            Đã thu tiền
+            Hoàn tất đơn
           </button>
         )}
       </div>

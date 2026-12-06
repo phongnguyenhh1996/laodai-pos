@@ -28,7 +28,7 @@ async function saveAndDeselect() {
   click('order-deselect');
   await cartIsNew();
 }
-/** Thu đủ tiền mặt từ giỏ: Thanh toán → Đủ tiền → Đã thu tiền. */
+/** Thu đủ tiền mặt từ giỏ: Thanh toán → Đủ tiền → Hoàn tất đơn. */
 function payExact() {
   click('order-pay');
   click('cash-exact');
