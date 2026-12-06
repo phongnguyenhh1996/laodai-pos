@@ -107,7 +107,7 @@ Test component đã sửa cho màn mới và thêm test bỏ chọn / "Bỏ thay
 - [x] Bỏ route + màn `PayScreen`.
 
 Ghi chú khi làm: `src/tablet/CartPay.tsx` (`CartPay` = nút "‹ Giỏ" + "Cần thu" + hàng TM · CK · Ghi nợ + phần TM / CK; `DebtSheet` đè lên cột giỏ).
-Bấm TM / CK / Ghi nợ trong giỏ ⇒ lưu đơn trước (đơn mới ⇒ tạo đơn) rồi mở phần thanh toán; "‹ Giỏ" ⇒ sửa tiếp đơn đó.
+Bấm TM / CK / Ghi nợ trong giỏ ⇒ chỉ mở phần thanh toán, chưa lưu đơn; đơn mới chỉ được tạo (và in bill bếp) khi bấm xác nhận thu. "‹ Giỏ" ⇒ sửa tiếp đơn.
 Đóng sheet Ghi nợ ⇒ về hình thức đang mở trước đó, hoặc về giỏ nếu mở thẳng từ giỏ. `/order/:id/pay` chuyển hướng như `/order/:id`.
 Bỏ state điều hướng `SalesFlash` / `initialPaid` (không còn màn nào điều hướng về kèm thông báo).
 Cypress: đã đổi test id (`order-pay-cash|transfer|debt`, `cart-pay`); kiểm tra bố cục nút trên điện thoại (C, dòng "Ba nút dưới cùng nằm trên một hàng") để ticket 6.

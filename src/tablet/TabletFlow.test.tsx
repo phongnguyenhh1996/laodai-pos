@@ -359,16 +359,16 @@ describe('tạo đơn & thanh toán', () => {
 
     click('order-pay-cash');
     await screen.findByTestId('cart-pay');
-    const create = server.ops.find((op) => op.kind === 'create_order')!;
-    expect(create.payload).toMatchObject({ order: { ship_mode: 'external', ship_payout: 10_000, ship_fee: 5_000, total: 20_000 } });
     expect(tid('pay-total')).toHaveTextContent('20.000');
     expect(tid('pay-ship-fee')).toHaveTextContent('Phụ thu');
     expect(tid('pay-ship-payout')).toHaveTextContent('Trả shipper (lấy từ két)−10.000');
 
     click('pay-back');
-    expect(await screen.findByTestId('order-deselect')).toBeInTheDocument(); // về giỏ, sửa tiếp đơn vừa lưu
-    click('order-deselect');
+    expect(tid('order-code')).toHaveTextContent('Đơn mới'); // về giỏ, đơn chưa lưu
+    click('order-save');
     await cartIsNew();
+    const create = server.ops.find((op) => op.kind === 'create_order')!;
+    expect(create.payload).toMatchObject({ order: { ship_mode: 'external', ship_payout: 10_000, ship_fee: 5_000, total: 20_000 } });
     expect(tid(`queue-ship-external-${create.entity_id}`)).toHaveTextContent('Ship ngoài · trả 10k');
   });
 
@@ -491,8 +491,12 @@ describe('tạo đơn & thanh toán', () => {
     fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
     click('order-pay-transfer');
     await screen.findByTestId('pay-transfer');
+    // Chỉ bấm chọn Chuyển khoản: chưa tạo đơn (chưa in bill bếp); đơn mới chưa có mã.
+    expect(server.kinds).toEqual(['open_shift']);
+    expect(tid('pay-code')).toHaveTextContent('Đơn mới');
     click('pay-transfer-confirm');
-    expect(await screen.findByTestId('toast')).toHaveTextContent('chuyển khoản');
+    expect(await screen.findByTestId('toast')).toHaveTextContent(/chuyển khoản – đơn \S+/);
+    expect(server.kinds).toEqual(['open_shift', 'create_order', 'pay_order']);
     expect(server.ops.at(-1)!.payload).toMatchObject({ method: 'transfer', cash_given: null });
   });
 
@@ -502,7 +506,7 @@ describe('tạo đơn & thanh toán', () => {
     fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
     click('order-pay-cash');
     await screen.findByTestId('pay-cash');
-    expect(server.kinds).toEqual(['open_shift', 'create_order']); // mở thanh toán ⇒ đơn đã lưu
+    expect(server.kinds).toEqual(['open_shift']); // mở thanh toán không lưu đơn (bấm nhầm rồi về giỏ không để lại đơn)
     expect(screen.queryByTestId('cart-lines')).not.toBeInTheDocument();
     click('pay-method-debt');
     expect(tid('pay-debt')).toBeInTheDocument();
@@ -516,7 +520,7 @@ describe('tạo đơn & thanh toán', () => {
     click('pay-debt-close');
     expect(screen.queryByTestId('cart-pay')).not.toBeInTheDocument();
     expect(tid('cart-lines')).toBeInTheDocument();
-    expect(server.kinds).toEqual(['open_shift', 'create_order']);
+    expect(server.kinds).toEqual(['open_shift']);
   });
 
   it('C16: thanh toán xong đơn biến mất; mở lại đường dẫn của đơn đó chỉ về đơn mới trên màn Bán hàng', async () => {
@@ -1153,9 +1157,13 @@ describe('nhiều máy cùng hồ sơ tablet (realtime)', () => {
     await startShift();
     await newOrder();
     fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    click('order-save');
+    await cartIsNew();
+    const [o] = server.openOrders();
+    fireEvent.click(await screen.findByTestId(`queue-card-${o.id}`));
+    await screen.findByTestId('order-screen');
     click('order-pay-cash');
     await screen.findByTestId('cart-pay');
-    const [o] = server.openOrders();
     const b = await otherDevice();
     await b.pos.payOrder(o.id, { method: 'transfer' });
     expect(await screen.findByTestId('toast')).toHaveTextContent('thanh toán hoặc xóa ở máy khác');

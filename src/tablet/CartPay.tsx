@@ -14,8 +14,16 @@ import { Notice } from './parts';
 /** Hình thức thanh toán (mục 4.4): một hình thức cho cả đơn, không chia, không nợ một phần. */
 export type PayMethod = 'cash' | 'transfer' | 'debt';
 
-/** Xác nhận thanh toán: `toast` là thông báo khi xong. */
-export type ConfirmPay = (payment: PaymentInput, toast: string) => void;
+/**
+ * Đơn đang thanh toán, lấy từ bản nháp giỏ: đơn mới chưa có mã (`code` null) vì chỉ được tạo khi bấm xác nhận thu,
+ * không phải khi bấm chọn hình thức (bấm nhầm TM / CK / Ghi nợ không được tạo đơn, in bill bếp).
+ */
+export type PayOrder = Pick<Order, 'total' | 'ship_fee' | 'ship_mode' | 'ship_payout' | 'customer_id'> & { code: string | null; items: { qty: number }[] };
+
+/** Xác nhận thanh toán: `toast(code)` là thông báo khi xong (mã đơn chỉ có sau khi lưu). */
+export type ConfirmPay = (payment: PaymentInput, toast: (code: string) => string) => void;
+
+const orderName = (o: PayOrder) => (o.code ? `Đơn #${o.code}` : 'Đơn mới');
 
 const PAY_METHOD_KEYS = ['cash', 'transfer', 'debt'] as const;
 
@@ -42,7 +50,7 @@ function AmountLine({ label, value, danger, testId }: { label: string; value: st
  * Thanh toán trong giỏ (mục 4.4), thay màn thanh toán riêng (Figma BH4 / BH10 / BH11, BHP6 / BHP7): "‹ Giỏ", thẻ "Cần thu",
  * "Hình thức thanh toán" (tablet ô dọc trong thẻ, điện thoại ô ngang không thẻ), rồi phần của hình thức đang chọn; nút xác nhận ở chân.
  * Tiền mặt: mệnh giá "Khách đưa" + "Số khác" + tiền thối. Chuyển khoản: xác nhận đã nhận. Ghi nợ: bảng {@link DebtSheet} đè lên giỏ.
- * Đơn đã được lưu trước khi mở phần này; tiền tính vào ca đang mở lúc thu.
+ * Đơn mới chỉ được tạo (và in bill bếp) khi bấm xác nhận thu; tiền tính vào ca đang mở lúc thu.
  */
 export function CartPay({
   order,
@@ -53,7 +61,7 @@ export function CartPay({
   onBack,
   onConfirm,
 }: {
-  order: Order;
+  order: PayOrder;
   method: PayMethod;
   busy: boolean;
   error: string | null;
@@ -94,7 +102,7 @@ export function CartPay({
             Giỏ
           </button>
           <span className="ml-auto truncate text-[13px] leading-4 text-[#888]" data-testid="pay-code">
-            Đơn #{o.code} · {itemCount} món
+            {orderName(o)} · {itemCount} món
           </span>
         </div>
 
@@ -189,7 +197,7 @@ export function CartPay({
             type="button"
             className={staffBtn('primary', 'lg', 'w-full')}
             disabled={busy}
-            onClick={() => onConfirm({ method: 'transfer' }, `Đã nhận chuyển khoản – đơn ${o.code}`)}
+            onClick={() => onConfirm({ method: 'transfer' }, (code) => `Đã nhận chuyển khoản – đơn ${code}`)}
             data-testid="pay-transfer-confirm"
           >
             <CircleCheck aria-hidden />
@@ -200,7 +208,7 @@ export function CartPay({
             type="button"
             className={staffBtn('primary', 'lg', 'w-full')}
             disabled={!canConfirmCash(o.total, given) || busy}
-            onClick={() => onConfirm({ method: 'cash', cash_given: given! }, `Đã thu ${formatVnd(o.total)} – đơn ${o.code}`)}
+            onClick={() => onConfirm({ method: 'cash', cash_given: given! }, (code) => `Đã thu ${formatVnd(o.total)} – đơn ${code}`)}
             data-testid="pay-confirm"
           >
             <CircleCheck aria-hidden />
@@ -216,7 +224,7 @@ export function CartPay({
  * Ghi nợ (mục 4.4 / 5): bảng đè lên cột giỏ. Chọn khách có sẵn, hoặc gõ tên mới (+ mô tả, SĐT tùy chọn) ⇒ tự tạo khách.
  * Đơn ship đã chọn khách ⇒ chọn sẵn khách đó (vẫn đổi được).
  */
-export function DebtSheet({ order, busy, error, onClose, onConfirm }: { order: Order; busy: boolean; error: string | null; onClose: () => void; onConfirm: ConfirmPay }) {
+export function DebtSheet({ order, busy, error, onClose, onConfirm }: { order: PayOrder; busy: boolean; error: string | null; onClose: () => void; onConfirm: ConfirmPay }) {
   const o = order;
   const book = useDebtBook();
   const [name, setName] = useState('');
@@ -226,7 +234,7 @@ export function DebtSheet({ order, busy, error, onClose, onConfirm }: { order: O
 
   function confirm() {
     const label = customer ? customerLabel(customer) : customerLabel({ name: name.trim(), description: desc.trim() || null });
-    onConfirm({ method: 'debt', customer: customer ? { id: customer.id, name: customer.name } : { name, description: desc, phone } }, `Đã ghi nợ ${formatVnd(o.total)} – ${label}`);
+    onConfirm({ method: 'debt', customer: customer ? { id: customer.id, name: customer.name } : { name, description: desc, phone } }, () => `Đã ghi nợ ${formatVnd(o.total)} – ${label}`);
   }
 
   return (
@@ -241,7 +249,7 @@ export function DebtSheet({ order, busy, error, onClose, onConfirm }: { order: O
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <h2 className="text-xl font-bold leading-[25px] text-[#111]">Ghi nợ</h2>
             <p className="num truncate text-xs leading-[15px] text-[#888]">
-              Đơn #{o.code} · {formatVnd(o.total)}
+              {orderName(o)} · {formatVnd(o.total)}
             </p>
           </div>
           <button type="button" className={iconBtn('h-9 w-9')} onClick={onClose} aria-label="Đóng" data-testid="pay-debt-close">

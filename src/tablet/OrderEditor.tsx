@@ -44,7 +44,7 @@ import { ShipCustomerPicker } from './ShipCustomer';
 import { ShipSheet } from './ShipSheet';
 import { ReprintKitchenButton } from './PrinterStatus';
 import type { ToastTone } from './Toast';
-import { CartPay, DebtSheet, type ConfirmPay, type PayMethod } from './CartPay';
+import { CartPay, DebtSheet, type ConfirmPay, type PayMethod, type PayOrder } from './CartPay';
 import type { PaymentInput } from '@/pos';
 
 const DINE_TYPES: ReadonlyArray<{ id: DineType; Icon: typeof ShoppingBag }> = [
@@ -110,7 +110,7 @@ export function OrderEditor({
   /** Dòng đang chọn để đổi món: bấm món / combo kế tiếp sẽ thay dòng này thay vì thêm mới. */
   const [swapId, setSwapId] = useState<string | null>(null);
   /**
-   * Đang thanh toán trong giỏ (đơn đã lưu): hình thức đang mở. Ghi nợ là bảng đè lên giỏ; `back` = hình thức đang mở trước đó
+   * Đang thanh toán trong giỏ: hình thức đang mở (đơn mới chưa được tạo, chỉ tạo khi xác nhận thu). Ghi nợ là bảng đè lên giỏ; `back` = hình thức đang mở trước đó
    * (đóng bảng ghi nợ ⇒ về đó, null ⇒ về giỏ).
    */
   const [paying, setPaying] = useState<{ method: PayMethod; back: PayMethod | null } | null>(null);
@@ -439,44 +439,40 @@ export function OrderEditor({
       if (o.status === 'open') await pos.serveOrder(o.id);
       done();
     });
-  /** Mở thanh toán trong giỏ: lưu đơn trước (đơn mới ⇒ tạo đơn), rồi hiện phần TM / CK / bảng Ghi nợ. */
-  const openPay = (method: PayMethod) =>
-    run(async () => {
-      await flush();
-      setSwapId(null);
-      setCartOpen(true);
-      setPaying({ method, back: null });
-    });
+  /**
+   * Mở thanh toán trong giỏ: chỉ hiện phần TM / CK / bảng Ghi nợ, KHÔNG lưu đơn (bấm nhầm hình thức rồi "‹ Giỏ" không được tạo đơn,
+   * in bill bếp). Đơn được lưu (đơn mới ⇒ tạo đơn) khi bấm xác nhận thu.
+   */
+  const openPay = (method: PayMethod) => {
+    if (busyRef.current) return;
+    setError(null);
+    setSwapId(null);
+    setCartOpen(true);
+    setPaying({ method, back: null });
+  };
   const pickPayMethod = (method: PayMethod) => setPaying((cur) => ({ method, back: method === 'debt' ? (cur?.method ?? null) : null }));
-  const confirmPay: ConfirmPay = (payment: PaymentInput, text: string) =>
-    void run(async () => {
-      const o = savedRef.current!;
-      // Như "Thu đủ": đơn vừa tạo trong giỏ này không hiện thẻ "Đã thanh toán"; đơn đã có thẻ thì có.
-      const fresh = createdHere.current === o.id;
-      if (fresh) hideCard(o.id);
-      try {
-        await pos.payOrder(o.id, payment);
-        done({ toast: { text, tone: 'ok' }, paidId: fresh ? undefined : o.id });
-      } catch (e) {
-        if (fresh) hideCard(null);
-        throw e;
-      }
-    });
-  /** Thu đủ tiền mặt ngay từ giỏ: combo + thanh toán đủ tiền chỉ mất 2–3 chạm từ màn Bán hàng. */
-  const payExact = () =>
+  /** Lưu đơn (đơn mới ⇒ tạo đơn) rồi thu tiền ngay. */
+  const payNow = (payment: (o: Order) => PaymentInput, toast: (o: Order) => string) =>
     run(async () => {
       // Đơn mới: thẻ không hiện trong hàng đợi (chỉ lóe lên rồi mất). Đơn đã có thẻ ⇒ thẻ hiện "Đã thanh toán" rồi biến mất.
       const fresh = !savedRef.current || createdHere.current === savedRef.current.id;
       if (fresh) hideCard(savedRef.current?.id ?? newIdRef.current);
       try {
         const o = await flush();
-        await pos.payOrder(o.id, { method: 'cash', cash_given: o.total });
-        done({ toast: { text: `Đã thu ${formatVnd(o.total)} – đơn ${o.code}`, tone: 'ok' }, paidId: fresh ? undefined : o.id });
+        await pos.payOrder(o.id, payment(o));
+        done({ toast: { text: toast(o), tone: 'ok' }, paidId: fresh ? undefined : o.id });
       } catch (e) {
         if (fresh) hideCard(null);
         throw e;
       }
     });
+  const confirmPay: ConfirmPay = (payment, toast) => void payNow(() => payment, (o) => toast(o.code));
+  /** Thu đủ tiền mặt ngay từ giỏ: combo + thanh toán đủ tiền chỉ mất 2–3 chạm từ màn Bán hàng. */
+  const payExact = () =>
+    payNow(
+      (o) => ({ method: 'cash', cash_given: o.total }),
+      (o) => `Đã thu ${formatVnd(o.total)} – đơn ${o.code}`,
+    );
   const remove = (reason: DeleteReason) =>
     run(async () => {
       if (!saved) return;
@@ -511,6 +507,16 @@ export function OrderEditor({
   const external = shipMode === 'external';
   /** Shipper ngoài: phí ship gọi là "Phụ thu". */
   const feeNoun = external ? 'Phụ thu' : 'Phí ship';
+  /** Đơn đang thanh toán, theo bản nháp (đơn mới chưa có mã). */
+  const payOrder: PayOrder = {
+    code: saved?.code ?? null,
+    items: d.items,
+    total,
+    ship_fee: shipFee,
+    ship_mode: shipMode,
+    ship_payout: payout,
+    customer_id: isShip && d.customer && !d.customer.is_new ? d.customer.id : null,
+  };
   const cartQty = (productId: string) => d.items.reduce((s, it) => s + (it.product_id === productId ? it.qty : 0), 0);
 
   const chip = (on: boolean) =>
@@ -833,11 +839,11 @@ export function OrderEditor({
             </span>
           )}
         </div>
-        {paying && saved ? (
+        {paying ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <CartPay
-              key={saved.id}
-              order={saved}
+              key={saved?.id ?? newIdRef.current}
+              order={payOrder}
               method={paying.method}
               busy={busy}
               error={paying.method === 'debt' ? null : error}
@@ -952,9 +958,9 @@ export function OrderEditor({
             </div>
           </>
         )}
-        {paying?.method === 'debt' && saved && (
+        {paying?.method === 'debt' && (
           <DebtSheet
-            order={saved}
+            order={payOrder}
             busy={busy}
             error={error}
             onClose={() => {
