@@ -81,8 +81,16 @@ Số đo so Figma GB8 / GBP8: khung dòng món 256 (Figma 254), thanh ▲▼ l�
 
 ## Ticket 4 — Né bàn phím
 
-- [ ] Hộp thoại Bảng giao hàng trên tablet dời lên theo `visualViewport` khi gõ; sheet điện thoại nằm trên bàn phím.
+- [x] Hộp thoại Bảng giao hàng trên tablet dời lên theo `visualViewport` khi gõ; sheet điện thoại nằm trên bàn phím.
 - [ ] Thử trên APK Android thật (bàn phím hệ thống), ghi lại kết quả ở đây.
+
+Ghi chú T4: `Sheet` (src/tablet/parts.tsx) có thêm `footer` (chân cố định, chỉ thân giữa cuộn) và `avoidKeyboard`; chỉ Bảng giao hàng bật.
+Khung nền bám `visualViewport` (`src/app/useVisualViewport.ts`). "Bàn phím mở" = khung nhìn thấp hơn lúc cao nhất (cùng bề rộng) > 120px,
+không so với `innerHeight` vì APK dùng `adjustResize` và PWA có `interactive-widget=resizes-content` nên layout viewport co theo.
+Dời hộp chỉ khi bàn phím mở **và** ô đang focus là ô gõ trong bảng: ô khách tự focus lúc mở bảng mà không có bàn phím ⇒ vẫn giữa màn (GB4).
+Đang gõ: tablet hộp cách mép trên / dưới 12 (GB6), điện thoại sheet sát trên bàn phím, cao tối đa = khung − 72 (GBP6); thân cuộn tới cả
+`<label>` của ô (ô + dòng báo đỏ), "Xong" luôn thấy. Thử ở Browser pane bằng cách co khung (giống `adjustResize`): 1280×470 hộp 12→458,
+ô địa chỉ + dòng báo trong thân, Xong 384–434 (cả shipper ngoài, thân cuộn 108); 390×554 sheet đáy 554, top 88. Badge DONE 371:2 / 371:5 trên GB6 / GBP6.
 
 ## Tiêu chí xong
 

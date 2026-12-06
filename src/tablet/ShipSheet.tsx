@@ -87,6 +87,7 @@ export function ShipSummary({ draft: d, onOpen }: { draft: CartDraft; onOpen: ()
  * Bảng giao hàng (Figma GB4–GB6 / GBP4–GBP6): kiểu ship → phí ship / phụ thu → trả shipper (chỉ shipper ngoài) → khách → địa chỉ.
  * Tablet là hộp thoại giữa màn, điện thoại là sheet từ đáy (cùng `Sheet`). Thay đổi áp ngay vào đơn, không có "Hủy";
  * Xong / ✕ đóng bảng kể cả khi thiếu địa chỉ (giỏ vẫn chặn lưu / thanh toán như cũ).
+ * Né bàn phím (GB6 / GBP6): "Xong" là chân cố định, thân cuộn tới ô đang gõ.
  */
 export function ShipSheet({
   draft: d,
@@ -115,6 +116,12 @@ export function ShipSheet({
       icon={<IconTile icon={Bike} className="h-11 w-11 rounded-xl" iconClass="h-[22px] w-[22px]" tone="bg-[#ffeee7] text-brand" />}
       subtitle={<span data-testid="ship-sheet-summary">{subtitle}</span>}
       onClose={onClose}
+      avoidKeyboard
+      footer={
+        <button type="button" className={staffBtn('primary', 'lg', 'w-full shrink-0 max-md:min-h-12')} onClick={onClose} data-testid="ship-sheet-done">
+          Xong
+        </button>
+      }
     >
       <LabeledRow title="Kiểu ship">
         <Segmented
@@ -192,9 +199,6 @@ export function ShipSheet({
           </span>
         )}
       </label>
-      <button type="button" className={staffBtn('primary', 'lg', 'w-full shrink-0 max-md:min-h-12')} onClick={onClose} data-testid="ship-sheet-done">
-        Xong
-      </button>
     </Sheet>
   );
 }
