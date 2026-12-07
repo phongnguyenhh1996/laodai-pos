@@ -164,7 +164,7 @@ describe('tạo đơn & thanh toán', () => {
     expect(tid('order-total')).toHaveTextContent('43.000');
   });
 
-  it('đơn ship: chọn Ship mà chưa có địa chỉ ⇒ tự mở Bảng giao hàng; đóng được khi thiếu địa chỉ nhưng giỏ không lưu được', async () => {
+  it('đơn ship: chọn Ship mà chưa có địa chỉ ⇒ tự mở Bảng giao hàng; địa chỉ không bắt buộc', async () => {
     await startShift();
     await newOrder();
     expect(screen.queryByTestId('order-ship-details')).toBeNull();
@@ -173,20 +173,18 @@ describe('tạo đơn & thanh toán', () => {
     expect(tid('order-dine-delivery')).toHaveAttribute('aria-pressed', 'true');
     expect(tid('ship-sheet')).toBeInTheDocument();
     expect(tid('ship-customer-search')).toHaveFocus(); // khách trước, chọn xong mới điền địa chỉ
-    expect(tid('ship-sheet-address-missing')).toBeInTheDocument();
-    click('ship-sheet-done'); // không có "Hủy", thiếu địa chỉ vẫn đóng được
+    click('ship-sheet-done'); // không có "Hủy"
     expect(screen.queryByTestId('ship-sheet')).toBeNull();
     expect(screen.queryByTestId('order-address')).toBeNull(); // trong giỏ chỉ còn dòng tóm tắt
-    expect(tid('order-address-missing')).toHaveTextContent('Chưa có địa chỉ — bấm để nhập');
-    expect(tid('order-save')).toBeDisabled();
-    expect(tid('order-pay')).toBeDisabled();
+    expect(tid('order-ship-summary')).toHaveTextContent('Chưa có địa chỉ');
+    expect(tid('order-save')).toBeEnabled();
+    expect(tid('order-pay')).toBeEnabled();
 
     click('order-ship-details');
     expect(tid('ship-sheet')).toBeInTheDocument();
     fireEvent.change(tid('order-address'), { target: { value: '  12 Lê Lợi – 0909 123 456 ' } });
     click('ship-sheet-done');
     expect(screen.queryByTestId('ship-sheet')).toBeNull();
-    expect(screen.queryByTestId('order-address-missing')).toBeNull();
     expect(tid('order-ship-summary')).toHaveTextContent('12 Lê Lợi – 0909 123 456');
     await createOrder();
     const [o] = server.openOrders();

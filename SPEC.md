@@ -128,17 +128,17 @@ Chủ có thể **bổ sung giữa ca** (vd. "+50 hộp", "+200k tiền lẻ") t
 Gọi món và sửa đơn nằm ngay trong màn **Bán hàng** (mục 4.3): thực đơn ở giữa, giỏ bên phải (điện thoại: giỏ ở đáy).
 - **Đơn đang chọn**: không chọn thẻ nào trong hàng đợi ⇒ giỏ là đơn mới trống. Bấm một thẻ ⇒ giỏ sửa đơn đó (thẻ viền nổi bật; điện thoại: giỏ tự mở rộng); bấm thẻ khác ⇒ chuyển thẳng sang đơn đó.
   - **Bỏ chọn** (về đơn mới), như bỏ focus một ô nhập: bấm vùng trống của hàng đợi (giữa / sau các thẻ, hàng chip), bấm nút **✕** trên đầu giỏ, hoặc bấm lại thẻ đang chọn. Bấm vào thực đơn hoặc giỏ không bỏ chọn.
-  - Rời đơn (bỏ chọn, chọn thẻ khác, sang màn khác): đơn đã lưu còn món ⇒ tự lưu rồi đi, không hỏi; đơn mới chưa lưu đã có món, hoặc đơn ship không lưu được (thiếu địa chỉ / trả shipper) ⇒ hỏi **"Bỏ thay đổi?"**.
+  - Rời đơn (bỏ chọn, chọn thẻ khác, sang màn khác): đơn đã lưu còn món ⇒ tự lưu rồi đi, không hỏi; đơn mới chưa lưu đã có món, hoặc đơn ship không lưu được (thiếu tiền trả shipper) ⇒ hỏi **"Bỏ thay đổi?"**.
   - Lưu / ra món đơn mới ⇒ thẻ đơn đó xuất hiện trong hàng đợi, giỏ về đơn mới trống. Thanh toán / xóa xong ⇒ toast, giỏ về đơn mới trống.
 - Tab điểm bán ở trên cùng thực đơn (chỉ các điểm của hồ sơ tablet).
 - Lưới **combo** (bấm 1 lần là thêm) + lưới **món chính** → bảng chọn **topping** (cộng giá).
 - Nút **Tại chỗ / Mang về** (mặc định: Xôi = Mang về, Cơm gà = Tại chỗ); ô **nhãn** ngắn hoặc số bàn (tùy chọn).
 - Nhân viên **thấy giá**, không sửa được giá; không có giảm giá.
-- **Ship**: địa chỉ bắt buộc, khách tùy chọn (Telegram báo khi tạo / đổi địa chỉ / đổi khách). Hàng nút **phí ship** +5k · +10k · +15k · +20k (bấm lại mức đang chọn = bỏ phí); phí cộng vào tổng đơn. Đổi sang Tại chỗ / Mang về ⇒ bỏ địa chỉ, khách và phí. Server kiểm `tổng = tiền món + phí ship` (`total_mismatch`), phí sai mức ⇒ `bad_ship_fee`.
+- **Ship**: địa chỉ và khách đều tùy chọn (Telegram báo khi tạo / đổi địa chỉ / đổi khách; chưa có địa chỉ ⇒ tin ghi "(chưa có địa chỉ)"). Đơn ship không có địa chỉ không xóa địa chỉ đã lưu của khách. Hàng nút **phí ship** +5k · +10k · +15k · +20k (bấm lại mức đang chọn = bỏ phí); phí cộng vào tổng đơn. Đổi sang Tại chỗ / Mang về ⇒ bỏ địa chỉ, khách và phí. Server kiểm `tổng = tiền món + phí ship` (`total_mismatch`), phí sai mức ⇒ `bad_ship_fee`.
   - Điện thoại: bấm Ship không bật bàn phím; một hàng "Địa chỉ, khách" mở bảng nhập riêng. Tablet: ô khách + địa chỉ nằm ngay trong giỏ.
   - **Kiểu ship**: công tắc **Quán ship / Shipper ngoài** ngay trên hàng phí.
     - **Quán ship** (`shop`): như trên, khách trả phí ship, tiền nằm trong két.
-    - **Shipper ngoài** (`external`): hàng phí đổi tên thành **"Phụ thu"** (vẫn là `ship_fee`, cùng 4 mức, bấm lại = 0, tính **một lần cho cả đơn**, không theo số món). Thêm hàng **"Trả shipper"** +5k · +10k · +15k · +20k, **bắt buộc chọn** (thiếu ⇒ chưa lưu / ra món / thanh toán được, như thiếu địa chỉ; bấm lại mức đang chọn không bỏ được). Tiền trả shipper **không** cộng vào tổng đơn.
+    - **Shipper ngoài** (`external`): hàng phí đổi tên thành **"Phụ thu"** (vẫn là `ship_fee`, cùng 4 mức, bấm lại = 0, tính **một lần cho cả đơn**, không theo số món). Thêm hàng **"Trả shipper"** +5k · +10k · +15k · +20k, **bắt buộc chọn** (thiếu ⇒ chưa lưu / ra món / thanh toán được; bấm lại mức đang chọn không bỏ được). Tiền trả shipper **không** cộng vào tổng đơn.
     - **Mặc định theo ca**: đơn ship mới lấy kiểu ship, phụ thu / phí ship và mức trả shipper của **đơn ship gần nhất của ca** (đọc từ server, nên mọi máy dùng chung quầy thấy giống nhau). Đơn ship đầu ca: Quán ship, chưa chọn phí.
     - Đổi qua lại hai kiểu được đến khi thanh toán. Đổi sang Quán ship ⇒ bỏ tiền trả shipper (phí giữ nguyên). Đổi sang Tại chỗ / Mang về ⇒ bỏ cả kiểu ship (về `shop`) và tiền trả shipper.
     - Server kiểm: `shop` ⇒ `ship_payout = 0`; `external` ⇒ `ship_payout` 1.000–50.000, bội 1.000 (`bad_ship_payout`); không phải đơn ship ⇒ `shop`, `0` (bỏ như bỏ địa chỉ). Bốn mức nằm ở client.

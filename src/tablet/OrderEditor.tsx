@@ -385,10 +385,8 @@ export function OrderEditor({
   const total = draftTotal(d);
   const dirty = saved ? draftChanged(d, saved) : d.items.length > 0 || d.label.trim() !== '' || d.address.trim() !== '' || d.customer !== null;
   const empty = d.items.length === 0;
-  /** Đơn ship chưa nhập địa chỉ / shipper ngoài chưa chọn tiền trả shipper: chưa lưu / ra món / thanh toán được. */
+  /** Shipper ngoài chưa chọn tiền trả shipper / chưa có món: chưa lưu / ra món / thanh toán được. */
   const problem = draftProblem(d);
-  const noAddress = problem === 'address_required';
-  // Thiếu cả địa chỉ lẫn tiền trả shipper ⇒ báo cả hai (server chỉ trả lý do đầu tiên).
   const noPayout = shipProblem(d) === 'bad_ship_payout';
   const blocked = !!problem || busy;
   // Dòng đang chọn đã bị bớt hết / đổi đi ⇒ coi như không chọn.
@@ -539,7 +537,7 @@ export function OrderEditor({
 
   /**
    * Luật rời đơn (bỏ chọn, chọn thẻ khác, sang màn khác): đơn đã lưu ⇒ ghi nốt phần đang chờ tự lưu rồi đi, không hỏi.
-   * Đơn mới đã có món, hoặc đơn ship không lưu được (mất địa chỉ / thiếu tiền trả shipper) ⇒ hỏi "Bỏ thay đổi?".
+   * Đơn mới đã có món, hoặc đơn ship không lưu được (thiếu tiền trả shipper) ⇒ hỏi "Bỏ thay đổi?".
    */
   function requestLeave(go: () => void) {
     if (busyRef.current) return;
@@ -989,7 +987,7 @@ export function OrderEditor({
           title="Bỏ thay đổi?"
           subtitle={
             saved
-              ? `Đơn ${saved.code} chưa lưu được (${noAddress ? 'thiếu địa chỉ giao' : noPayout ? 'chưa chọn tiền trả shipper' : 'không còn món'}). Rời đơn sẽ bỏ các thay đổi.`
+              ? `Đơn ${saved.code} chưa lưu được (${noPayout ? 'chưa chọn tiền trả shipper' : 'không còn món'}). Rời đơn sẽ bỏ các thay đổi.`
               : `Đơn mới chưa lưu${itemCount > 0 ? ` có ${itemCount} món` : ''}. Rời đơn sẽ bỏ các thay đổi này.`
           }
         >

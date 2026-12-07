@@ -39,12 +39,11 @@ function LabeledRow({ title, titleTestId, children, extra }: { title: string; ti
 
 /**
  * Dòng tóm tắt ship trong giỏ (Figma GB1–GB3 / GBP1–GBP3), thay mọi hàng ship: bấm để mở Bảng giao hàng.
- * Hàng 1 `📍 địa chỉ · khách` (thiếu địa chỉ ⇒ đỏ); hàng 2 kiểu ship + phí / phụ thu + trả ship (shipper ngoài chưa chọn ⇒ đỏ).
+ * Hàng 1 `📍 địa chỉ · khách` (chưa có gì ⇒ "Chưa có địa chỉ", chữ xám); hàng 2 kiểu ship + phí / phụ thu + trả ship (shipper ngoài chưa chọn ⇒ đỏ).
  */
 export function ShipSummary({ draft: d, onOpen }: { draft: CartDraft; onOpen: () => void }) {
   const { ship_fee: fee, ship_mode: mode, ship_payout: payout } = draftShip(d);
-  const address = d.address.trim();
-  const missing = !address;
+  const head = [d.address.trim(), d.customer && customerLabel(d.customer)].filter(Boolean).join(' · ');
   const external = mode === 'external';
   const parts = [SHIP_MODE_LABELS[mode]];
   if (fee > 0) parts.push(`${external ? 'phụ thu' : 'phí'} ${shipFeeLabel(fee).replace('+', '')}`);
@@ -52,22 +51,15 @@ export function ShipSummary({ draft: d, onOpen }: { draft: CartDraft; onOpen: ()
   return (
     <button
       type="button"
-      className={`flex shrink-0 items-center gap-2.5 rounded-xl border py-2.5 pl-2.5 pr-3 text-left ${missing ? 'border-[#fca5a5] bg-[#fef2f2]' : 'border-line bg-white'}`}
+      className={`flex shrink-0 items-center gap-2.5 rounded-xl border py-2.5 pl-2.5 pr-3 text-left border-line bg-white`}
       onClick={onOpen}
       data-testid="order-ship-details"
     >
-      <IconTile icon={MapPin} className="h-9 w-9 rounded-[10px]" iconClass="h-[18px] w-[18px]" tone={missing ? 'bg-[#fee2e2] text-[#b91c1c]' : 'bg-[#ffeee7] text-brand'} />
+      <IconTile icon={MapPin} className="h-9 w-9 rounded-[10px]" iconClass="h-[18px] w-[18px]" tone="bg-[#ffeee7] text-brand" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {missing ? (
-          <span className="truncate text-sm font-semibold leading-[18px] text-[#b91c1c]" data-testid="order-address-missing">
-            Chưa có địa chỉ — bấm để nhập
-          </span>
-        ) : (
-          <span className="truncate text-sm font-semibold leading-[18px] text-[#111]" data-testid="order-ship-summary">
-            {address}
-            {d.customer && ` · ${customerLabel(d.customer)}`}
-          </span>
-        )}
+        <span className={`truncate text-sm font-semibold leading-[18px] ${head ? 'text-[#111]' : 'text-[#888]'}`} data-testid="order-ship-summary">
+          {head || 'Chưa có địa chỉ'}
+        </span>
         {/* Phần đỏ không bị cắt: thiếu chỗ thì cắt phần xám trước. */}
         <span className="flex min-w-0 text-[13px] font-medium leading-4 text-[#6d6d6d]" data-testid="order-ship-summary-mode">
           <span className="truncate">{parts.join(' · ')}</span>
@@ -86,7 +78,7 @@ export function ShipSummary({ draft: d, onOpen }: { draft: CartDraft; onOpen: ()
 /**
  * Bảng giao hàng (Figma GB4–GB6 / GBP4–GBP6): kiểu ship → phí ship / phụ thu → trả shipper (chỉ shipper ngoài) → khách → địa chỉ.
  * Tablet là hộp thoại giữa màn, điện thoại là sheet từ đáy (cùng `Sheet`). Thay đổi áp ngay vào đơn, không có "Hủy";
- * Xong / ✕ đóng bảng kể cả khi thiếu địa chỉ (giỏ vẫn chặn lưu / thanh toán như cũ).
+ * Xong / ✕ đóng bảng bất cứ lúc nào. Địa chỉ không bắt buộc.
  * Xong (hoặc Enter ở ô địa chỉ) khi ô tìm khách còn tên không khớp ai ⇒ tự thêm khách mới theo tên đó.
  * Né bàn phím (GB6 / GBP6): "Xong" là chân cố định, thân cuộn tới ô đang gõ.
  */
@@ -109,7 +101,7 @@ export function ShipSheet({
 }) {
   const { ship_mode: mode, ship_payout: payout } = draftShip(d);
   const external = mode === 'external';
-  const missing = !d.address.trim();
+  const noAddress = !d.address.trim();
   const [query, setQuery] = useState('');
   const done = () => {
     const c = d.customer ? null : autoNewCustomer(book, query);
@@ -183,33 +175,27 @@ export function ShipSheet({
           customer={d.customer}
           query={query}
           onQueryChange={setQuery}
-          autoFocus={missing && !d.customer} onChange={(c) => onEdit((x) => setCustomer(x, c))} />
+          autoFocus={noAddress && !d.customer} onChange={(c) => onEdit((x) => setCustomer(x, c))} />
       </div>
       <label className="flex shrink-0 flex-col gap-1.5">
-        <span className="text-[13px] font-semibold leading-[17px] text-[#6d6d6d]">Địa chỉ giao</span>
+        <span className="text-[13px] font-semibold leading-[17px] text-[#6d6d6d]">Địa chỉ giao (tuỳ chọn)</span>
         <span className="relative">
           <MapPin aria-hidden className={FIELD_ICON} />
           <input
             className={`${FIELD} pl-[39px]`}
             aria-label="Địa chỉ giao"
-            aria-invalid={missing}
-            placeholder={d.customer?.phone ? 'Địa chỉ giao (bắt buộc)' : 'Địa chỉ giao, SĐT (bắt buộc)'}
+            placeholder={d.customer?.phone ? 'Địa chỉ giao' : 'Địa chỉ giao, SĐT'}
             maxLength={200}
             value={d.address}
             onChange={(e) => onEdit((x) => ({ ...x, address: e.target.value }))}
             onFocus={() => onTypingAddress(true)}
             onBlur={() => onTypingAddress(false)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !missing) done();
+              if (e.key === 'Enter') done();
             }}
             data-testid="order-address"
           />
         </span>
-        {missing && (
-          <span className="text-[13px] font-medium text-[#b91c1c]" data-testid="ship-sheet-address-missing">
-            Nhập địa chỉ giao để lưu đơn ship
-          </span>
-        )}
       </label>
     </Sheet>
   );

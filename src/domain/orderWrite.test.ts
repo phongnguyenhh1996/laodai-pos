@@ -68,9 +68,9 @@ describe('orderWrite: chuẩn hóa như server', () => {
     expect(o).toMatchObject({ address: null, customer: null, ship_fee: 0, ship_mode: 'shop', ship_payout: 0, total: 50_000 });
   });
 
-  it('đơn ship: địa chỉ bắt buộc (trim, cắt 200); phí cộng vào tổng, trả shipper thì không', () => {
-    expect(reason({ ...ship, address: '   ' })).toBe('address_required');
-    expect(reason({ ...ship, address: null })).toBe('address_required');
+  it('đơn ship: địa chỉ tùy chọn (trim, cắt 200); phí cộng vào tổng, trả shipper thì không', () => {
+    expect(ok({ ...ship, address: '   ' }).address).toBeNull();
+    expect(ok({ ...ship, address: null, customer: { id: 'c-1' } })).toMatchObject({ address: null, customer: { id: 'c-1' } });
     expect(ok({ ...ship, address: `  ${'x'.repeat(250)}` }).address).toBe('x'.repeat(200));
     const o = ok({ ...ship, ship_fee: 5_000, ship_mode: 'external', ship_payout: 10_000 });
     expect(o).toMatchObject({ ship_mode: 'external', ship_fee: 5_000, ship_payout: 10_000, total: 55_000 });
@@ -116,9 +116,8 @@ describe('orderWrite: chuẩn hóa như server', () => {
     expect(reason({ ...base, items: [item('l1', 1.5)] })).toBe('bad_qty');
   });
 
-  it('thứ tự lý do như op_create_order: loại đơn → địa chỉ → ship → khách → món', () => {
+  it('thứ tự lý do như op_create_order: loại đơn → ship → khách → món', () => {
     expect(reason({ ...base, dine_type: 'ship' as never, items: [] })).toBe('bad_dine_type');
-    expect(reason({ ...ship, address: '', ship_mode: 'external', items: [] })).toBe('address_required');
     expect(reason({ ...ship, ship_mode: 'external', customer: { id: 'c', is_new: true }, items: [] })).toBe('bad_ship_payout');
     expect(reason({ ...ship, customer: { id: 'c', is_new: true }, items: [] })).toBe('customer_required');
   });

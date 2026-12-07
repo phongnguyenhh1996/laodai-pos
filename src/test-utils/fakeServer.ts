@@ -188,7 +188,7 @@ export class FakeServer {
 
     if (customer) {
       const found = this.catalog.customers.find((c) => c.id === customer.id);
-      if (found) found.address = n.order.address;
+      if (found) found.address = n.order.address ?? found.address;
       else this.catalog.customers.push({ ...customer, address: n.order.address, merged_into_id: null });
     }
     for (const [id, row] of this.itemRows) if (row.order_id === orderId && !lines.items.some((it) => it.id === id)) row.removed = true;

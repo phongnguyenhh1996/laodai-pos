@@ -341,9 +341,9 @@ describe('C. Bán hàng', () => {
     // Chưa có địa chỉ ⇒ Bảng giao hàng tự mở; khách trước, chọn xong mới điền địa chỉ.
     cy.get(tid('ship-sheet')).should('be.visible');
     cy.get(tid('ship-customer-search')).should('be.focused');
-    cy.get(tid('ship-sheet-done')).click(); // thiếu địa chỉ vẫn đóng được
-    cy.get(tid('order-address-missing')).should('be.visible');
-    cy.get(tid('order-save')).should('be.disabled');
+    cy.get(tid('ship-sheet-done')).click(); // địa chỉ không bắt buộc
+    cy.get(tid('order-ship-summary')).should('have.text', 'Chưa có địa chỉ');
+    cy.get(tid('order-save')).should('be.enabled');
     cy.get(tid('order-ship-details')).click();
 
     cy.get(tid('order-ship-fee-10000')).click().should('have.attr', 'aria-pressed', 'true');

@@ -263,11 +263,15 @@ export const ORDER_WRITE_CASES: OrderWriteCase[] = [
     run: (w) => expectReject(w, createOp(w, { order: { dine_type: 'ship' } }), 'bad_dine_type'),
   },
   {
-    name: 'address_required: đơn ship không có địa chỉ (chỉ khoảng trắng)',
+    name: 'đơn ship không có địa chỉ: lưu address null, vẫn gắn khách, không xóa địa chỉ đã lưu của khách',
     async run(w) {
-      await expectReject(w, createOp(w, { order: { ...SHIP, address: '   ' } }), 'address_required');
-      const o = await created(w);
-      await expectReject(w, updateOp(w, o.id, { ...SHIP, address: null }), 'address_required');
+      const o = await created(w, { order: { ...SHIP, address: '   ' } });
+      expect(o).toMatchObject({ dine_type: 'delivery', address: null, customer_id: null });
+      await accepted(w, updateOp(w, o.id, { ...SHIP, address: '9 Pasteur', customer: { id: w.customer } }));
+      const u = await accepted(w, updateOp(w, o.id, { ...SHIP, address: null, customer: { id: w.customer } }));
+      expect(u).toMatchObject({ dine_type: 'delivery', address: null, customer_id: w.customer });
+      const cat = await w.backend.loadCatalog(w.profileId);
+      expect(cat.customers.find((c) => c.id === w.customer)?.address).toBe('9 Pasteur');
     },
   },
   {

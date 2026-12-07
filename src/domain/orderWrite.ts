@@ -86,7 +86,6 @@ export type RejectReason =
   | 'topping_inactive'
   | 'point_not_allowed'
   | 'point_inactive'
-  | 'address_required'
   | 'customer_required'
   | 'bad_customer'
   | 'bad_ship_fee'
@@ -232,13 +231,12 @@ export function normalizeOrderWrite(input: OrderWriteInput): OrderWriteResult {
   const { dine_type } = input;
   if (!DINE_TYPES.includes(dine_type)) return fail('bad_dine_type');
   const address = orderAddress(dine_type, input.address);
-  if (dine_type === 'delivery' && !address) return fail('address_required');
   const ship = shipProblem(input);
   if (ship) return fail(ship);
 
   let customer: OrderCustomerPayload | null = null;
   const c = input.customer;
-  if (address && c) {
+  if (dine_type === 'delivery' && c) {
     if (!c.is_new) customer = { id: c.id };
     else {
       const name = clip(c.name, MAX_LEN.customer_name);

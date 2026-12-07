@@ -46,7 +46,6 @@ const REJECT_MESSAGES: Partial<Record<RejectReason, string>> = {
   topping_inactive: 'Có topping vừa ngừng bán. Kiểm tra lại đơn.',
   point_not_allowed: 'Điểm bán không còn thuộc tablet này.',
   point_inactive: 'Điểm bán đã ngừng.',
-  address_required: 'Đơn ship cần địa chỉ',
   ...SHIP_MESSAGES,
   cash_short: 'Khách đưa chưa đủ tiền',
   customer_required: 'Cần tên khách',

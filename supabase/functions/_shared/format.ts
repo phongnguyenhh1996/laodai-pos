@@ -174,7 +174,6 @@ const REJECT_REASONS: Record<string, string> = {
   shift_already_open: 'tablet đã có ca mở',
   order_not_open: 'đơn không còn mở',
   point_not_allowed: 'điểm bán không thuộc tablet',
-  address_required: 'đơn ship thiếu địa chỉ',
   shift_not_open: 'ca đã đóng',
   bad_expense_amount: 'số tiền chi không hợp lệ',
   bad_expense_note: 'khoản chi thiếu ghi chú',

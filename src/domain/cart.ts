@@ -251,7 +251,7 @@ export function setCustomer(draft: CartDraft, customer: DraftCustomer | null): C
 
 /**
  * Lý do bản nháp chưa lưu / ra món / thanh toán được (cùng luật và thứ tự server, `orderWrite.ts`), hoặc null.
- * Đơn ship thiếu địa chỉ ⇒ `address_required`; shipper ngoài chưa chọn tiền trả ⇒ `bad_ship_payout`; chưa có món ⇒ `empty_items`.
+ * Shipper ngoài chưa chọn tiền trả ⇒ `bad_ship_payout`; chưa có món ⇒ `empty_items`.
  */
 export function draftProblem(draft: CartDraft): RejectReason | null {
   const r = normalizeOrderWrite(draft);

@@ -202,13 +202,13 @@ describe('cart', () => {
     expect(draftChanged({ ...d, items: [{ ...items[0], toppings_snap: [] }] }, saved)).toBe(true);
   });
 
-  it('đơn ship: bắt buộc địa chỉ; địa chỉ chỉ tính khi là đơn ship', () => {
+  it('đơn ship: địa chỉ không bắt buộc; địa chỉ chỉ tính khi là đơn ship', () => {
     const items = addProduct([], 'l1', XOI_GA, [], XOI_MENU);
     const d = { ...newDraft(XOI_A), items };
     expect(draftProblem(d)).toBeNull();
     const ship = setDineType(d, 'delivery');
-    expect(draftProblem(ship)).toBe('address_required');
-    expect(draftProblem({ ...ship, address: '   ' })).toBe('address_required');
+    expect(draftProblem(ship)).toBeNull();
+    expect(draftProblem({ ...ship, address: '   ' })).toBeNull();
     expect(draftProblem({ ...ship, address: '12 Lê Lợi' })).toBeNull();
     // Chưa có món ⇒ chưa lưu được.
     expect(draftProblem({ ...d, items: [] })).toBe('empty_items');
@@ -248,8 +248,7 @@ describe('cart', () => {
 
     const ext = setShipMode(toggleShipFee(ship, 5_000), 'external');
     expect(draftProblem(ext)).toBe('bad_ship_payout');
-    // Như server: thiếu địa chỉ báo trước.
-    expect(draftProblem({ ...ext, address: '' })).toBe('address_required');
+    expect(draftProblem({ ...ext, address: '' })).toBe('bad_ship_payout');
     const paid = toggleShipPayout(ext, 10_000);
     expect(draftProblem(paid)).toBeNull();
     // Phụ thu nằm trong tổng, trả shipper thì không.
