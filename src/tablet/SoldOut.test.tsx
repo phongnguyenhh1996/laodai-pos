@@ -64,16 +64,18 @@ describe('hết món', () => {
     expect(tid(`menu-product-${XOI_GA.id}`)).toBeEnabled();
   });
 
-  it('báo hết topping: không chọn được trong bảng topping', async () => {
+  it('báo hết topping: ghi hết cho topping; bấm món vẫn thêm thẳng (màn bán không chọn topping)', async () => {
     await openOrderScreen();
     click('soldout-toggle');
     click(`menu-topping-${TRUNG.id}`);
     await waitFor(() => expect(tid(`menu-topping-${TRUNG.id}`)).toHaveAttribute('data-sold-out', 'true'));
     click('soldout-toggle');
 
+    expect(server.ops.at(-1)!.payload).toMatchObject({ item_kind: 'topping', item_id: TRUNG.id, sold_out: true });
+
     click(`menu-product-${XOI_XEO.id}`);
-    expect(tid(`topping-option-${TRUNG.id}`)).toBeDisabled();
-    expect(tid(`topping-option-${TRUNG.id}`)).toHaveTextContent('Hết');
+    expect(screen.queryByTestId('topping-sheet')).toBeNull();
+    expect(tid('order-total')).toHaveTextContent('15.000');
   });
 
   it('chỉ áp cho điểm bán đã báo: điểm bán khác không bị ảnh hưởng', async () => {

@@ -20,12 +20,12 @@ import {
   type DraftCustomer,
 } from '@/domain/cart';
 import { DELETE_REASON_LABELS } from '@/domain/audit';
-import { salesRank, soldOutAt, tabletPoints, type SoldOutSet } from '@/domain/catalog';
+import { soldOutAt, tabletPoints } from '@/domain/catalog';
 import { formatVnd } from '@/domain/money';
 import { shipProblem } from '@/domain/orderWrite';
-import { lineTotal, orderTotal, selectableToppings } from '@/domain/pricing';
+import { lineTotal, orderTotal } from '@/domain/pricing';
 import { businessDate } from '@/domain/time';
-import { DINE_LABELS, type DeleteReason, type DineType, type Order, type Product, type Topping } from '@/domain/types';
+import { DINE_LABELS, type DeleteReason, type DineType, type Order, type Product } from '@/domain/types';
 import { pos } from '@/lib/pos';
 import { Splash, errorMessage } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
@@ -62,7 +62,7 @@ const QTY_BTN = 'flex h-[34px] w-[34px] shrink-0 md:h-9 md:w-9 items-center just
 /** Chờ ngần này sau lần sửa cuối mới tự lưu (gõ nhãn, bấm +/− liên tục chỉ ra một update_order). */
 const AUTOSAVE_MS = 800;
 
-type Dialog = { kind: 'toppings'; product: Product; initial: string[] } | { kind: 'delete' } | { kind: 'discard'; go: () => void } | null;
+type Dialog = { kind: 'delete' } | { kind: 'discard'; go: () => void } | null;
 
 /** Giỏ xong việc với đơn đang sửa ⇒ về đơn mới trống. */
 /** Vị trí cuộn thực đơn của một điểm bán. */
@@ -81,7 +81,7 @@ export interface OrderDone {
 }
 
 /**
- * Thực đơn + giỏ của màn Bán hàng (mục 4.2): tab điểm bán, combo (1 chạm), món → topping, Tại chỗ / Mang về / Ship (+ phí, địa chỉ), nhãn.
+ * Thực đơn + giỏ của màn Bán hàng (mục 4.2): danh sách món (1 chạm, không topping), Tại chỗ / Mang về / Ship (+ phí, địa chỉ), nhãn.
  * `orderId` = đơn đang chọn trong hàng đợi; null = đơn mới. Màn Bán hàng dựng lại component này mỗi khi đổi đơn đang chọn.
  * Điện thoại (Figma MS1 / MS2): chọn Ship không mở bàn phím; địa chỉ + khách nhập trong bảng riêng.
  * Nhân viên thấy giá nhưng không có ô nào để sửa giá hay giảm giá.
@@ -418,33 +418,16 @@ export function OrderEditor({
     if (i >= 0) setAnchor(i);
   }
 
-  /** Thêm món mới, hoặc thay dòng đang chọn (khách đổi món). */
-  /** `qty`: số phần chọn ở bảng topping (đổi món thì giữ số lượng dòng cũ, bỏ qua `qty`). */
-  function putProduct(p: Product, tops: Topping[], qty = 1) {
+  /** Bấm món ⇒ thêm thẳng một phần, không topping; đang chọn dòng (khách đổi món) ⇒ thay dòng đó. */
+  function onProduct(p: Product) {
     const target = swapLine?.id;
     edit((x) => {
-      if (target) return { ...x, items: replaceWithProduct(x.items, target, uuidv7(), p, tops, menuId) };
-      const items = addProduct(x.items, uuidv7(), p, tops, menuId, qty);
+      if (target) return { ...x, items: replaceWithProduct(x.items, target, uuidv7(), p, [], menuId) };
+      const items = addProduct(x.items, uuidv7(), p, [], menuId, 1);
       jumpTo(x.items, items);
       return { ...x, items };
     });
     setSwapId(null);
-  }
-
-  function onProduct(p: Product) {
-    if (selectableToppings(cat.toppings, menuId).length === 0) {
-      putProduct(p, []);
-    } else {
-      // Đổi topping của chính món đang chọn ⇒ bảng topping mở sẵn topping cũ.
-      const initial = swapLine && swapLine.product_id === p.id ? swapLine.toppings_snap.map((t) => t.id) : [];
-      setDialog({ kind: 'toppings', product: p, initial });
-    }
-  }
-
-  function addWithToppings(p: Product, toppingIds: string[], qty: number) {
-    const tops = toppingIds.map((id) => cat.toppings.find((t) => t.id === id)).filter((t): t is Topping => !!t);
-    putProduct(p, tops, qty);
-    setDialog(null);
   }
 
   /** Chạy một thao tác ghi (chặn bấm đúp: không bao giờ tạo hai đơn). */
@@ -925,18 +908,6 @@ export function OrderEditor({
         />
       )}
 
-      {dialog?.kind === 'toppings' && (
-        <ToppingSheet
-          product={dialog.product}
-          toppings={selectableToppings(cat.toppings, menuId, salesRank(cat.sales, 'topping'))}
-          initial={dialog.initial}
-          soldOut={soldOut}
-          swapping={!!swapLine}
-          onAdd={(ids, qty) => addWithToppings(dialog.product, ids, qty)}
-          onCancel={() => setDialog(null)}
-        />
-      )}
-
       {dialog?.kind === 'delete' && (
         <Sheet
           testId="delete-sheet"
@@ -989,99 +960,5 @@ export function OrderEditor({
         </Sheet>
       )}
     </div>
-  );
-}
-
-/** Nút −/+ dòng Số phần trong bảng topping: 44, bo 12; tắt ⇒ mờ. */
-const SHEET_QTY_BTN = (tone: string) => `inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-40 ${tone}`;
-
-function ToppingSheet({
-  product,
-  toppings,
-  initial,
-  soldOut,
-  swapping,
-  onAdd,
-  onCancel,
-}: {
-  product: Product;
-  toppings: Topping[];
-  initial: string[];
-  /** Topping đang hết: không chọn thêm được (đã có sẵn trong món đang đổi thì vẫn bỏ được). */
-  soldOut: SoldOutSet;
-  /** Đang đổi món ⇒ nút xác nhận thay dòng đã chọn chứ không thêm dòng mới, không có dòng Số phần (Figma SL3). */
-  swapping: boolean;
-  onAdd: (ids: string[], qty: number) => void;
-  onCancel: () => void;
-}) {
-  const [picked, setPicked] = useState<string[]>(() => initial.filter((id) => toppings.some((t) => t.id === id)));
-  const [qty, setQty] = useState(1);
-  const unit = product.price + toppings.filter((t) => picked.includes(t.id)).reduce((s, t) => s + t.price, 0);
-  const price = unit * (swapping ? 1 : qty);
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-  return (
-    <Sheet testId="topping-sheet" title={product.name} subtitle={`Chọn topping (có thể bỏ qua) · ${formatVnd(product.price)}`} onClose={onCancel}>
-      <div className="grid grid-cols-2 gap-2.5 md:gap-3">
-        {toppings.map((t) => {
-          const on = picked.includes(t.id);
-          const out = soldOut.topping(t.id);
-          return (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={on}
-              disabled={out && !on}
-              data-sold-out={out || undefined}
-              onClick={() => toggle(t.id)}
-              className="btn btn-choice min-h-[64px] justify-between gap-2 px-3.5 text-left md:min-h-[68px]"
-              data-testid={`topping-option-${t.id}`}
-            >
-              <span className="flex min-w-0 flex-col">
-                <span className={`truncate text-base md:text-[17px] ${out ? 'line-through' : ''}`}>{t.name}</span>
-                <span className="num text-sm font-normal opacity-80">{out ? 'Hết' : `+${formatVnd(t.price)}`}</span>
-              </span>
-              <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${on ? 'bg-brand-strong text-white' : 'border border-line-strong bg-surface'}`}>
-                {on && <Check className="h-4 w-4" strokeWidth={3} />}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {!swapping && (
-        <div className="flex items-center justify-between gap-3 border-t border-line pt-3" data-testid="topping-qty-row">
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-base font-semibold leading-5 text-[#111]">Số phần</span>
-            <span className="text-[13px] leading-4 text-[#888]">Cùng topping, thêm một lần</span>
-          </span>
-          <span className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              className={SHEET_QTY_BTN('bg-[#f3f3f3] text-[#111] hover:bg-[#e9e9e9]')}
-              disabled={qty <= 1}
-              onClick={() => setQty((q) => Math.max(1, q - 1))}
-              aria-label="Bớt một phần"
-              data-testid="topping-qty-minus"
-            >
-              <Minus aria-hidden className="h-[22px] w-[22px]" strokeWidth={2.2} />
-            </button>
-            <span className="num w-10 text-center text-lg font-bold leading-6 text-[#111]" data-testid="topping-qty">
-              {qty}
-            </span>
-            <button type="button" className={SHEET_QTY_BTN('bg-brand text-white hover:bg-brand-strong')} onClick={() => setQty((q) => q + 1)} aria-label="Thêm một phần" data-testid="topping-qty-plus">
-              <Plus aria-hidden className="h-[22px] w-[22px]" strokeWidth={2.2} />
-            </button>
-          </span>
-        </div>
-      )}
-      <div className="grid grid-cols-2 gap-3">
-        <button type="button" className="btn btn-secondary min-h-[52px]" onClick={onCancel} data-testid="topping-cancel">
-          Hủy
-        </button>
-        <button type="button" className="btn btn-primary min-h-[52px]" onClick={() => onAdd(picked, swapping ? 1 : qty)} data-testid="topping-add">
-          {swapping ? <ArrowLeftRight aria-hidden className="h-5 w-5" /> : <Plus aria-hidden className="h-5 w-5" />}
-          {swapping ? 'Đổi' : qty > 1 ? `Thêm ${qty}` : 'Thêm'} · {formatVnd(price)}
-        </button>
-      </div>
-    </Sheet>
   );
 }

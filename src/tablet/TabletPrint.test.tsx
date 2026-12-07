@@ -116,7 +116,6 @@ async function createOrder(productIds = [XOI_GA.id]) {
   const before = server.openOrders().length;
   for (const p of productIds) {
     click(`menu-product-${p}`);
-    click('topping-add');
   }
   await saveAndDeselect();
   await waitFor(() => expect(server.openOrders()).toHaveLength(before + 1));
@@ -152,7 +151,6 @@ describe('tablet in phiếu', () => {
     fireEvent.click(await screen.findByTestId(`queue-card-${o.id}`));
     expect(await screen.findByTestId('order-code')).toHaveTextContent(o.code);
     click(`menu-product-${XOI_XEO.id}`);
-    click('topping-add');
     click('order-deselect');
     await cartIsNew();
     await waitFor(() => expect(kinds()).toEqual(['kitchen:auto', 'kitchen:auto']));
@@ -213,7 +211,6 @@ describe('tablet in phiếu', () => {
     fireEvent.click(await screen.findByTestId(`queue-card-${o.id}`));
     expect(await screen.findByTestId('order-code')).toHaveTextContent(o.code);
     click(`menu-product-${XOI_XEO.id}`);
-    click('topping-add');
     click('order-deselect');
     await cartIsNew();
     await waitFor(() => expect(server.kinds).toContain('update_order'));

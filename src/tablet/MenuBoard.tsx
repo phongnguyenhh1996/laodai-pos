@@ -13,7 +13,7 @@ import { productImageSrc } from '@/lib/supabase';
 /**
  * Thực đơn dạng dòng (docs/plans/menu-dang-dong.md, Figma MD1–MD7 / MDP1–MDP6) của điểm bán đầu tiên của quầy
  * (không còn tab điểm bán, không hiện combo). Cột nhóm = tag món (tablet: cột dọc; điện thoại: hàng chip cuộn ngang),
- * hàng chip giá tự sinh từ giá các món trong nhóm. Topping chọn qua bảng chọn sau khi bấm món.
+ * hàng chip giá tự sinh từ giá các món trong nhóm. Bấm món ⇒ thêm thẳng vào giỏ (không chọn topping).
  *
  * Hết món (mục 4.8): món đang hết bị làm mờ, không bấm được. Nút "Báo hết món" bật chế độ đánh dấu:
  * bấm món / topping (dòng topping ở nhóm "Tất cả") để báo hết hoặc bán lại (theo điểm bán, chỉ trong hôm nay).

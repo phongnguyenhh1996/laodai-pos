@@ -132,7 +132,7 @@ Gọi món và sửa đơn nằm ngay trong màn **Bán hàng** (mục 4.3): th�
   - Rời đơn (bỏ chọn, chọn thẻ khác, sang màn khác): đơn đã lưu còn món ⇒ tự lưu rồi đi, không hỏi; đơn mới chưa lưu đã có món, hoặc đơn ship không lưu được (thiếu tiền trả shipper) ⇒ hỏi **"Bỏ thay đổi?"**.
   - Lưu / ra món đơn mới ⇒ thẻ đơn đó xuất hiện trong hàng đợi, giỏ về đơn mới trống. Thanh toán / xóa xong ⇒ toast, giỏ về đơn mới trống.
 - Thực đơn là của **điểm bán đầu tiên** của quầy (không có tab điểm bán; quầy nhiều điểm bán thì điểm sau không bán được từ máy đó, tới khi đơn giản hóa điểm bán / quầy). Đơn và hết món ghi theo điểm bán đó.
-- **Danh sách dòng món** (mục 4.10) lọc theo **nhóm** (tag món) + **chip giá** (mục 4.11) → bảng chọn **topping** (cộng giá). Màn bán **không hiện combo** (combo cũ trong đơn vẫn hiện ở giỏ / màn chủ).
+- **Danh sách dòng món** (mục 4.10) lọc theo **nhóm** (tag món) + **chip giá** (mục 4.11). **Bấm món ⇒ thêm thẳng 1 phần vào giỏ**, không có bảng chọn topping (khách thêm gì thì bấm thêm món khác). Đơn cũ có topping vẫn hiện topping ở giỏ / màn chủ. Màn bán **không hiện combo** (combo cũ trong đơn vẫn hiện ở giỏ / màn chủ).
 - Nút **Tại chỗ / Mang về** (mặc định: Xôi = Mang về, Cơm gà = Tại chỗ); ô **nhãn** ngắn hoặc số bàn (tùy chọn).
 - Nhân viên **thấy giá**, không sửa được giá; không có giảm giá.
 - **Ship**: địa chỉ và khách đều tùy chọn (Telegram báo khi tạo / đổi địa chỉ / đổi khách; chưa có địa chỉ ⇒ tin ghi "(chưa có địa chỉ)"). Đơn ship không có địa chỉ không xóa địa chỉ đã lưu của khách. Hàng nút **phí ship** +5k · +10k · +15k · +20k (bấm lại mức đang chọn = bỏ phí); phí cộng vào tổng đơn. Đổi sang Tại chỗ / Mang về ⇒ bỏ địa chỉ, khách và phí. Server kiểm `tổng = tiền món + phí ship` (`total_mismatch`), phí sai mức ⇒ `bad_ship_fee`.
@@ -186,7 +186,7 @@ Chủ cũng **xóa được đơn** ở màn chi tiết đơn (mọi trạng th�
 ### 4.8 Hết món
 - Màn đơn có nút **"Báo hết món"** → chế độ đánh dấu: bấm món hoặc topping để báo **hết** / **bán lại**. Bấm **Xong** để về bán tiếp.
 - Hết món tính **theo điểm bán đang chọn** (Xôi A hết xôi gấc thì Xôi B vẫn bán) và **chỉ trong ngày kinh doanh** (giờ VN): sang ngày mới thì tự bán lại, không cần ai bỏ.
-- Món hết: mờ, gạch tên, nhãn **"Hết"**, không bấm được. Combo có món chính hoặc topping đang hết cũng bị khóa. Topping hết không chọn thêm được trong bảng topping.
+- Món hết: mờ, gạch tên, nhãn **"Hết"**, không bấm được. Combo có món chính hoặc topping đang hết cũng bị khóa. Màn bán không chọn topping; báo hết topping vẫn giữ (dòng topping ở nhóm "Tất cả" khi đang báo hết món).
 - Cần ca đang mở. Ghi qua `sync_push` (`set_sold_out`), mọi máy cập nhật ngay qua `live_pulse`. Tablet đọc bằng RPC `sold_out_today()` (chỉ điểm bán của quầy mình).
 - Server **không chặn** đơn có món đang hết (máy khác có thể vừa báo hết lúc nhân viên đang bấm đơn). Chỉ khóa trên giao diện.
 - Báo hết / bán lại ghi `audit_log` (kèm tên nhân viên, điểm bán), xem ở Nhật ký, lọc "Hết món". Không báo Telegram.
@@ -307,7 +307,7 @@ Mỗi tin có link mở thẳng chi tiết trong app chủ.
 
 In ấn (mục 12): icon trạng thái máy in trên header màn Bán hàng (bấm ⇒ chi tiết + "Kết nối lại"), nút "In lại phiếu bếp" trong giỏ khi đang chọn đơn, in lỗi ⇒ toast đỏ.
 
-Thiết kế: nút ≥ 56px, chữ to, tối đa 6 chạm cho một đơn món + một topping trả đủ tiền mặt, hiện trạng thái kết nối (đã kết nối / đang kết nối / mất kết nối; mất kết nối thì có dải báo đỏ mỏng, không dùng toast vì là trạng thái kéo dài).
+Thiết kế: nút ≥ 56px, chữ to, tối đa 4 chạm cho một đơn một món trả đủ tiền mặt, hiện trạng thái kết nối (đã kết nối / đang kết nối / mất kết nối; mất kết nối thì có dải báo đỏ mỏng, không dùng toast vì là trạng thái kéo dài).
 
 ### Chế độ chủ (vào bằng mật khẩu chủ trên bất kỳ máy nào đã chọn quầy; giao diện tối ưu cho điện thoại)
 1. **Tổng quan** (realtime): doanh thu hôm nay theo điểm; các ca đang mở; đơn đang chờ lâu.
@@ -463,7 +463,7 @@ Mỗi kịch bản bắt đầu bằng `cy.task('db:reset')` để reset và see
 
 **C. Bán hàng**
 
-10. Bấm món → chọn một topping → Thêm, rồi thanh toán tiền mặt "đủ tiền" (Thanh toán → Đủ tiền → Hoàn tất đơn): tối đa 6 chạm từ màn Bán hàng đến lúc xong đơn.
+10. Bấm món (thêm thẳng, không bảng topping), rồi thanh toán tiền mặt "đủ tiền" (Thanh toán → Đủ tiền → Hoàn tất đơn): tối đa 4 chạm từ màn Bán hàng đến lúc xong đơn.
 11. Món + 2 topping, mang về: tổng tiền đúng, nút Tại chỗ/Mang về mặc định đúng theo điểm bán.
 12. Chuyển tab Xôi ↔ Cơm gà trong cùng ca: đơn được gắn nhãn điểm bán đúng.
 13. Nhân viên không có ô nào để sửa giá hay giảm giá.

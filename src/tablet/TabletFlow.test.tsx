@@ -9,7 +9,7 @@ import { App } from '@/app/App';
 import { CHA, COMBO_XOI_FULL, COM_GA, TRUNG, XOI_GA, XOI_XEO } from '@/domain/fixtures';
 import { dayTime } from '@/domain/time';
 import { Pos, TabletStore } from '@/pos';
-import { activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
+import { CATALOG, activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
 
 const tid = (id: string) => screen.getByTestId(id);
 const click = (id: string) => fireEvent.click(tid(id));
@@ -72,16 +72,16 @@ function nav(id: string) {
   click(id);
 }
 
-/** Thêm món + topping qua bảng chọn topping. */
-function addProduct(productId: string, toppingIds: string[] = []) {
+/** Bấm món ⇒ thêm thẳng 1 phần (không có bảng topping). */
+function addProduct(productId: string) {
   click(`menu-product-${productId}`);
-  for (const t of toppingIds) click(`topping-option-${t}`);
-  click('topping-add');
 }
 
-/** Xôi gà + trứng + chả (39.000): thay cho combo "Xôi gà full" (màn bán không còn combo). */
+/** Món 39.000 chỉ có trong test này (thay "Xôi gà + trứng + chả": màn bán không còn chọn topping). */
+const XOI_FULL = { ...XOI_GA, id: 'xoi-full', name: 'Xôi gà full', price: 39_000, sort: 4 };
+
 function addXoiFull() {
-  addProduct(XOI_GA.id, [TRUNG.id, CHA.id]);
+  addProduct(XOI_FULL.id);
 }
 
 const cards = () => screen.queryAllByTestId(/^queue-card-/);
@@ -99,7 +99,7 @@ function asTablet(): () => void {
 }
 
 beforeEach(() => {
-  useFakeServer();
+  useFakeServer({ ...CATALOG, products: [...CATALOG.products, XOI_FULL] });
 });
 
 afterEach(() => {
@@ -139,11 +139,11 @@ describe('mở ca', () => {
 });
 
 describe('tạo đơn & thanh toán', () => {
-  it('C10: món + 2 topping + thu đủ tiền mặt (Thanh toán → Đủ tiền → Hoàn tất đơn) = 7 chạm từ màn Bán hàng đến lúc xong đơn', async () => {
+  it('C10: bấm món (thêm thẳng) + thu đủ tiền mặt (Thanh toán → Đủ tiền → Hoàn tất đơn) = 4 chạm từ màn Bán hàng đến lúc xong đơn', async () => {
     await startShift();
     await screen.findByTestId(`menu-product-${XOI_GA.id}`);
-    addXoiFull(); // 1–4
-    payExact(); // 5–7
+    addXoiFull(); // 1
+    payExact(); // 2–4
     expect(await screen.findByTestId('toast')).toHaveTextContent('Đã thu 39.000');
     expect(cards()).toHaveLength(0);
     expect(server.kinds).toEqual(['open_shift', 'create_order', 'pay_order']);
@@ -151,24 +151,24 @@ describe('tạo đơn & thanh toán', () => {
     expect(pay).toMatchObject({ method: 'cash', cash_given: 39_000, total: 39_000 });
   });
 
-  it('C11: món + 2 topping mang về: tổng đúng; Xôi mặc định Mang về', async () => {
+  it('C11: bấm món ⇒ thêm thẳng 1 phần, không topping, không mở bảng chọn; Xôi mặc định Mang về', async () => {
     await startShift();
     await newOrder();
     expect(tid('order-dine-takeaway')).toHaveAttribute('aria-pressed', 'true');
-    addProduct(XOI_GA.id, [TRUNG.id, CHA.id]);
-    expect(tid('order-total')).toHaveTextContent('39.000');
+    addProduct(XOI_GA.id);
+    expect(screen.queryByTestId('topping-sheet')).toBeNull();
+    expect(tid('order-total')).toHaveTextContent('25.000');
     await createOrder();
     const [o] = server.openOrders();
-    expect(o).toMatchObject({ point_id: 'xoi-a', dine_type: 'takeaway', total: 39_000 });
-    expect(o.items[0].toppings_snap.map((t) => t.id)).toEqual([TRUNG.id, CHA.id]);
-
+    expect(o).toMatchObject({ point_id: 'xoi-a', dine_type: 'takeaway', total: 25_000 });
+    expect(o.items[0]).toMatchObject({ product_id: XOI_GA.id, qty: 1, toppings_snap: [] });
   });
 
   it('đơn ship: chọn Ship mà chưa có địa chỉ ⇒ tự mở Bảng giao hàng; địa chỉ không bắt buộc', async () => {
     await startShift();
     await newOrder();
     expect(screen.queryByTestId('order-ship-details')).toBeNull();
-    addProduct(XOI_GA.id, [TRUNG.id]);
+    addProduct(XOI_GA.id);
     click('order-dine-delivery');
     expect(tid('order-dine-delivery')).toHaveAttribute('aria-pressed', 'true');
     expect(tid('ship-sheet')).toBeInTheDocument();
@@ -197,7 +197,7 @@ describe('tạo đơn & thanh toán', () => {
   it('đơn ship chọn khách có sẵn (như Thu nợ): điền sẵn địa chỉ, khách hiện trên thẻ, ghi nợ chọn sẵn khách đó', async () => {
     await startShift();
     await newOrder();
-    addProduct(XOI_GA.id, []);
+    addProduct(XOI_GA.id);
     click('order-dine-delivery'); // chưa có địa chỉ ⇒ Bảng giao hàng tự mở
     fireEvent.change(tid('ship-customer-search'), { target: { value: 'hoa' } });
     click('customer-suggest-c-hoa');
@@ -224,7 +224,7 @@ describe('tạo đơn & thanh toán', () => {
   it('đơn ship thêm khách mới (tên + SĐT): server tạo khách cùng đơn, lưu địa chỉ; trả tiền mặt vẫn giữ khách', async () => {
     await startShift();
     await newOrder();
-    addProduct(XOI_GA.id, []);
+    addProduct(XOI_GA.id);
     click('order-dine-delivery'); // chưa có địa chỉ ⇒ Bảng giao hàng tự mở
     fireEvent.change(tid('ship-customer-search'), { target: { value: '0912 345 678' } });
     click('ship-customer-new');
@@ -248,7 +248,7 @@ describe('tạo đơn & thanh toán', () => {
   it('đơn ship gõ tên không khớp khách nào, nhập địa chỉ rồi bấm Xong ⇒ tự thêm khách mới theo tên đó', async () => {
     await startShift();
     await newOrder();
-    addProduct(XOI_GA.id, []);
+    addProduct(XOI_GA.id);
     click('order-dine-delivery');
     fireEvent.change(tid('ship-customer-search'), { target: { value: ' Chị Lan ' } });
     expect(tid('ship-customer-new')).toBeInTheDocument(); // không bấm
@@ -265,7 +265,7 @@ describe('tạo đơn & thanh toán', () => {
   it('bấm Xong khi ô tìm khách khớp khách có sẵn hoặc chỉ là SĐT ⇒ không tự thêm khách', async () => {
     await startShift();
     await newOrder();
-    addProduct(XOI_GA.id, []);
+    addProduct(XOI_GA.id);
     click('order-dine-delivery');
     fireEvent.change(tid('ship-customer-search'), { target: { value: 'hoa' } });
     fireEvent.change(tid('order-address'), { target: { value: '7 Pasteur' } });
@@ -281,7 +281,7 @@ describe('tạo đơn & thanh toán', () => {
   it('đổi từ Ship về Mang về: bỏ địa chỉ', async () => {
     await startShift();
     await newOrder();
-    addProduct(XOI_GA.id, []);
+    addProduct(XOI_GA.id);
     click('order-dine-delivery'); // chưa có địa chỉ ⇒ Bảng giao hàng tự mở
     fireEvent.change(tid('order-address'), { target: { value: '12 Lê Lợi' } });
     click('ship-sheet-done');
@@ -459,72 +459,25 @@ describe('tạo đơn & thanh toán', () => {
     expect(take.payload).toMatchObject({ order: { dine_type: 'takeaway', ship_mode: 'shop', ship_payout: 0, ship_fee: 0, total: 15_000 } });
   });
 
-  it('bảng topping: Hủy thì không thêm gì; bấm món 2 lần cùng topping ⇒ 1 dòng số lượng 2', async () => {
+  it('bấm món 2 lần ⇒ 1 dòng số lượng 2; thẻ món có − số + đổi dòng cuối của món', async () => {
     await startShift();
     await newOrder();
-    click(`menu-product-${XOI_GA.id}`);
-    expect(tid('topping-add')).toHaveTextContent('25.000');
-    click(`topping-option-${TRUNG.id}`);
-    expect(tid('topping-add')).toHaveTextContent('31.000');
-    click(`topping-option-${TRUNG.id}`); // bỏ chọn
-    click('topping-cancel');
-    expect(screen.queryAllByTestId(/^cart-line-[^-]+$/)).toHaveLength(0);
     addProduct(XOI_GA.id);
     addProduct(XOI_GA.id);
-    const lines = within(tid('cart-lines')).getAllByRole('listitem');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toHaveTextContent('2');
-    expect(tid('order-total')).toHaveTextContent('50.000');
-  });
-
-  it('bảng topping chọn số phần: Thêm 3 ⇒ 1 dòng số lượng 3; thẻ món có − số + đổi dòng cuối của món', async () => {
-    await startShift();
-    await newOrder();
-    click(`menu-product-${XOI_GA.id}`);
-    expect(tid('topping-qty')).toHaveTextContent('1');
-    expect(tid('topping-qty-minus')).toBeDisabled();
-    click(`topping-option-${TRUNG.id}`);
-    click('topping-qty-plus');
-    click('topping-qty-plus');
-    expect(tid('topping-add')).toHaveTextContent('Thêm 3 · 93.000');
-    click('topping-qty-minus');
-    click('topping-qty-plus');
-    click('topping-add');
     const lines = () => within(tid('cart-lines')).getAllByRole('listitem');
     expect(lines()).toHaveLength(1);
-    expect(within(lines()[0]).getByTestId(/-qty$/)).toHaveTextContent('3');
-    expect(tid('order-total')).toHaveTextContent('93.000');
+    expect(within(lines()[0]).getByTestId(/-qty$/)).toHaveTextContent('2');
+    expect(tid('order-total')).toHaveTextContent('50.000');
 
-    // Thẻ món: − số + thay chấm số lượng; + thêm một phần giống dòng cuối (không mở bảng topping).
     const tile = `menu-product-${XOI_GA.id}`;
-    expect(tid(`${tile}-qty`)).toHaveTextContent('3');
+    expect(tid(`${tile}-qty`)).toHaveTextContent('2');
     click(`${tile}-plus`);
-    expect(screen.queryByTestId('topping-sheet')).toBeNull();
-    expect(tid(`${tile}-qty`)).toHaveTextContent('4');
-    expect(tid('order-total')).toHaveTextContent('124.000');
-
-    // Thêm dòng không topping ⇒ − bớt ở dòng đó (dòng cuối), về 0 thì bỏ dòng.
-    addProduct(XOI_GA.id);
-    expect(lines()).toHaveLength(2);
-    expect(tid(`${tile}-qty`)).toHaveTextContent('5');
-    click(`${tile}-minus`);
-    expect(lines()).toHaveLength(1);
-    expect(within(lines()[0]).getByTestId(/-qty$/)).toHaveTextContent('4');
-    for (let i = 0; i < 4; i++) click(`${tile}-minus`);
+    expect(tid(`${tile}-qty`)).toHaveTextContent('3');
+    expect(tid('order-total')).toHaveTextContent('75.000');
+    for (let i = 0; i < 3; i++) click(`${tile}-minus`);
     expect(screen.queryByTestId(`${tile}-qty`)).toBeNull();
     expect(screen.queryByTestId(`${tile}-minus`)).toBeNull();
     await cartIsNew();
-  });
-
-  it('đổi món: bảng topping không có dòng Số phần, giữ số lượng dòng cũ', async () => {
-    await startShift();
-    await newOrder();
-    addProduct(XOI_XEO.id);
-    const line = within(tid('cart-lines')).getAllByRole('listitem')[0];
-    fireEvent.click(within(line).getByTestId(/-pick$/));
-    click(`menu-product-${XOI_GA.id}`);
-    expect(screen.queryByTestId('topping-qty-row')).toBeNull();
-    expect(tid('topping-add')).toHaveTextContent('Đổi');
   });
 
   it('C12: không còn tab điểm bán: màn bán dùng điểm bán đầu tiên của quầy, không hiện món của điểm bán khác', async () => {
@@ -889,30 +842,20 @@ describe('hàng đợi', () => {
     click('swap-cancel');
     expect(screen.queryByTestId('swap-banner')).not.toBeInTheDocument();
 
-    // 2× Xôi gà ⇒ 2× Xôi gà (Trứng): bảng topping ghi "Đổi", dòng giữ vị trí và số lượng
+    // 2× Xôi gà ⇒ 2× Xôi gà full: bấm món là đổi ngay (không bảng topping), dòng giữ vị trí và số lượng
     click(`cart-line-${ga.id}-pick`);
-    click(`menu-product-${XOI_GA.id}`);
-    expect(tid('topping-add')).toHaveTextContent('Đổi');
-    click(`topping-option-${TRUNG.id}`);
-    click('topping-add');
+    addXoiFull();
+    expect(screen.queryByTestId('topping-sheet')).toBeNull();
     expect(screen.queryByTestId('swap-banner')).not.toBeInTheDocument();
     let lines = within(tid('cart-lines')).getAllByRole('listitem');
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toHaveTextContent('Xôi gà+ Trứng'); // topping là dòng phụ dưới tên
+    expect(lines[0]).toHaveTextContent('Xôi gà full');
     expect(within(lines[0]).getByTestId(/-qty$/)).toHaveTextContent('2');
-    expect(tid('order-total')).toHaveTextContent('77.000'); // 2 × 31.000 + 15.000
+    expect(tid('order-total')).toHaveTextContent('93.000'); // 2 × 39.000 + 15.000
 
-    // Đổi topping lần nữa: bảng topping mở sẵn topping cũ
-    fireEvent.click(within(lines[0]).getByTestId(/-pick$/));
-    click(`menu-product-${XOI_GA.id}`);
-    expect(tid(`topping-option-${TRUNG.id}`)).toHaveAttribute('aria-pressed', 'true');
-    click('topping-cancel');
-    expect(tid('swap-banner')).toBeInTheDocument(); // hủy bảng topping vẫn đang chọn dòng
-    click('swap-cancel');
-
-    // Xôi xéo ⇒ Xôi gà + trứng + chả
+    // Xôi xéo (dòng 2) ⇒ Xôi gà
     click(`cart-line-${xeo.id}-pick`);
-    addXoiFull();
+    addProduct(XOI_GA.id);
     lines = within(tid('cart-lines')).getAllByRole('listitem');
     expect(lines).toHaveLength(2);
     expect(screen.queryByTestId(`cart-line-${xeo.id}`)).not.toBeInTheDocument();
@@ -922,10 +865,10 @@ describe('hàng đợi', () => {
     expect(server.kinds).toEqual(['open_shift', 'create_order', 'update_order']);
     const saved = server.order(o.id);
     expect(saved?.items.map((i) => [i.product_id, i.qty])).toEqual([
-      [XOI_GA.id, 2],
-      [COMBO_XOI_FULL.product_id, 1],
+      [XOI_FULL.id, 2],
+      [XOI_GA.id, 1],
     ]);
-    expect(saved?.items[0].toppings_snap.map((t) => t.id)).toEqual([TRUNG.id]);
+    expect(saved?.items.every((i) => i.toppings_snap.length === 0)).toBe(true);
   });
 
   it('đơn đã lưu bị bớt hết món ⇒ không tự lưu đơn trống, về thì hỏi bỏ thay đổi', async () => {
