@@ -167,3 +167,9 @@ export async function saveOwnerEdit(client: SupabaseClient, orderId: string, pay
   });
   if (error) throw new OrdersError(`Không lưu được: ${error.message}`);
 }
+
+/** Chủ xóa đơn (mọi trạng thái trừ đã xóa). Đơn của ca đã đóng ⇒ server tính lại đối soát; Telegram được báo. */
+export async function deleteOrderAsOwner(client: SupabaseClient, orderId: string, reason: DeleteReason): Promise<void> {
+  const { error } = await client.rpc('owner_delete_order', { p_order: orderId, p_reason: reason });
+  if (error) throw new OrdersError(`Không xóa được đơn: ${error.message}`);
+}

@@ -101,7 +101,20 @@ export type Notification =
   | { kind: 'owner_mode'; payload: Base & { tablet_name: string } }
   | { kind: 'shift_open'; payload: Base & ShiftCtx }
   | { kind: 'shift_close'; payload: Base & ShiftCtx & { reconcile: StoredReconcile; adjusted: boolean } }
-  | { kind: 'order_deleted'; payload: Base & ShiftCtx & { order: OrderSnap; reason: string; was_served: boolean } }
+  | {
+      kind: 'order_deleted';
+      payload: Base &
+        ShiftCtx & {
+          order: OrderSnap;
+          reason: string;
+          was_served: boolean;
+          /** Thiếu ⇒ nhân viên xóa (tin cũ). */
+          actor?: 'staff' | 'owner';
+          was_paid?: boolean;
+          /** Chủ xóa đơn thuộc ca đã đóng ⇒ đối soát trước / sau theo từng ca. */
+          recalculated?: { before: Record<string, StoredReconcile>; after: Record<string, StoredReconcile> } | null;
+        };
+    }
   | {
       kind: 'delivery_order';
       payload: Base &
@@ -341,12 +354,15 @@ export function formatNotification(n: Notification, opts: FormatOptions): string
     case 'order_deleted': {
       const q = n.payload;
       lines = [
-        `🗑 Xóa đơn ${q.order.code} – ${who(q)}`,
+        q.actor === 'owner' ? `🗑 Chủ xóa đơn ${q.order.code} – ${q.tablet_name ?? ''}` : `🗑 Xóa đơn ${q.order.code} – ${who(q)}`,
         `Lý do: ${REASONS[q.reason] ?? q.reason}`,
-        `Trạng thái lúc xóa: ${q.was_served ? '⚠️ ĐÃ RA MÓN' : 'chưa ra món'}`,
+        `Trạng thái lúc xóa: ${q.was_paid ? '⚠️ ĐÃ THANH TOÁN' : q.was_served ? '⚠️ ĐÃ RA MÓN' : 'chưa ra món'}`,
         ...q.order.items.map(itemLine),
         `Tổng: ${vnd(q.order.total)}`,
       ];
+      for (const sid of Object.keys(q.recalculated?.after ?? {})) {
+        lines.push(`Ca đã đóng → đã tính lại: tiền mặt ${signed(q.recalculated!.before[sid]?.cash.diff)} → ${signed(q.recalculated!.after[sid].cash.diff)}`);
+      }
       link = `${app}/owner/orders/${q.order.id}`;
       break;
     }

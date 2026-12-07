@@ -11,6 +11,7 @@ import { AuditFlags, actor, day, useLog, useNames, when } from '../log/LogPages'
 import { loadLog, loadOrderDetail, loadOrderPrints, type LogNames, type OrderDetail, type OrderPrintRow } from '../log/api';
 import { actionVisual } from '../log/visual';
 import { useOwner } from '../OwnerContext';
+import { deleteOrderAsOwner } from './api';
 import { Chip, OwnerLayout } from '../OwnerLayout';
 import { RemotePrint, shownStatus } from '../print/RemotePrint';
 import { KV, Section, TONE, btn, card, type Tone } from '../ui';
@@ -58,6 +59,8 @@ export function OrderDetailPage() {
   const names = useNames();
   const [order, setOrder] = useState<OrderDetail | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  /** Tăng sau khi xóa đơn ⇒ tải lại đơn và nhật ký. */
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     let alive = true;
     loadOrderDetail(client, orderId)
@@ -66,9 +69,9 @@ export function OrderDetailPage() {
     return () => {
       alive = false;
     };
-  }, [client, orderId]);
+  }, [client, orderId, version]);
   const load = useCallback((after?: AuditEntry) => loadLog(client, { entityId: orderId }, after), [client, orderId]);
-  const log = useLog(orderId, load);
+  const log = useLog(`${orderId}:${version}`, load);
 
   const o = order;
   const meta = o ? [o.point_name, o.tablet_name, DINE_LABELS[o.dine_type], o.label].filter(Boolean).join(' · ') : undefined;
@@ -102,6 +105,7 @@ export function OrderDetailPage() {
           <div className="flex flex-col gap-3.5 md:gap-4">
             <InfoCard o={o} meta={meta!} />
             <TimesCard o={o} />
+            {o.status !== 'deleted' && <DeleteCard o={o} onDeleted={() => setVersion((v) => v + 1)} />}
           </div>
           <div className="flex flex-col gap-3.5 md:gap-4">
             {o.status !== 'deleted' && <PrintCard o={o} />}
@@ -229,6 +233,60 @@ function TimesCard({ o }: { o: OrderDetail }) {
           </Link>
         )}
       </div>
+    </Section>
+  );
+}
+
+const DELETE_REASONS = (['mistake', 'customer_left', 'customer_changed', 'other'] as const).map((id) => ({ id, label: DELETE_REASON_LABELS[id] }));
+
+/** Chủ xóa đơn: chọn lý do 1 chạm như ở tablet. Đơn đã thanh toán ⇒ báo trước là doanh thu / đối soát sẽ đổi. */
+function DeleteCard({ o, onDeleted }: { o: OrderDetail; onDeleted: () => void }) {
+  const { client } = useOwner();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async (reason: DeleteReason) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteOrderAsOwner(client, o.id, reason);
+      setOpen(false);
+      onDeleted();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!open) {
+    return (
+      <button type="button" className={btn('outline', 'w-full text-[#b42318]')} onClick={() => setOpen(true)} data-testid="order-delete">
+        <Trash2 aria-hidden className="h-4 w-4" />
+        Xóa đơn
+      </button>
+    );
+  }
+  return (
+    <Section
+      title="Xóa đơn"
+      subtitle={
+        o.status === 'paid'
+          ? 'Đơn đã thanh toán: doanh thu, nợ của khách và đối soát ca (ca đã đóng sẽ được tính lại) sẽ bỏ đơn này.'
+          : 'Chọn lý do. Telegram sẽ được báo.'
+      }
+      testId="order-delete-sheet"
+    >
+      <div className="grid grid-cols-2 gap-2.5">
+        {DELETE_REASONS.map((r) => (
+          <button key={r.id} type="button" className={btn('danger')} disabled={busy} onClick={() => void remove(r.id)} data-testid={`order-delete-reason-${r.id}`}>
+            {r.label}
+          </button>
+        ))}
+      </div>
+      <ErrorText testId="order-delete-error">{error}</ErrorText>
+      <button type="button" className={btn('outline', 'w-full')} disabled={busy} onClick={() => setOpen(false)} data-testid="order-delete-cancel">
+        Không xóa
+      </button>
     </Section>
   );
 }

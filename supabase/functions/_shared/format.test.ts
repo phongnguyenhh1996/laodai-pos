@@ -129,6 +129,22 @@ describe('định dạng Telegram', () => {
     expect(msg).toContain('Hộp: dùng 118 / theo đơn 112 → +6');
   });
 
+  it('chủ xóa đơn đã thanh toán của ca đã đóng: ghi (chủ), đã thanh toán và dòng tính lại', () => {
+    const msg = formatNotification(
+      {
+        kind: 'order_deleted',
+        payload: {
+          ...base, ...ctx, order: { ...order, status: 'paid' }, reason: 'mistake', was_served: true, actor: 'owner', was_paid: true,
+          recalculated: { before: { s1: rec }, after: { s1: { ...rec, cash: { expected: 2_038_000, counted: 2_080_000, diff: 42_000 } } } },
+        },
+      },
+      opts,
+    );
+    expect(msg).toContain('🗑 Chủ xóa đơn');
+    expect(msg).toContain('ĐÃ THANH TOÁN');
+    expect(msg).toContain('Ca đã đóng → đã tính lại: tiền mặt −20.000 → +42.000');
+  });
+
   it('thao tác lúc offline hiện cả thời điểm thực hiện và đồng bộ', () => {
     const online = formatNotification({ kind: 'shift_open', payload: { ...base, ...ctx } }, opts);
     expect(online).not.toContain('Đồng bộ');

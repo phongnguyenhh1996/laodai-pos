@@ -187,6 +187,31 @@ describe('G. Chủ', () => {
     });
   });
 
+  it('Chủ xóa đơn đã thanh toán của ca đã đóng ⇒ đơn thành Đã xóa, ca tính lại, Telegram nhận tin', () => {
+    cy.task('sim:openShift', { tablet: 'A', staff: 'Lan' });
+    cy.task<Sold>('sim:sell', { tablet: 'A', product: 'xoiGa', qty: 2, method: 'cash' }).then((big) => {
+      cy.task<string>('sim:close', { tablet: 'A', boxes: 198, plates: 60, cash: 550_000 }).then((shiftId) => {
+        cy.loginOwner();
+        cy.ownerVisit(`/owner/orders/${big.id}`);
+        cy.get(tid('order-delete')).click();
+        cy.get(tid('order-delete-sheet')).should('contain.text', 'Đơn đã thanh toán');
+        cy.get(tid('order-delete-cancel')).click();
+        cy.get(tid('order-delete-sheet')).should('not.exist');
+        cy.get(tid('order-delete')).click();
+        cy.get(tid('order-delete-reason-mistake')).click();
+
+        cy.get(tid('order-detail-status')).should('have.text', 'Đã xóa');
+        cy.get(tid('order-delete')).should('not.exist');
+        cy.get('[data-testid=log-row][data-action=order_delete]').should('have.length', 1);
+        cy.telegramWaitFor(`Chủ xóa đơn ${big.code}`).then((m) => {
+          expect(m.text).to.contain('ĐÃ THANH TOÁN');
+          expect(m.text).to.contain('Ca đã đóng → đã tính lại: tiền mặt 0 → +50.000');
+        });
+        cy.task('db:reconcile', shiftId).its('cash').should('deep.equal', { expected: 500_000, counted: 550_000, diff: 50_000 });
+      });
+    });
+  });
+
   it('G34: dashboard realtime: tablet thanh toán ⇒ doanh thu trên điện thoại chủ tăng, không cần reload', () => {
     cy.task('sim:openShift', { tablet: 'A', staff: 'Lan' });
     cy.loginOwner();
