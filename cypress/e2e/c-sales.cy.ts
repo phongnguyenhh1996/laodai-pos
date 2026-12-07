@@ -1,4 +1,5 @@
 import { SEED } from '../../tests/support/seed-ids';
+import type { SetItemKey } from '../support/commands';
 
 // C. Bán hàng (mục 10.4), bước 5.
 
@@ -27,10 +28,10 @@ interface DbOrder {
 const serverOrders = () => cy.task<DbOrder[]>('db:orders', 'A');
 const cards = (group?: 'serve' | 'pay') => cy.get(`[data-testid^=queue-card-]${group ? `[data-group=${group}]` : ''}`);
 
-/** Đơn chỉ có một combo, lưu vào hàng đợi (giỏ về đơn mới trống). */
-function comboOrder(combo: keyof typeof SEED.combos, label?: string) {
+/** Đơn chỉ có một món + topping, lưu vào hàng đợi (giỏ về đơn mới trống). */
+function comboOrder(item: SetItemKey, label?: string) {
   cy.newOrder();
-  cy.get(tid(`menu-combo-${SEED.combos[combo]}`)).click();
+  cy.addSet(item);
   if (label) {
     // Điện thoại: ô nhãn nằm trong giỏ thu gọn ⇒ mở giỏ trước.
     cy.get(tid('cart-toggle')).then(($t) => {
@@ -61,14 +62,14 @@ describe('C. Bán hàng', () => {
   });
 
   for (const vp of VIEWPORTS) {
-    it(`C10 (${vp.name}): combo 1 chạm rồi Thanh toán → Đủ tiền → Hoàn tất đơn: 4 chạm từ màn Bán hàng đến lúc xong đơn`, () => {
+    it(`C10 (${vp.name}): món + topping (3 chạm) rồi Thanh toán → Đủ tiền → Hoàn tất đơn: 6 chạm từ màn Bán hàng đến lúc xong đơn`, () => {
       cy.viewport(vp.w, vp.h);
       cy.openShift('Lan');
       cy.newOrder(); // màn Bán hàng: giỏ sẵn là đơn mới, không cần chạm
-      cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click(); // 1
-      cy.get(tid('order-pay')).should('contain.text', '31.000').click(); // 2
-      cy.get(tid('cash-exact')).click(); // 3
-      cy.get(tid('pay-confirm')).click(); // 4
+      cy.addSet('xoiGaTrung'); // 1–3
+      cy.get(tid('order-pay')).should('contain.text', '31.000').click(); // 4
+      cy.get(tid('cash-exact')).click(); // 5
+      cy.get(tid('pay-confirm')).click(); // 6
       cy.get(tid('toast')).should('contain.text', '31.000');
       cy.get('[data-testid^=queue-card-]').should('not.exist');
       cy.newOrder();
@@ -87,7 +88,7 @@ describe('C. Bán hàng', () => {
   it('C11: món + 2 topping, mang về: tổng tiền đúng; Tại chỗ / Mang về mặc định đúng theo điểm bán', () => {
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`point-tab-${SEED.points.xoiA}`)).should('have.attr', 'aria-selected', 'true');
+    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.xoiA);
     cy.get(tid('order-dine-takeaway')).should('have.attr', 'aria-pressed', 'true'); // Xôi = Mang về
     cy.get(tid(`menu-product-${SEED.products.xoiXeo}`)).click();
     cy.get(tid(`topping-option-${SEED.toppings.cha}`)).click();
@@ -95,11 +96,10 @@ describe('C. Bán hàng', () => {
     cy.get(tid('topping-add')).should('contain.text', '28.000').click(); // 15.000 + 8.000 + 5.000
     cy.get(tid('order-total')).should('have.text', '28.000');
 
-    cy.get(tid(`point-tab-${SEED.points.com}`)).should('be.disabled'); // đơn xôi không chuyển sang menu cơm
     cy.createOrderAndDeselect();
 
     cy.newOrder();
-    cy.get(tid(`point-tab-${SEED.points.com}`)).click();
+    cy.setTabletPoints('A', ['com']); // quầy chỉ còn điểm Cơm gà
     cy.get(tid('order-dine-dinein')).should('have.attr', 'aria-pressed', 'true'); // Cơm gà = Tại chỗ
 
     cy.waitLive();
@@ -110,21 +110,16 @@ describe('C. Bán hàng', () => {
     });
   });
 
-  it('C12: chuyển tab Xôi ↔ Cơm gà trong cùng ca: đơn được gắn nhãn điểm bán đúng', () => {
+  it('C12: không còn tab điểm bán: quầy nhiều điểm bán bán theo điểm đầu tiên; chủ đổi điểm bán của quầy ⇒ đơn mới gắn đúng điểm bán', () => {
     cy.openShift('Lan');
-    // Đơn xôi
+    cy.get('[role=tab]').should('not.exist');
+    cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('not.exist'); // quầy A có Xôi A + Cơm gà: chỉ bán Xôi A
+    cy.get('[data-testid^=menu-combo-]').should('not.exist');
     comboOrder('xoiGaTrung');
-    // Chuyển sang Cơm gà, bán một đơn
-    cy.newOrder();
-    cy.get(tid(`point-tab-${SEED.points.com}`)).click();
-    cy.get(tid(`menu-combo-${SEED.combos.comGaCanh}`)).click();
-    cy.createOrderAndDeselect();
-    // Đơn kế tiếp mở đúng tab đang bán (Cơm gà); quay lại Xôi
-    cy.newOrder();
-    cy.get(tid(`point-tab-${SEED.points.com}`)).should('have.attr', 'aria-selected', 'true');
-    cy.get(tid(`point-tab-${SEED.points.xoiA}`)).click();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiXeoChaRuoc}`)).click();
-    cy.createOrder();
+    cy.setTabletPoints('A', ['com']);
+    comboOrder('comGaCanh');
+    cy.setTabletPoints('A', ['xoiA', 'com']);
+    comboOrder('xoiXeoChaRuoc');
     cards().should('have.length', 3);
 
     cy.waitLive();
@@ -137,10 +132,34 @@ describe('C. Bán hàng', () => {
     });
   });
 
+  for (const vp of VIEWPORTS) {
+    it(`C12b (${vp.name}): lọc thực đơn theo nhóm (tag) + chip giá`, () => {
+      cy.viewport(vp.w, vp.h);
+      cy.openShift('Lan');
+      const rows = () => cy.get(`${tid('menu-panel')} button[data-testid^=menu-product-]`);
+      rows().should('have.length', 4);
+      cy.get(tid('menu-group-all')).should('have.attr', 'aria-pressed', 'true');
+      // Chip giá của "Tất cả": 15k 20k 25k 30k
+      cy.get(`${tid('menu-prices')} button`).then(($b) => expect([...$b].map((b) => b.textContent)).to.deep.eq(['15k', '20k', '25k', '30k']));
+      cy.get(tid('menu-price-15000')).click();
+      rows().should('have.length', 1).first().should('have.attr', 'data-testid', `menu-product-${SEED.products.xoiXeo}`);
+      cy.get(tid('menu-price-15000')).click(); // bấm lại ⇒ bỏ lọc
+      rows().should('have.length', 4);
+      // Nhóm "Bán chạy": chỉ Xôi gà, một mức giá ⇒ không có chip
+      cy.get(tid(`menu-group-${SEED.tags.banChay}`)).click();
+      rows().should('have.length', 1).first().should('have.attr', 'data-testid', `menu-product-${SEED.products.xoiGa}`);
+      cy.get(tid('menu-prices')).should('not.exist');
+      cy.get(tid('menu-list-title')).should('have.text', 'Bán chạy');
+      rows().first().click();
+      cy.get(tid('topping-add')).click();
+      cy.get(tid(`menu-product-${SEED.products.xoiGa}-qty`)).should('have.text', '1');
+    });
+  }
+
   it('C13: nhân viên không có ô nào để sửa giá hay giảm giá', () => {
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
+    cy.addSet('xoiGaTrung');
     // Thực đơn + giỏ: ô nhập duy nhất là nhãn / số bàn
     cy.get(`${tid('order-screen')} input, ${tid('order-screen')} textarea, ${tid('order-screen')} [contenteditable]`)
       .should('have.length', 1)
@@ -273,7 +292,7 @@ describe('C. Bán hàng', () => {
     });
   });
 
-  it('C17: khách đổi món: bấm dòng trong đơn để chọn, bấm món / combo khác ⇒ thay đúng dòng đó, giữ số lượng; server nhận đơn đã đổi', () => {
+  it('C17: khách đổi món: bấm dòng trong đơn để chọn, bấm món khác ⇒ thay đúng dòng đó, giữ số lượng; server nhận đơn đã đổi', () => {
     const P = SEED.products;
     const T = SEED.toppings;
     const line = (productId: string) => cy.get(`[data-testid^=cart-line-][data-product="${productId}"]`);
@@ -312,9 +331,9 @@ describe('C. Bán hàng', () => {
     cy.get(tid('topping-cancel')).click();
     cy.get(tid('swap-cancel')).click();
 
-    // 1× Xôi xéo ⇒ combo Xôi xéo chả ruốc (1 chạm)
+    // 1× Xôi xéo ⇒ Xôi xéo chả ruốc
     line(P.xoiXeo).find('[data-testid$=-pick]').click();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiXeoChaRuoc}`)).click();
+    cy.addSet('xoiXeoChaRuoc');
     cy.get(`${tid('cart-lines')} > li`).should('have.length', 2);
     cy.get(tid('order-total')).should('have.text', '80.000'); // 2 × 26.000 + 28.000
     cy.get(tid('order-autosave')).should('have.attr', 'data-state', 'saved');
@@ -336,7 +355,7 @@ describe('C. Bán hàng', () => {
     cy.viewport(390, 844);
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click(); // 31.000
+    cy.addSet('xoiGaTrung'); // 31.000
     cy.get(tid('order-dine-delivery')).click();
     // Chưa có địa chỉ ⇒ Bảng giao hàng tự mở; khách trước, chọn xong mới điền địa chỉ.
     cy.get(tid('ship-sheet')).should('be.visible');
@@ -388,7 +407,7 @@ describe('C. Bán hàng', () => {
   it('C19: shipper ngoài: trả shipper bắt buộc, không vào tổng; thu CK; đóng ca đếm = tiền lẻ − trả shipper ⇒ chênh 0; hai máy cùng quầy cùng mặc định', () => {
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click(); // 31.000
+    cy.addSet('xoiGaTrung'); // 31.000
     cy.get(tid('order-dine-delivery')).click();
     cy.get(tid('order-ship-mode-shop')).should('have.attr', 'aria-pressed', 'true'); // đầu ca
     cy.get(tid('order-address')).type('12 Lê Lợi');
@@ -453,7 +472,7 @@ describe('C. Bán hàng', () => {
     cy.viewport(360, 800);
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
+    cy.addSet('xoiGaTrung');
     cy.get(tid('order-dine-delivery')).click();
     cy.get(tid('order-ship-mode-external')).click();
     cy.get(tid('order-ship-payout-10000')).click();
@@ -528,7 +547,7 @@ describe('C. Bán hàng', () => {
         const [one, two] = [...$c].map((c) => c.dataset.testid!.replace('queue-card-', ''));
 
         // Đơn mới có món ⇒ hỏi; "Không" giữ nguyên giỏ
-        cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
+        cy.addSet('xoiGaTrung');
         cy.get(tid(`queue-card-${one}`)).click();
         cy.get(tid('discard-sheet')).should('be.visible').and('contain.text', 'Bỏ thay đổi?');
         cy.get(tid('discard-no')).click();
@@ -616,7 +635,6 @@ describe('C. Bán hàng', () => {
     it(`C24 (${vp.name}): Trang giỏ: đơn nhiều món không cuộn, ▲ n / N ▼; thêm món ⇒ nhảy tới trang chứa dòng đó; xóa dòng làm trang trống ⇒ lùi trang`, () => {
       cy.viewport(vp.w, vp.h);
       const P = SEED.products;
-      const C = SEED.combos;
       const phone = vp.w < 768;
       const lines = () => cy.get(`${tid('cart-lines')} > li[data-testid^=cart-line-]`);
       const openCart = () =>
@@ -627,14 +645,11 @@ describe('C. Bán hàng', () => {
         cy.get(tid('cart-toggle')).then(($t) => {
           if ($t.is(':visible') && $t.attr('aria-expanded') === 'true') cy.wrap($t).click();
         });
-      const add = (what: { product: string; toppings?: string[] } | { combo: string }) => {
+      const add = (what: { product: string; toppings?: string[] }) => {
         closeCart();
-        if ('combo' in what) cy.get(tid(`menu-combo-${what.combo}`)).click();
-        else {
-          cy.get(tid(`menu-product-${what.product}`)).click();
-          for (const t of what.toppings ?? []) cy.get(tid(`topping-option-${t}`)).click();
-          cy.get(tid('topping-add')).click();
-        }
+        cy.get(tid(`menu-product-${what.product}`)).click();
+        for (const t of what.toppings ?? []) cy.get(tid(`topping-option-${t}`)).click();
+        cy.get(tid('topping-add')).click();
         openCart();
       };
       /** Giỏ không có thanh cuộn: dòng món và cả cột giỏ vừa khung. */
@@ -660,14 +675,13 @@ describe('C. Bán hàng', () => {
         { product: P.xoiXeo, toppings: [T.trung] },
         { product: P.xoiPate, toppings: [T.ruoc] },
         { product: P.xoiTc, toppings: [T.trung] },
-        { combo: C.xoiGaTrung },
-        { combo: C.xoiXeoChaRuoc },
+        { product: P.xoiGa, toppings: [T.trung] },
+        { product: P.xoiXeo, toppings: [T.cha, T.ruoc] },
       ];
       for (const w of all) {
         add(w);
         // Dòng vừa thêm luôn nằm trên trang đang xem.
-        const pid = 'combo' in w ? null : w.product;
-        if (pid) cy.get(`[data-testid^=cart-line-][data-product="${pid}"]`).should('be.visible');
+        cy.get(`[data-testid^=cart-line-][data-product="${w.product}"]`).should('be.visible');
         noScroll();
       }
       cy.get(tid('cart-pager')).should('be.visible');
@@ -678,7 +692,7 @@ describe('C. Bán hàng', () => {
           expect(pages, 'số trang').to.be.greaterThan(1);
           expect(page, 'đang ở trang cuối (vừa thêm dòng cuối)').to.eq(pages);
           cy.get(tid('cart-page-next')).should('be.disabled');
-          lines().last().should('have.attr', 'data-product', SEED.products.xoiXeo); // combo Xôi xéo chả ruốc
+          lines().last().should('have.attr', 'data-product', SEED.products.xoiXeo); // Xôi xéo chả ruốc
 
           // ▲ về tới trang 1, mọi dòng đều tới được; tổng số dòng = 10.
           const seen = new Set<string>();
@@ -693,8 +707,8 @@ describe('C. Bán hàng', () => {
           cy.get(tid('cart-page-prev')).should('be.disabled');
           cy.wrap(seen).its('size').should('eq', 10);
 
-          // Đang ở trang 1, thêm lại combo cuối (cộng số lượng dòng cuối) ⇒ nhảy tới trang cuối.
-          add({ combo: C.xoiXeoChaRuoc });
+          // Đang ở trang 1, thêm lại món cuối (cộng số lượng dòng cuối) ⇒ nhảy tới trang cuối.
+          add({ product: P.xoiXeo, toppings: [T.cha, T.ruoc] });
           cy.get(tid('cart-page')).should('have.text', `${pages} / ${pages}`);
           lines().last().find('[data-testid$=-qty]').should('have.text', '2');
 

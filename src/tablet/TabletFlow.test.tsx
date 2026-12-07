@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { App } from '@/app/App';
-import { CANH, CHA, COMBO_XOI_FULL, COM_GA, DUA, TRUNG, XOI_GA, XOI_XEO } from '@/domain/fixtures';
+import { CHA, COMBO_XOI_FULL, COM_GA, TRUNG, XOI_GA, XOI_XEO } from '@/domain/fixtures';
 import { dayTime } from '@/domain/time';
 import { Pos, TabletStore } from '@/pos';
 import { activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
@@ -79,6 +79,11 @@ function addProduct(productId: string, toppingIds: string[] = []) {
   click('topping-add');
 }
 
+/** Xôi gà + trứng + chả (39.000): thay cho combo "Xôi gà full" (màn bán không còn combo). */
+function addXoiFull() {
+  addProduct(XOI_GA.id, [TRUNG.id, CHA.id]);
+}
+
 const cards = () => screen.queryAllByTestId(/^queue-card-/);
 
 /** Màn rộng như tablet (jsdom không có `matchMedia` ⇒ mặc định là điện thoại). Trả hàm trả lại như cũ. */
@@ -134,10 +139,11 @@ describe('mở ca', () => {
 });
 
 describe('tạo đơn & thanh toán', () => {
-  it('C10: combo 1 chạm + thu đủ tiền mặt (Thanh toán → Đủ tiền → Hoàn tất đơn) = 4 chạm từ màn Bán hàng đến lúc xong đơn', async () => {
+  it('C10: món + 2 topping + thu đủ tiền mặt (Thanh toán → Đủ tiền → Hoàn tất đơn) = 7 chạm từ màn Bán hàng đến lúc xong đơn', async () => {
     await startShift();
-    fireEvent.click(await screen.findByTestId(`menu-combo-${COMBO_XOI_FULL.id}`)); // 1
-    payExact(); // 2–4
+    await screen.findByTestId(`menu-product-${XOI_GA.id}`);
+    addXoiFull(); // 1–4
+    payExact(); // 5–7
     expect(await screen.findByTestId('toast')).toHaveTextContent('Đã thu 39.000');
     expect(cards()).toHaveLength(0);
     expect(server.kinds).toEqual(['open_shift', 'create_order', 'pay_order']);
@@ -145,7 +151,7 @@ describe('tạo đơn & thanh toán', () => {
     expect(pay).toMatchObject({ method: 'cash', cash_given: 39_000, total: 39_000 });
   });
 
-  it('C11: món + 2 topping mang về: tổng đúng; Xôi mặc định Mang về, Cơm gà mặc định Tại chỗ', async () => {
+  it('C11: món + 2 topping mang về: tổng đúng; Xôi mặc định Mang về', async () => {
     await startShift();
     await newOrder();
     expect(tid('order-dine-takeaway')).toHaveAttribute('aria-pressed', 'true');
@@ -156,12 +162,6 @@ describe('tạo đơn & thanh toán', () => {
     expect(o).toMatchObject({ point_id: 'xoi-a', dine_type: 'takeaway', total: 39_000 });
     expect(o.items[0].toppings_snap.map((t) => t.id)).toEqual([TRUNG.id, CHA.id]);
 
-    await newOrder();
-    click('point-tab-com');
-    expect(tid('order-dine-dinein')).toHaveAttribute('aria-pressed', 'true');
-    addProduct(COM_GA.id, [CANH.id, DUA.id]);
-    click('order-dine-takeaway');
-    expect(tid('order-total')).toHaveTextContent('43.000');
   });
 
   it('đơn ship: chọn Ship mà chưa có địa chỉ ⇒ tự mở Bảng giao hàng; địa chỉ không bắt buộc', async () => {
@@ -527,31 +527,21 @@ describe('tạo đơn & thanh toán', () => {
     expect(tid('topping-add')).toHaveTextContent('Đổi');
   });
 
-  it('C12: chuyển tab Xôi ↔ Cơm gà: đơn gắn đúng điểm bán; đơn đã có món thì không chuyển sang menu khác', async () => {
+  it('C12: không còn tab điểm bán: màn bán dùng điểm bán đầu tiên của quầy, không hiện món của điểm bán khác', async () => {
     await startShift();
     await newOrder();
-    click('point-tab-com');
-    expect(tid('order-screen')).toHaveAttribute('data-point', 'com');
-    addProduct(COM_GA.id);
-    expect(tid('point-tab-xoi-a')).toBeDisabled(); // đơn cơm gà không thể chứa món xôi
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(tid('order-screen')).toHaveAttribute('data-point', 'xoi-a');
+    expect(screen.queryByTestId(`menu-product-${COM_GA.id}`)).not.toBeInTheDocument();
+    addXoiFull();
     await createOrder();
-    // Đơn kế tiếp mở đúng tab đang bán (Cơm gà)
-    await newOrder();
-    expect(tid('order-screen')).toHaveAttribute('data-point', 'com');
-    click('point-tab-xoi-a');
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
-    await createOrder();
-    const orders = server.openOrders().sort((a, b) => a.device_seq - b.device_seq);
-    expect(orders.map((o) => [o.point_id, o.dine_type])).toEqual([
-      ['com', 'dinein'],
-      ['xoi-a', 'takeaway'],
-    ]);
+    expect(server.openOrders().map((o) => [o.point_id, o.dine_type])).toEqual([['xoi-a', 'takeaway']]);
   });
 
   it('C13: nhân viên không có ô nào để sửa giá hay giảm giá', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     // Màn đơn: chỉ một ô nhập là nhãn / số bàn
     expect(screen.getAllByRole('textbox').map((e) => e.dataset.testid)).toEqual(['order-label']);
     expect(document.querySelectorAll('input:not([data-testid=order-label])')).toHaveLength(0);
@@ -565,12 +555,10 @@ describe('tạo đơn & thanh toán', () => {
   it('thanh toán tiền mặt: mặc định đủ tiền; chỉ mệnh giá ≥ tổng; đưa thiếu không xác nhận được; hiện tiền thối', async () => {
     await startShift();
     await newOrder();
-    expect(screen.queryByTestId(`menu-product-${COM_GA.id}`)).not.toBeInTheDocument(); // tab Xôi: không có món cơm
-    click('point-tab-com');
-    addProduct(COM_GA.id); // 35.000, không topping
+    addXoiFull(); // 39.000
     click('order-pay');
     await screen.findByTestId('cart-pay');
-    expect(tid('pay-total')).toHaveTextContent('35.000');
+    expect(tid('pay-total')).toHaveTextContent('39.000');
     expect(screen.queryByTestId('cash-quick-20000')).not.toBeInTheDocument();
     expect(tid('cash-exact')).toBeInTheDocument();
     expect(tid('cash-quick-50000')).toBeInTheDocument();
@@ -582,18 +570,18 @@ describe('tạo đơn & thanh toán', () => {
     expect(tid('cash-change')).toHaveTextContent('Chưa đủ');
     expect(tid('pay-confirm')).toBeDisabled();
     click('cash-quick-100000');
-    expect(tid('cash-change')).toHaveTextContent('65.000');
+    expect(tid('cash-change')).toHaveTextContent('61.000');
     click('pay-confirm');
     await cartIsNew();
     const pay = server.ops.at(-1)!;
     expect(pay).toMatchObject({ kind: 'pay_order' });
-    expect(pay.payload).toMatchObject({ method: 'cash', cash_given: 100_000, total: 35_000 });
+    expect(pay.payload).toMatchObject({ method: 'cash', cash_given: 100_000, total: 39_000 });
   });
 
   it('thanh toán chuyển khoản', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     openPay('transfer');
     await screen.findByTestId('pay-transfer');
     // Chỉ bấm chọn Chuyển khoản: chưa tạo đơn (chưa in bill bếp); đơn mới chưa có mã.
@@ -608,7 +596,7 @@ describe('tạo đơn & thanh toán', () => {
   it('thanh toán trong giỏ: Ghi nợ là bảng đè lên giỏ, đóng ⇒ về hình thức trước đó / về giỏ; "Giỏ" ⇒ sửa tiếp đơn', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     click('order-pay');
     await screen.findByTestId('pay-cash');
     expect(server.kinds).toEqual(['open_shift']); // mở thanh toán không lưu đơn (bấm nhầm rồi về giỏ không để lại đơn)
@@ -633,7 +621,7 @@ describe('tạo đơn & thanh toán', () => {
   it('C16: thanh toán xong đơn biến mất; mở lại đường dẫn của đơn đó chỉ về đơn mới trên màn Bán hàng', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     await createOrder();
     const [o] = server.openOrders();
     fireEvent.click(await screen.findByTestId(`queue-card-${o.id}`));
@@ -657,7 +645,7 @@ describe('tạo đơn & thanh toán', () => {
   it('bấm Lưu liên tục không tạo hai đơn', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     click('order-save');
     click('order-save');
     await createOrder();
@@ -667,7 +655,7 @@ describe('tạo đơn & thanh toán', () => {
   it('rời đơn chưa lưu ⇒ hỏi lại; đơn mới chưa lưu thì không để lại gì', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     await createOrder();
     const [o] = server.openOrders();
 
@@ -678,7 +666,7 @@ describe('tạo đơn & thanh toán', () => {
     await cartIsNew();
 
     // Đơn mới có món ⇒ chọn thẻ khác thì hỏi "Bỏ thay đổi?"
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     click(`queue-card-${o.id}`);
     click('discard-no');
     expect(tid('order-code')).toHaveTextContent('Đơn mới');
@@ -689,7 +677,7 @@ describe('tạo đơn & thanh toán', () => {
     // Sang màn khác cũng hỏi
     click('order-deselect');
     await cartIsNew();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     nav('open-debt');
     expect(tid('discard-sheet')).toBeInTheDocument();
     click('discard-yes');
@@ -702,7 +690,7 @@ describe('đổi đơn: thực đơn không nháy', () => {
   it('chọn / bỏ chọn đơn: giỏ dựng lại nhưng thực đơn không bị thay bằng màn chờ, vẫn cuộn ở chỗ cũ', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     await createOrder();
     const [o] = server.openOrders();
 
@@ -738,7 +726,7 @@ describe('hàng đợi', () => {
     for (const label of ['một', 'hai', 'ba']) {
       await newOrder();
       fireEvent.change(tid('order-label'), { target: { value: label } });
-      fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+      addXoiFull();
       await createOrder();
       vi.setSystemTime(Date.now() + 60_000);
     }
@@ -922,9 +910,9 @@ describe('hàng đợi', () => {
     expect(tid('swap-banner')).toBeInTheDocument(); // hủy bảng topping vẫn đang chọn dòng
     click('swap-cancel');
 
-    // Xôi xéo ⇒ combo
+    // Xôi xéo ⇒ Xôi gà + trứng + chả
     click(`cart-line-${xeo.id}-pick`);
-    click(`menu-combo-${COMBO_XOI_FULL.id}`);
+    addXoiFull();
     lines = within(tid('cart-lines')).getAllByRole('listitem');
     expect(lines).toHaveLength(2);
     expect(screen.queryByTestId(`cart-line-${xeo.id}`)).not.toBeInTheDocument();
@@ -960,7 +948,7 @@ describe('hàng đợi', () => {
   it('xóa đơn: chọn lý do 1 chạm ⇒ delete_order kèm trạng thái lúc xóa, đơn rời hàng đợi', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     expect(screen.queryByTestId('order-serve')).toBeNull(); // đơn mới: chỉ Tạo đơn / Thanh toán
     click('order-save'); // Tạo đơn ⇒ giỏ giữ đơn vừa tạo, ra món luôn được
     await waitFor(() => expect(tid('order-serve')).toBeEnabled());
@@ -984,11 +972,11 @@ describe('đóng ca', () => {
   it('B8/B9: đếm mù, còn đơn mở vẫn đóng được; sau đó chỉ hiện "Đã đóng ca"; ca sau thấy và thu được đơn đó', async () => {
     await startShift('s1');
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     await createOrder();
     const [o] = server.openOrders();
     // Toast "Đã thu …" của màn Bán hàng không theo sang màn đếm mù
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     payExact();
     expect(await screen.findByTestId('toast')).toHaveTextContent('Đã thu 39.000');
 
@@ -1050,7 +1038,7 @@ describe('đóng ca', () => {
 describe('ghi nợ & thu nợ', () => {
   async function payByDebt() {
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`)); // 39.000
+    addXoiFull(); // 39.000
     openPay('debt');
     await screen.findByTestId('pay-debt');
   }
@@ -1274,7 +1262,7 @@ describe('nhiều máy cùng hồ sơ tablet (realtime)', () => {
   it('máy khác tạo đơn ⇒ hiện ngay trong hàng đợi máy này; mã đơn + số thứ tự máy (device_seq) do server cấp, không trùng', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     await createOrder();
     const b = await otherDevice();
     const theirs = await b.pos.createOrder({ point_id: 'xoi-a', dine_type: 'takeaway', label: 'máy B', items: [combo()] });
@@ -1290,7 +1278,7 @@ describe('nhiều máy cùng hồ sơ tablet (realtime)', () => {
   it('máy khác thanh toán đơn đang thanh toán trong giỏ ⇒ giỏ về đơn mới, báo đã thanh toán ở máy khác; không thu lần hai', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     await createOrder();
     const [o] = server.openOrders();
     fireEvent.click(await screen.findByTestId(`queue-card-${o.id}`));
@@ -1322,7 +1310,7 @@ describe('nhiều máy cùng hồ sơ tablet (realtime)', () => {
   it('máy khác vừa thanh toán đơn mà máy này chưa kịp thấy ⇒ server từ chối, báo rõ, đơn rời hàng đợi', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     await createOrder();
     const [o] = server.openOrders();
     // Thanh toán thẳng trên server, không báo realtime (kênh của máy này đang trễ)
@@ -1339,7 +1327,7 @@ describe('mất kết nối', () => {
   it('không lưu được thì báo rõ, giữ nguyên đơn đang soạn; có mạng lại bấm lại là lưu', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     server.offline = true;
     click('order-save');
     expect(await screen.findByTestId('order-error')).toHaveTextContent('mất kết nối máy chủ');
@@ -1355,7 +1343,7 @@ describe('mất kết nối', () => {
   it('server đã ghi nhưng mất phản hồi: bấm lại không tạo đơn thứ hai, không thu tiền hai lần', async () => {
     await startShift();
     await newOrder();
-    fireEvent.click(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`));
+    addXoiFull();
     server.dropNextResponse = true;
     click('order-save');
     expect(await screen.findByTestId('order-error')).toHaveTextContent('mất kết nối');

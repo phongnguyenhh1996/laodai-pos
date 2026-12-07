@@ -77,8 +77,10 @@ export interface Product {
   cans: number;
   /** Ảnh món: đường dẫn trong bucket `product-images` (`products/<id>/<uuid>.webp` hoặc `.jpg`), null = chưa có (ADR 0007). */
   image_path: string | null;
-  /** Tag món hiện trên thẻ thực đơn (`tags.id`), null / thiếu = không tag. */
+  /** Tag món hiện trên thẻ thực đơn (`tags.id`), null / thiếu = không tag. Cột cũ: thay bằng `tag_ids`. */
   tag_id?: string | null;
+  /** Các tag của món (`product_tags`), làm nhóm lọc ở màn bán. Thiếu / rỗng = không tag. */
+  tag_ids?: string[];
 }
 
 /** Tag món: badge chủ tự đặt trên thẻ món / combo (tên + màu chữ + màu nền). Ẩn = active=false, không xóa cứng. */

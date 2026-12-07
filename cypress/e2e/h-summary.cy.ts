@@ -1,5 +1,3 @@
-import { SEED } from '../../tests/support/seed-ids';
-
 // H. Tổng kết ngày (mục 10.4), bước 8.
 
 const tid = (id: string) => `[data-testid=${id}]`;
@@ -18,16 +16,16 @@ describe('H. Tổng kết ngày', () => {
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
+    cy.addSet('xoiGaTrung');
     cy.payExact();
     cy.newOrder();
-    cy.get(tid(`point-tab-${SEED.points.com}`)).click();
-    cy.get(tid(`menu-combo-${SEED.combos.comGaCanh}`)).click();
+    cy.setTabletPoints('A', ['com']); // quầy chỉ bán điểm bán đầu tiên ⇒ chủ đổi sang Cơm gà
+    cy.addSet('comGaCanh');
     cy.openPay('transfer');
     cy.get(tid('pay-transfer-confirm')).click();
     cy.newOrder();
-    cy.get(tid(`point-tab-${SEED.points.xoiA}`)).click();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiXeoChaRuoc}`)).click();
+    cy.setTabletPoints('A', ['xoiA', 'com']);
+    cy.addSet('xoiXeoChaRuoc');
     cy.createOrder();
     cy.get(tid('order-serve')).should('be.enabled').click();
     cy.get('[data-testid^=queue-card-]').click();
@@ -60,3 +58,5 @@ describe('H. Tổng kết ngày', () => {
     });
   });
 });
+
+export {};

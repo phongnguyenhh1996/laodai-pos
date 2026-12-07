@@ -60,6 +60,11 @@ insert into public.tags (id, name, text_color, bg_color) values
   ('aaaaaaaa-0000-4000-8000-000000000752', 'Mới', '#15803d', '#dcfce7');
 update public.products set tag_id = 'aaaaaaaa-0000-4000-8000-000000000751' where id = 'aaaaaaaa-0000-4000-8000-000000000501';
 update public.combos set tag_id = 'aaaaaaaa-0000-4000-8000-000000000751' where id = 'aaaaaaaa-0000-4000-8000-000000000701';
+-- Nhiều tag mỗi món (product_tags, thay products.tag_id): Xôi gà "Bán chạy" + "Mới", Cơm gà "Bán chạy".
+insert into public.product_tags (product_id, tag_id) values
+  ('aaaaaaaa-0000-4000-8000-000000000501', 'aaaaaaaa-0000-4000-8000-000000000751'),
+  ('aaaaaaaa-0000-4000-8000-000000000501', 'aaaaaaaa-0000-4000-8000-000000000752'),
+  ('aaaaaaaa-0000-4000-8000-000000000511', 'aaaaaaaa-0000-4000-8000-000000000751');
 
 insert into public.customers (id, name, description, phone) values
   ('aaaaaaaa-0000-4000-8000-000000000801', 'Dũng', 'giáo viên', null),

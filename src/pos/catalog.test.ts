@@ -68,6 +68,7 @@ describe('createSupabaseCatalogSource', () => {
     menus: ok(d.menus),
     points: ok(d.points),
     products: ok(d.products),
+    product_tags: ok([{ product_id: d.products[0].id, tag_id: 't-hot' }]),
     toppings: ok(d.toppings),
     combos: ok(d.combos),
     tags: ok(d.tags),
@@ -76,7 +77,8 @@ describe('createSupabaseCatalogSource', () => {
 
   it('đọc đủ các bảng danh mục + hồ sơ của chính tablet + cấu hình', async () => {
     const { client, calls } = fakeClient(tables(), ok(d.config));
-    expect(await createSupabaseCatalogSource(client)('tab-a')).toEqual({ ...d, sold_out: [], sales: [] });
+    const products = d.products.map((p, i) => ({ ...p, tag_ids: i === 0 ? ['t-hot'] : [] }));
+    expect(await createSupabaseCatalogSource(client)('tab-a')).toEqual({ ...d, products, sold_out: [], sales: [] });
     expect(calls.find((c) => c.table === 'tablet_profiles')?.eq).toEqual(['id', 'tab-a']);
     expect(client.rpc).toHaveBeenCalledWith('tablet_config');
   });
@@ -90,7 +92,7 @@ describe('createSupabaseCatalogSource', () => {
 
   it('lỗi ở bất kỳ bảng / RPC nào ⇒ báo lỗi', async () => {
     const fail = { data: null, error: { message: 'boom' } };
-    for (const t of ['tablet_profiles', 'products']) {
+    for (const t of ['tablet_profiles', 'products', 'product_tags']) {
       const { client } = fakeClient({ ...tables(), [t]: fail }, ok(d.config));
       await expect(createSupabaseCatalogSource(client)('tab-a')).rejects.toThrow('boom');
     }

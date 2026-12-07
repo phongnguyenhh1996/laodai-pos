@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sortCatalog } from '@/domain/catalog';
 import type { StaffDetails } from '@/domain/payroll';
-import type { TagPlan } from '@/domain/tags';
+import { withTagIds, type ProductTag, type TagsPlan } from '@/domain/tags';
 import type { Combo, Menu, Point, Product, Staff, TabletProfile, Tag, Topping } from '@/domain/types';
 
 /** Toàn bộ danh mục cho màn Cài đặt (dữ liệu nhỏ: tải hết một lần, tải lại sau mỗi lần lưu). */
@@ -48,10 +48,11 @@ async function rows<T>(client: SupabaseClient, table: SettingsTable): Promise<T[
 }
 
 export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCatalog> {
-  const [menus, points, products, toppings, combos, tags, staff, profiles, staffDetails] = await Promise.all([
+  const [menus, points, products, productTags, toppings, combos, tags, staff, profiles, staffDetails] = await Promise.all([
     rows<Menu>(client, 'menus'),
     rows<Point>(client, 'points'),
     rows<Product>(client, 'products'),
+    loadProductTags(client),
     rows<Topping>(client, 'toppings'),
     rows<Combo>(client, 'combos'),
     rows<Tag>(client, 'tags'),
@@ -63,7 +64,7 @@ export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCat
   return {
     menus: [...menus].sort(byName),
     points: sortCatalog(points),
-    products: sortCatalog(products),
+    products: sortCatalog(withTagIds(products, productTags)),
     toppings: sortCatalog(toppings),
     combos: sortCatalog(combos),
     tags: [...tags].sort(byName),
@@ -71,6 +72,13 @@ export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCat
     staffDetails,
     profiles: [...profiles].sort(byName),
   };
+}
+
+/** Bảng nối món ↔ tag (`product_tags`); không nằm trong `SettingsTable` vì không có `id` và được xóa dòng khi bỏ tag. */
+async function loadProductTags(client: SupabaseClient): Promise<ProductTag[]> {
+  const { data, error } = await client.from('product_tags').select('product_id,tag_id');
+  if (error) throw new SettingsError(`Không tải được dữ liệu: ${friendly(error)}`);
+  return (data ?? []) as ProductTag[];
 }
 
 /**
@@ -94,12 +102,24 @@ export async function saveSetting(
   return (data as { id: string }).id;
 }
 
-/** Ghi tag theo kế hoạch của `planTag` (tạo mới / sửa tag đã lưu) ⇒ id để gắn vào món / combo; không tag ⇒ null. */
-export async function applyTagPlan(client: SupabaseClient, plan: TagPlan): Promise<string | null> {
-  if (plan.kind === 'none') return null;
-  if (plan.kind === 'new') return saveSetting(client, 'tags', null, plan.values);
-  if (plan.update) await saveSetting(client, 'tags', plan.id, plan.update);
-  return plan.id;
+/**
+ * Ghi tag của món `productId` theo kế hoạch của `planTags` (gọi sau khi đã lưu món): ẩn / hiện lại tag, tạo tag mới,
+ * rồi thêm / bỏ dòng `product_tags`. Mỗi bước ghi nhật ký qua trigger.
+ */
+export async function applyTagsPlan(client: SupabaseClient, productId: string, plan: TagsPlan): Promise<void> {
+  for (const id of plan.hide) await saveSetting(client, 'tags', id, { active: false });
+  for (const id of plan.reactivate) await saveSetting(client, 'tags', id, { active: true });
+  const created: string[] = [];
+  for (const values of plan.create) created.push(await saveSetting(client, 'tags', null, values));
+  const link = [...plan.link, ...created];
+  if (link.length) {
+    const { error } = await client.from('product_tags').insert(link.map((tag_id) => ({ product_id: productId, tag_id })));
+    if (error) throw new SettingsError(`Không gắn được tag: ${friendly(error)}`);
+  }
+  if (plan.unlink.length) {
+    const { error } = await client.from('product_tags').delete().eq('product_id', productId).in('tag_id', plan.unlink);
+    if (error) throw new SettingsError(`Không bỏ được tag: ${friendly(error)}`);
+  }
 }
 
 export const STAFF_DETAILS_COLUMNS = 'id,phone,id_number,birthday,day_rate';

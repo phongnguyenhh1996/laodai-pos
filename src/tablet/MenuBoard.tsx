@@ -1,21 +1,22 @@
-import { useState, type ReactNode } from 'react';
-import { Ban, Check, Minus, Plus, Store } from 'lucide-react';
-import { AreaTitle, Badge, ItemThumb } from '@/app/kit';
+import { Fragment, useState } from 'react';
+import { Ban, Check, CircleAlert, LayoutGrid, Minus, Plus, Soup } from 'lucide-react';
+import { AreaTitle } from '@/app/kit';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { isImageLoaded, markImageLoaded } from '@/app/loadedImages';
-import { menuBoard, tabletPoints, type SoldOutSet } from '@/domain/catalog';
+import { menuBoard, salesRank, tabletPoints, type SoldOutSet } from '@/domain/catalog';
+import { filterMenu, menuGroups, priceChipLabel, type MenuFilter } from '@/domain/menuFilter';
 import { formatVnd } from '@/domain/money';
-import { visibleTag } from '@/domain/tags';
-import type { Combo, Point, Product, Tag, Topping } from '@/domain/types';
+import type { Money, Product, Topping } from '@/domain/types';
 import type { Catalog } from '@/pos';
 import { productImageSrc } from '@/lib/supabase';
 
 /**
- * Tab điểm bán + lưới combo / món của điểm đang chọn, dựng từ danh mục đã đồng bộ về máy (mục 4.2).
- * Chỉ có điểm bán thuộc hồ sơ tablet. Topping chọn qua bảng chọn sau khi bấm món.
+ * Thực đơn dạng dòng (docs/plans/menu-dang-dong.md, Figma MD1–MD7 / MDP1–MDP6) của điểm bán đầu tiên của quầy
+ * (không còn tab điểm bán, không hiện combo). Cột nhóm = tag món (tablet: cột dọc; điện thoại: hàng chip cuộn ngang),
+ * hàng chip giá tự sinh từ giá các món trong nhóm. Topping chọn qua bảng chọn sau khi bấm món.
  *
- * Hết món (mục 4.8): món / combo đang hết bị làm mờ, không bấm được. Nút "Báo hết món" bật chế độ đánh dấu:
- * bấm món / topping để báo hết hoặc bán lại (theo điểm bán đang chọn, chỉ trong hôm nay).
+ * Hết món (mục 4.8): món đang hết bị làm mờ, không bấm được. Nút "Báo hết món" bật chế độ đánh dấu:
+ * bấm món / topping (dòng topping ở nhóm "Tất cả") để báo hết hoặc bán lại (theo điểm bán, chỉ trong hôm nay).
  */
 const NOTHING_SOLD_OUT: SoldOutSet = { product: () => false, topping: () => false, combo: () => false };
 
@@ -32,9 +33,6 @@ export interface SoldOutMarking {
 export function MenuBoard({
   catalog,
   pointId,
-  onSelectPoint,
-  canSelectPoint = () => true,
-  onCombo,
   onProduct,
   soldOut = NOTHING_SOLD_OUT,
   marking,
@@ -43,18 +41,16 @@ export function MenuBoard({
 }: {
   catalog: Catalog;
   pointId: string;
-  onSelectPoint: (p: Point) => void;
-  canSelectPoint?: (p: Point) => boolean;
-  onCombo: (c: Combo) => void;
   onProduct: (p: Product) => void;
   soldOut?: SoldOutSet;
   marking?: SoldOutMarking;
-  /** Số phần của món đang có trong giỏ (thẻ món hiện − số +). */
+  /** Số phần của món đang có trong giỏ (dòng món hiện − số +). */
   cartQty?: (productId: string) => number;
-  /** −/+ trên thẻ món đã có trong giỏ (Figma SL1 / SLP1). Không có ⇒ chỉ hiện chấm số lượng. */
+  /** −/+ trên dòng món đã có trong giỏ. Không có ⇒ không hiện cụm − số +. */
   onStepProduct?: (p: Product, delta: 1 | -1) => void;
 }) {
   const isPhone = !useIsTablet();
+  const [filter, setFilter] = useState<MenuFilter>({ groupId: null, price: null });
   const points = tabletPoints(catalog.profile, catalog.points);
   const point = points.find((p) => p.id === pointId);
 
@@ -67,20 +63,20 @@ export function MenuBoard({
   }
 
   const board = point ? menuBoard(point.menu_id, catalog.products, catalog.toppings, catalog.combos, catalog.sales) : null;
-  /** Số món + combo của mỗi điểm bán (dòng phụ trên thẻ điểm bán). */
-  const count = (p: Point) => {
-    const b = menuBoard(p.menu_id, catalog.products, catalog.toppings, catalog.combos);
-    return b.products.length + b.combos.length;
-  };
+  const products = board?.products ?? [];
+  const groups = menuGroups(products, catalog.tags, salesRank(catalog.sales, 'product'));
+  const shown = filterMenu(products, groups, filter);
+  const groupName = shown.groupId === null ? 'Tất cả' : (groups.find((g) => g.tag.id === shown.groupId)?.tag.name ?? 'Tất cả');
+  const showToppings = !!marking?.active && !!board && board.toppings.length > 0 && shown.groupId === null && shown.price === null;
 
-  /** Nút "Báo hết món" (Figma BH1: chip trắng viền xám cao 34); đang đánh dấu ⇒ nút cam "Xong". */
-  const markingToggle = marking && (
+  /** Nút "Báo hết món" (Figma MD1: viền xám cao 40); đang đánh dấu ⇒ nút cam "Xong". */
+  const markingToggle = marking && board && (
     <button
       type="button"
       onClick={marking.onToggleActive}
       aria-pressed={marking.active}
       data-testid="soldout-toggle"
-      className={`inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-xl px-[13px] text-[13px] font-semibold leading-4 transition-colors duration-fast ${
+      className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold leading-[18px] transition-colors duration-fast ${
         marking.active ? 'bg-brand text-white hover:bg-brand-strong' : 'border border-line bg-white text-[#111] hover:bg-[#f8f8f8]'
       }`}
     >
@@ -88,138 +84,192 @@ export function MenuBoard({
       {marking.active ? 'Xong' : 'Báo hết món'}
     </button>
   );
-  /** Điện thoại: nút nằm ở tiêu đề nhóm đầu tiên (Combo, hoặc Món khi không có combo / đang đánh dấu). */
-  const showCombos = !!board && board.combos.length > 0 && !marking?.active;
-  const phoneAction = (first: boolean) => (isPhone && first ? markingToggle : null);
-  /** Combo dùng ảnh món gốc (ADR 0007). */
-  const tagOf = (tagId: string | null | undefined) => visibleTag(tagId, catalog.tags);
-  const imageOf = (productId: string) => productImageSrc(catalog.products.find((p) => p.id === productId)?.image_path);
+
+  const selectGroup = (groupId: string | null) => setFilter({ groupId, price: null });
+  const groupButtons = groups.length > 0 && (
+    <>
+      <GroupButton name="Tất cả" count={products.length} on={shown.groupId === null} phone={isPhone} testId="menu-group-all" onClick={() => selectGroup(null)} />
+      {groups.map((g) => (
+        <GroupButton key={g.tag.id} name={g.tag.name} count={g.count} on={shown.groupId === g.tag.id} phone={isPhone} testId={`menu-group-${g.tag.id}`} onClick={() => selectGroup(g.tag.id)} />
+      ))}
+    </>
+  );
+
+  const priceChips = shown.prices.length > 0 && (
+    <div data-testid="menu-prices" className="flex flex-wrap gap-2">
+      {shown.prices.map((pr) => (
+        <PriceChip key={pr} price={pr} on={shown.price === pr} phone={isPhone} onClick={() => setFilter({ groupId: shown.groupId, price: shown.price === pr ? null : pr })} />
+      ))}
+    </div>
+  );
+
+  const list = board && point && (
+    <div role="tabpanel" data-testid="menu-panel" data-point={point.id} className="overflow-hidden rounded-2xl border border-line bg-white">
+      <ListHeader testId="menu-list-title" title={shown.price === null ? groupName : `${groupName} · ${priceChipLabel(shown.price)}`} count={`${shown.products.length} món`} />
+      {shown.products.map((p, i) => (
+        <Fragment key={p.id}>
+          {i > 0 && <Divider />}
+          <Row
+            testId={`menu-product-${p.id}`}
+            name={p.name}
+            price={p.price}
+            image={productImageSrc(p.image_path)}
+            phone={isPhone}
+            qty={marking?.active ? 0 : cartQty(p.id)}
+            soldOut={soldOut.product(p.id)}
+            marking={marking?.active}
+            pending={marking?.pending === `product:${p.id}`}
+            onClick={() => (marking?.active ? marking.onToggle('product', p.id, !soldOut.product(p.id)) : onProduct(p))}
+            onStep={onStepProduct && ((delta) => onStepProduct(p, delta))}
+          />
+        </Fragment>
+      ))}
+      {showToppings && marking && board && (
+        <>
+          <ListHeader title="Topping" count={board.toppings.length} tinted />
+          {board.toppings.map((t: Topping, i) => (
+            <Fragment key={t.id}>
+              {i > 0 && <Divider />}
+              <Row
+                testId={`menu-topping-${t.id}`}
+                name={t.name}
+                price={t.price}
+                phone={isPhone}
+                soldOut={soldOut.topping(t.id)}
+                marking
+                pending={marking.pending === `topping:${t.id}`}
+                onClick={() => marking.onToggle('topping', t.id, !soldOut.topping(t.id))}
+              />
+            </Fragment>
+          ))}
+        </>
+      )}
+    </div>
+  );
 
   return (
     <section data-testid="menu-board" className="flex flex-col gap-3">
-      {!isPhone && <AreaTitle title="Thực đơn" count={`${point ? count(point) : 0} món`} right={board && point ? markingToggle : null} />}
-
-      <div role="tablist" className="flex gap-2.5 overflow-x-auto">
-        {points.map((p) => {
-          const on = p.id === pointId;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              disabled={!on && !canSelectPoint(p)}
-              onClick={() => onSelectPoint(p)}
-              data-testid={`point-tab-${p.id}`}
-              className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-xl border border-line bg-white py-2 pl-2 pr-4 text-left transition-colors duration-fast hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-40 aria-selected:border-brand aria-selected:bg-[#ffeee7]"
-            >
-              <span aria-hidden className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${on ? 'bg-brand text-white' : 'bg-[#f1f1f1] text-[#6d6d6d]'}`}>
-                <Store className="h-[18px] w-[18px]" />
-              </span>
-              <span className="flex min-w-0 flex-col gap-px">
-                <span className={`truncate text-sm font-semibold leading-[18px] ${on ? 'text-[#c2380a]' : 'text-[#111]'}`}>{p.name}</span>
-                <span className={`num text-xs leading-[15px] ${on ? 'text-[#c2380a]' : 'text-[#888]'}`}>{count(p)} món</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <AreaTitle title="Thực đơn" count={`${products.length} món`} right={markingToggle} />
 
       {board && point && marking?.active && (
-        <p data-testid="soldout-banner" role="status" className="flex items-center gap-2 rounded-xl border border-warning-line bg-warning-soft px-3 py-2.5 text-sm font-medium text-warning-strong">
+        <p data-testid="soldout-banner" role="status" className="flex items-center gap-2 rounded-xl border border-warning-line bg-warning-soft px-3.5 py-3 text-sm font-medium leading-[18px] text-warning-strong">
           <Ban aria-hidden className="h-[18px] w-[18px] shrink-0" />
           <span>
-            Bấm món / topping để báo <b>hết</b> hoặc <b>bán lại</b> ở {point.name} (hôm nay)
+            Bấm món / topping để báo <b>hết</b> hoặc <b>bán lại</b> (hôm nay)
           </span>
         </p>
       )}
 
-      {board && point && (
-        <div role="tabpanel" data-testid="menu-panel" data-point={point.id} className="flex flex-col gap-3">
-          {showCombos && (
-            <Grid title="Combo" count={board.combos.length} action={phoneAction(true)}>
-              {board.combos.map(({ combo, price }) => (
-                <Tile
-                  key={combo.id}
-                  testId={`menu-combo-${combo.id}`}
-                  name={combo.name}
-                  tag={tagOf(combo.tag_id)}
-                  price={price}
-                  image={imageOf(combo.product_id)}
-                  onClick={() => onCombo(combo)}
-                  combo
-                  soldOut={soldOut.combo(combo)}
-                />
-              ))}
-            </Grid>
+      {isPhone ? (
+        <>
+          {groupButtons && (
+            <div data-testid="menu-groups" className="-mx-4 flex gap-2 overflow-x-auto px-4">
+              {groupButtons}
+            </div>
           )}
-          <Grid title="Món" count={board.products.length} action={phoneAction(!showCombos)}>
-            {board.products.map((p) => (
-              <Tile
-                key={p.id}
-                testId={`menu-product-${p.id}`}
-                name={p.name}
-                tag={tagOf(p.tag_id)}
-                price={p.price}
-                image={productImageSrc(p.image_path)}
-                qty={marking?.active ? 0 : cartQty(p.id)}
-                soldOut={soldOut.product(p.id)}
-                marking={marking?.active}
-                pending={marking?.pending === `product:${p.id}`}
-                onClick={() => (marking?.active ? marking.onToggle('product', p.id, !soldOut.product(p.id)) : onProduct(p))}
-                onStep={onStepProduct && ((delta) => onStepProduct(p, delta))}
-              />
-            ))}
-          </Grid>
-          {marking?.active && board.toppings.length > 0 && (
-            <Grid title="Topping" count={board.toppings.length}>
-              {board.toppings.map((t: Topping) => (
-                <Tile
-                  key={t.id}
-                  testId={`menu-topping-${t.id}`}
-                  name={t.name}
-                  price={t.price}
-                  soldOut={soldOut.topping(t.id)}
-                  marking
-                  pending={marking.pending === `topping:${t.id}`}
-                  onClick={() => marking.onToggle('topping', t.id, !soldOut.topping(t.id))}
-                />
-              ))}
-            </Grid>
+          {priceChips}
+          {list}
+        </>
+      ) : (
+        <div className="flex items-start gap-3">
+          {groupButtons && (
+            <div data-testid="menu-groups" className="sticky top-0 flex w-[150px] shrink-0 flex-col gap-2">
+              {groupButtons}
+            </div>
           )}
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            {priceChips}
+            {list}
+          </div>
         </div>
       )}
     </section>
   );
 }
 
-/** Nhóm món: tiêu đề "Combo (2)" (+ nút bên phải), lưới 2 cột (điện thoại, khe 10 × 12) / 3 cột (tablet lg, khe 12). */
-function Grid({ title, count, action, children }: { title: string; count: number; action?: ReactNode; children: ReactNode }) {
+/** Chữ cái đầu của tối đa hai từ đầu ("Chiên mắm" ⇒ "CM"). */
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => [...w][0])
+    .join('')
+    .toLocaleUpperCase('vi');
+
+/** Nút nhóm kiểu nút danh mục Makaryo: vòng icon (Tất cả = lưới, tag = chữ cái đầu) + tên + "(N món)". Chọn = viền + chữ cam. */
+function GroupButton({ name, count, on, phone, testId, onClick }: { name: string; count: number; on: boolean; phone: boolean; testId: string; onClick: () => void }) {
+  const ini = initials(name);
   return (
-    <div className="flex flex-col gap-3">
-      <AreaTitle small title={title} count={count} right={action} />
-      <div className="grid grid-cols-2 gap-x-2.5 gap-y-3 md:gap-3 lg:grid-cols-3">{children}</div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      data-testid={testId}
+      className={`flex shrink-0 items-center gap-2.5 rounded-[14px] border bg-white pl-2.5 pr-4 text-left transition-colors duration-fast ${phone ? 'h-12' : 'h-[60px] w-full'} ${
+        on ? 'border-brand' : 'border-line hover:border-line-strong'
+      }`}
+    >
+      <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full font-bold ${phone ? 'h-7 w-7' : 'h-9 w-9'} ${on ? 'bg-brand text-white' : 'bg-[#f5f5f5] text-[#6d6d6d]'}`}>
+        {testId === 'menu-group-all' ? (
+          <LayoutGrid className={phone ? 'h-3.5 w-3.5' : 'h-[18px] w-[18px]'} />
+        ) : (
+          <span className={phone ? (ini.length > 1 ? 'text-[10px]' : 'text-xs') : ini.length > 1 ? 'text-[13px]' : 'text-[15px]'}>{ini}</span>
+        )}
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className={`truncate font-semibold ${phone ? 'text-[13px] leading-4' : 'text-sm leading-[18px]'} ${on ? 'text-brand' : 'text-[#111]'}`}>{name}</span>
+        <span className={`num ${phone ? 'text-[11px] leading-[14px]' : 'text-xs leading-[15px]'} ${on ? 'text-brand' : 'text-[#888]'}`}>({count} món)</span>
+      </span>
+    </button>
+  );
+}
+
+/** Chip giá: thẻ trắng viền xám; chọn = viền + chữ cam. */
+function PriceChip({ price, on, phone, onClick }: { price: Money; on: boolean; phone: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      data-testid={`menu-price-${price}`}
+      className={`num rounded-[10px] border bg-white px-3.5 text-sm transition-colors duration-fast ${phone ? 'h-8' : 'h-9'} ${
+        on ? 'border-brand font-semibold text-brand' : 'border-line font-medium text-[#6d6d6d] hover:border-line-strong'
+      }`}
+    >
+      {priceChipLabel(price)}
+    </button>
+  );
+}
+
+/** Đầu nhóm trong thẻ danh sách: "Chiên mắm · 35k (2 món)"; `tinted` = đầu nhóm Topping (nền xám nhạt). */
+function ListHeader({ title, count, tinted, testId }: { title: string; count: number | string; tinted?: boolean; testId?: string }) {
+  return (
+    <div className={`flex h-12 items-center gap-2.5 border-b border-line px-4 ${tinted ? 'border-t bg-[#f8f8f8]' : ''}`}>
+      <h3 className="truncate text-base font-bold leading-5 text-[#111]" data-testid={testId}>
+        {title}
+      </h3>
+      <span className="num shrink-0 text-[13px] leading-4 text-[#888]">({count})</span>
     </div>
   );
 }
 
-/** Nút −/+ trên thẻ món: 32, bo 10 (cùng kiểu −/+ dòng giỏ, nhỏ hơn); + nền cam. */
-const TILE_STEP_BTN = 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] transition-colors duration-fast';
+const Divider = () => <div aria-hidden className="mx-4 h-px bg-[#f0f0f0]" />;
+
+/** Nút −/+ của dòng món: ô 28 xám, bo 8. */
+const STEP_BTN = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-line text-[#111] transition-colors duration-fast hover:bg-line-strong';
 
 /**
- * Thẻ món kiểu Makaryo (Figma BH1 / BHP1): thẻ trắng bo 14, ô ảnh 64 (combo nền cam nhạt), tên 14, badge tag món (nếu có) + giá.
- * Tag món (docs/plans/tag-mon.md): chữ + màu chủ đặt; không tag ⇒ không badge. Đang hết ⇒ cả thẻ mờ, badge "Hết" đỏ thay tag, giá xám gạch; ngoài chế độ đánh dấu thì không bấm được.
- * Món đã trong giỏ + có `onStep` (Figma SL1 / SLP1): viền cam, ô ảnh nền cam nhạt, giữa ô ảnh là cụm − số +.
- * Có ảnh món (Figma AM1 / AMP1): ảnh phủ kín ô 64 thay icon (cả khi đang −/+); hết món ⇒ ảnh xám.
- * Cụm nút nằm cạnh (không lồng trong) nút thẻ; bấm phần còn lại của thẻ vẫn mở bảng topping.
+ * Dòng món / topping (Figma MD / MDP): cao 64, ảnh 44 (chưa ảnh ⇒ icon), tên một dòng, giá bên phải (điện thoại: dưới tên).
+ * Đang hết ⇒ nhãn "Hết", chữ xám, giá gạch, ảnh xám; ngoài chế độ đánh dấu thì không bấm được.
+ * Món đã trong giỏ + có `onStep` ⇒ cụm − số + bên phải. Cụm nút nằm cạnh (không lồng trong) nút dòng.
  */
-function Tile({
+function Row({
   testId,
   name,
-  tag = null,
   price,
+  phone,
   onClick,
-  combo,
   qty = 0,
   soldOut = false,
   marking = false,
@@ -229,85 +279,70 @@ function Tile({
 }: {
   testId: string;
   name: string;
-  /** Tag món (món / combo); null ⇒ không badge. Topping không có tag. */
-  tag?: Tag | null;
   price: number;
+  phone: boolean;
   onClick: () => void;
-  combo?: boolean;
   /** Số phần đang có trong giỏ (0 ⇒ không hiện). */
   qty?: number;
   soldOut?: boolean;
   marking?: boolean;
   pending?: boolean;
-  /** URL ảnh món (combo: ảnh món gốc). null ⇒ ô icon. */
+  /** URL ảnh món. null ⇒ ô icon. */
   image?: string | null;
   onStep?: (delta: 1 | -1) => void;
 }) {
   const disabled = pending || (soldOut && !marking);
   const stepping = !!onStep && qty > 0 && !soldOut;
-  // Ảnh đã tải xong ⇒ chữ trắng trên nền mờ tối; chưa có / đang tải / lỗi ⇒ ô icon, chữ đen. Đã tải trong phiên này ⇒ có ngay.
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(() => (isImageLoaded(image) ? image : null));
-  const photo = !!image && loadedSrc === image;
-  const ink = photo ? 'text-white' : 'text-[#111]';
-  const card = (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      data-testid={testId}
-      data-sold-out={soldOut || undefined}
-      aria-label={soldOut ? `${name} (hết)` : qty > 0 ? `${name} (${qty} trong giỏ)` : undefined}
-      className={`relative block aspect-[4/3] w-full min-w-0 overflow-hidden rounded-[14px] border bg-white ${stepping ? 'border-brand' : 'border-line'} text-left transition-colors duration-fast disabled:cursor-not-allowed ${
-        soldOut ? `opacity-60 ${marking ? 'hover:border-brand' : ''}` : 'hover:border-line-strong active:brightness-95'
-      } ${pending ? 'opacity-60' : ''}`}
+  const ink = soldOut ? 'text-[#a3a3a3]' : 'text-[#111]';
+  const priceEl = (
+    <span
+      className={`num shrink-0 ${phone ? `text-sm font-medium leading-[18px] ${soldOut ? 'text-[#a3a3a3]' : 'text-[#888]'}` : `text-[15px] font-bold leading-[19px] ${ink}`} ${soldOut ? 'line-through' : ''}`}
+      data-testid={`${testId}-price`}
     >
-      <TileImage key={image ?? ''} src={image} combo={combo} soldOut={soldOut} testId={testId} onLoaded={() => setLoadedSrc(image)} />
-      {photo && <span aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-b from-black/0 to-black/[.78]" />}
-      {!stepping && (soldOut || tag) && (
-        <span className="absolute left-2 top-2 flex max-w-[calc(100%-48px)]">
-          {soldOut ? (
-            <Badge tone="red" testId={`${testId}-soldout`}>
-              Hết
-            </Badge>
-          ) : (
-            tag && (
-              <Badge tone="gray" className="min-w-0 truncate" style={{ color: tag.text_color, backgroundColor: tag.bg_color }} testId={`${testId}-tag`}>
-                {tag.name}
-              </Badge>
-            )
-          )}
-        </span>
-      )}
-      {qty > 0 && !soldOut && !stepping && (
-        <span
-          aria-hidden
-          className="num absolute right-2 top-2 z-[1] flex h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-white"
-          data-testid={`${testId}-qty`}
-        >
-          {qty}
-        </span>
-      )}
-      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-1 px-3 pb-2.5">
-        <span className={`line-clamp-2 text-sm font-semibold leading-[18px] ${ink}`}>{name}</span>
-        <span className={`num text-[15px] font-bold leading-[19px] ${soldOut ? `line-through ${photo ? 'text-white' : 'text-[#888]'}` : ink}`} data-testid={`${testId}-price`}>
-          {formatVnd(price)}
-        </span>
-      </span>
-    </button>
+      {formatVnd(price)}
+    </span>
   );
-  // Luôn bọc cùng một khung: đổi giữa có / không có cụm −/+ không làm React dựng lại nút thẻ (ảnh nháy).
+  const outPill = soldOut && (
+    <span data-testid={`${testId}-soldout`} className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-[#fdecec] px-2 text-xs font-semibold leading-4 text-[#b91c1c]">
+      <CircleAlert aria-hidden className="h-3.5 w-3.5" />
+      Hết
+    </span>
+  );
+  // Luôn bọc cùng một khung: đổi giữa có / không có cụm −/+ không làm React dựng lại nút dòng (ảnh nháy).
   return (
-    <div className="relative min-w-0">
-      {card}
+    <div className="relative">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        data-testid={testId}
+        data-sold-out={soldOut || undefined}
+        aria-label={soldOut ? `${name} (hết)` : qty > 0 ? `${name} (${qty} trong giỏ)` : undefined}
+        className={`flex h-16 w-full min-w-0 items-center text-left transition-colors duration-fast disabled:cursor-not-allowed ${phone ? 'gap-3 px-3' : 'gap-3 px-4'} ${
+          stepping ? (phone ? 'pr-[128px]' : 'pr-[134px]') : ''
+        } ${soldOut && !marking ? '' : 'hover:bg-[#fafafa] active:bg-[#f5f5f5]'} ${pending ? 'opacity-60' : ''}`}
+      >
+        <RowThumb key={image ?? ''} src={image} soldOut={soldOut} testId={testId} />
+        {phone ? (
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className={`truncate text-[15px] font-semibold leading-[19px] ${ink}`}>{name}</span>
+            {priceEl}
+          </span>
+        ) : (
+          <span className={`min-w-0 flex-1 truncate text-[15px] font-semibold leading-[19px] ${ink}`}>{name}</span>
+        )}
+        {outPill}
+        {!phone && priceEl}
+      </button>
       {stepping && onStep && (
-        <span className="absolute left-1/2 top-5 z-[1] flex -translate-x-1/2 md:top-[34px] items-center gap-1 rounded-xl bg-white p-1 shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-          <button type="button" className={`${TILE_STEP_BTN} bg-[#f3f3f3] text-[#111] hover:bg-[#e9e9e9]`} onClick={() => onStep(-1)} aria-label={`Bớt ${name}`} data-testid={`${testId}-minus`}>
+        <span className={`absolute top-3.5 flex h-9 w-[104px] items-center rounded-[10px] bg-[#f8f8f8] p-1 ${phone ? 'right-3' : 'right-4'}`}>
+          <button type="button" className={STEP_BTN} onClick={() => onStep(-1)} aria-label={`Bớt ${name}`} data-testid={`${testId}-minus`}>
             <Minus aria-hidden className="h-4 w-4" strokeWidth={2.2} />
           </button>
-          <span className="num w-[26px] text-center text-[15px] font-bold leading-[19px] text-[#111]" data-testid={`${testId}-qty`}>
+          <span className="num flex-1 text-center text-[15px] font-bold leading-[19px] text-[#111]" data-testid={`${testId}-qty`}>
             {qty}
           </span>
-          <button type="button" className={`${TILE_STEP_BTN} bg-brand text-white hover:bg-brand-strong`} onClick={() => onStep(1)} aria-label={`Thêm ${name}`} data-testid={`${testId}-plus`}>
+          <button type="button" className={STEP_BTN} onClick={() => onStep(1)} aria-label={`Thêm ${name}`} data-testid={`${testId}-plus`}>
             <Plus aria-hidden className="h-4 w-4" strokeWidth={2.2} />
           </button>
         </span>
@@ -317,14 +352,14 @@ function Tile({
 }
 
 /**
- * Ảnh phủ cả thẻ món (khung 4:3, Figma TMB1 / TMBP1). Ảnh đè lên ô icon và chỉ hiện khi đã tải xong; đang tải / lỗi ⇒ vẫn
- * thấy ô icon. `key` theo URL nên đổi ảnh thì trạng thái tải bắt đầu lại. Ảnh đã tải trong phiên này ⇒ hiện ngay, không mờ dần.
+ * Ô ảnh 44 của dòng. Ảnh đè lên ô icon và chỉ hiện khi đã tải xong; đang tải / lỗi ⇒ vẫn thấy icon.
+ * `key` theo URL nên đổi ảnh thì trạng thái tải bắt đầu lại. Ảnh đã tải trong phiên này ⇒ hiện ngay.
  */
-function TileImage({ src, combo, soldOut, testId, onLoaded }: { src: string | null; combo?: boolean; soldOut: boolean; testId: string; onLoaded: () => void }) {
+function RowThumb({ src, soldOut, testId }: { src: string | null; soldOut: boolean; testId: string }) {
   const [state, setState] = useState<'loading' | 'loaded' | 'error'>(() => (isImageLoaded(src) ? 'loaded' : 'loading'));
   return (
-    <span aria-hidden className="absolute inset-0 block">
-      <ItemThumb combo={combo} tint className="h-full w-full rounded-none pb-10" iconClass="h-8 w-8" />
+    <span aria-hidden className={`relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#f1f1f1] ${soldOut ? 'opacity-50' : ''}`}>
+      <Soup className="h-5 w-5 text-[#c4c4c4]" />
       {src && state !== 'error' && (
         <img
           src={src}
@@ -336,7 +371,6 @@ function TileImage({ src, combo, soldOut, testId, onLoaded }: { src: string | nu
           onLoad={() => {
             markImageLoaded(src);
             setState('loaded');
-            onLoaded();
           }}
           onError={() => setState('error')}
           data-testid={`${testId}-image`}

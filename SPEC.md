@@ -69,10 +69,11 @@ print_jobs        id, kind (kitchen|bill|test), order_id, order_rev, tablet_prof
 products          id, menu_id, name, price, sort, active,
                   boxes_takeaway, boxes_dinein, plates_dinein, -- định mức bao bì
                   cans, image_path,                           -- ảnh món (null = chưa có), mục 4.10
-                  tag_id                                      -- tag món (null = không tag), mục 4.11
+                  tag_id                                      -- cột cũ (1 tag), thôi đọc: thay bằng product_tags
 toppings          id, menu_id, name, price, extra_box_takeaway bool, sort, active
-combos            id, menu_id, name, product_id, topping_ids[], sort, active, tag_id
-tags              id, name (≤ 16 ký tự, không trùng hoa thường), text_color, bg_color, active  -- mục 4.11
+combos            id, menu_id, name, product_id, topping_ids[], sort, active, tag_id  -- tag_id cũ, thôi đọc
+tags              id, name (≤ 16 ký tự, không trùng hoa thường), text_color, bg_color, active  -- mục 4.11; màu cũ, thôi đọc
+product_tags      product_id, tag_id (khóa chính hai cột)     -- món gắn nhiều tag, mục 4.11; bỏ tag = xóa dòng
 price_history     id, entity_type, entity_id, old_price, new_price, changed_at
 sold_out          point_id, item_kind (product|topping), item_id, day, at, shift_id, tablet_profile_id,
                   cleared_at, cleared_shift_id                -- hết món trong ngày (mục 4.8); bán lại = ghi cleared_at
@@ -130,8 +131,8 @@ Gọi món và sửa đơn nằm ngay trong màn **Bán hàng** (mục 4.3): th�
   - **Bỏ chọn** (về đơn mới), như bỏ focus một ô nhập: bấm vùng trống của hàng đợi (giữa / sau các thẻ, hàng chip), bấm nút **✕** trên đầu giỏ, hoặc bấm lại thẻ đang chọn. Bấm vào thực đơn hoặc giỏ không bỏ chọn.
   - Rời đơn (bỏ chọn, chọn thẻ khác, sang màn khác): đơn đã lưu còn món ⇒ tự lưu rồi đi, không hỏi; đơn mới chưa lưu đã có món, hoặc đơn ship không lưu được (thiếu tiền trả shipper) ⇒ hỏi **"Bỏ thay đổi?"**.
   - Lưu / ra món đơn mới ⇒ thẻ đơn đó xuất hiện trong hàng đợi, giỏ về đơn mới trống. Thanh toán / xóa xong ⇒ toast, giỏ về đơn mới trống.
-- Tab điểm bán ở trên cùng thực đơn (chỉ các điểm của hồ sơ tablet).
-- Lưới **combo** (bấm 1 lần là thêm) + lưới **món chính** → bảng chọn **topping** (cộng giá).
+- Thực đơn là của **điểm bán đầu tiên** của quầy (không có tab điểm bán; quầy nhiều điểm bán thì điểm sau không bán được từ máy đó, tới khi đơn giản hóa điểm bán / quầy). Đơn và hết món ghi theo điểm bán đó.
+- **Danh sách dòng món** (mục 4.10) lọc theo **nhóm** (tag món) + **chip giá** (mục 4.11) → bảng chọn **topping** (cộng giá). Màn bán **không hiện combo** (combo cũ trong đơn vẫn hiện ở giỏ / màn chủ).
 - Nút **Tại chỗ / Mang về** (mặc định: Xôi = Mang về, Cơm gà = Tại chỗ); ô **nhãn** ngắn hoặc số bàn (tùy chọn).
 - Nhân viên **thấy giá**, không sửa được giá; không có giảm giá.
 - **Ship**: địa chỉ và khách đều tùy chọn (Telegram báo khi tạo / đổi địa chỉ / đổi khách; chưa có địa chỉ ⇒ tin ghi "(chưa có địa chỉ)"). Đơn ship không có địa chỉ không xóa địa chỉ đã lưu của khách. Hàng nút **phí ship** +5k · +10k · +15k · +20k (bấm lại mức đang chọn = bỏ phí); phí cộng vào tổng đơn. Đổi sang Tại chỗ / Mang về ⇒ bỏ địa chỉ, khách và phí. Server kiểm `tổng = tiền món + phí ship` (`total_mismatch`), phí sai mức ⇒ `bad_ship_fee`.
@@ -201,7 +202,7 @@ Lấy **tiền mặt từ két** của ca để mua đồ (đá, ga…). Chỉ c
 ### 4.10 Ảnh món
 Ảnh giúp nhân viên nhận món nhanh, ít bấm nhầm. Không phục vụ khách tự gọi món. Xem [ADR 0007](docs/adr/0007-anh-mon-tren-storage.md), Figma AM1–AM9 / AMP1–AMP9; thẻ ảnh phủ + khung 4:3 theo TMB1–TMB3 / TMBP1–TMBP3.
 - Chỉ **món** có ảnh, không bắt buộc. Topping không có. **Combo** dùng ảnh của món gốc (`product_id`).
-- **Thẻ món** (thực đơn tablet + điện thoại): thẻ tỉ lệ 4:3, ảnh **phủ cả thẻ**; tên + giá chữ trắng trên nền mờ tối ở đáy, nhãn (**tag món** — mục 4.11 — hoặc Hết) ở góc trên trái. Không ảnh / đang tải / tải lỗi ⇒ ô icon phủ thẻ, chữ đen. Hết món ⇒ ảnh xám, thẻ mờ, giá gạch. Món đang có trong giỏ ⇒ viền cam, ẩn nhãn, cụm − số + đè lên ảnh. Ảnh **không** hiện trong giỏ, phiếu in hay báo cáo.
+- **Dòng món** (thực đơn tablet + điện thoại, mục 4.11; thay lưới thẻ ảnh, kế hoạch [docs/plans/menu-dang-dong.md](docs/plans/menu-dang-dong.md)): dòng 64px, ảnh 44px bên trái (không ảnh / đang tải / tải lỗi ⇒ icon), tên một dòng (dài ⇒ "…"), giá bên phải; không có dòng phụ, không hiện tag. Món đang có trong giỏ ⇒ cụm − số + bên phải. Hết món ⇒ nhãn "Hết", chữ xám, giá gạch, ảnh xám. Ảnh **không** hiện trong giỏ, phiếu in hay báo cáo.
 - **Chủ** tải / đổi / gỡ ảnh ở form sửa món (thẻ "Ảnh món"; tablet / nhân viên không đổi được). Chọn ảnh bằng `<input type="file" accept="image/*">` (Android tự hỏi chụp hay chọn thư viện), rồi **căn khung 4:3** như thẻ món (kéo ảnh, "Xong"). Nén trên máy: 640×480 WebP, < 150 KB (máy không nén được WebP như iPhone ⇒ JPEG, cùng giới hạn). Đầu vào tối đa 15 MB.
 - Ảnh chỉ tải lên khi bấm **Lưu** món; Hủy ⇒ không đổi gì. Tải lỗi ⇒ không lưu món, giữ form, báo "Không tải được ảnh, thử lại".
 - Lưu ở Storage, bucket công khai `product-images`, đường dẫn `products/<product_id>/<uuid>.webp` hoặc `.jpg` (mới mỗi lần thay); `products.image_path` giữ đường dẫn. Thay / gỡ xong ⇒ xóa file cũ. Đổi ảnh ghi `audit_log` như mọi lần sửa món; tablet nhận qua `live_pulse`.
@@ -209,12 +210,13 @@ Lấy **tiền mặt từ két** của ca để mua đồ (đá, ga…). Chỉ c
 - Sao lưu đêm không chứa file ảnh, chỉ có `image_path`.
 
 ### 4.11 Tag món
-Badge chủ tự đặt ở góc trên trái thẻ món / combo của thực đơn ("Bán chạy", "Mới", "Cay"…). Thay cho badge tên điểm bán (thừa, vì tab điểm bán đã cho biết) và badge "Combo" cố định. Kế hoạch: [docs/plans/tag-mon.md](docs/plans/tag-mon.md).
-- Gắn cho **món** và **combo**, mỗi thứ **tối đa 1 tag**. Topping không có tag. Không tag ⇒ không có badge. Hết món ⇒ badge "Hết" đỏ thay tag; món đang có trong giỏ ⇒ ẩn badge như cũ.
-- **Không có màn quản lý tag.** Ở form sửa món / combo (thẻ "Tag"), chủ bấm một **tag đã lưu**, hoặc gõ tên mới (≤ 16 ký tự) rồi chọn **màu chữ** và **màu nền** từ bảng màu có sẵn (không nhập mã màu). Xem trước badge ngay trong thẻ.
-- Mọi thay đổi tag chỉ ghi khi bấm **Lưu** món / combo. Tên mới ⇒ tạo tag (được lưu lại cho món khác chọn). Trùng tên tag đã có (không phân biệt hoa thường) ⇒ dùng lại tag đó; đổi màu / cách viết ⇒ đổi cho **mọi** món / combo đang gắn (thẻ báo "Đang gắn ở N món / combo").
-- **Ẩn tag** ("Ẩn tag khỏi danh sách", hỏi xác nhận) = `active=false`, không xóa cứng: tag biến khỏi gợi ý và khỏi mọi thẻ đang gắn. Gõ lại đúng tên ⇒ tag hiện lại.
-- Tag **không** nằm trong đơn, giỏ, phiếu in hay báo cáo. Bảng `tags`: chủ ghi, tablet đọc, có `audit_log`, tablet nhận qua `live_pulse`.
+Nhóm chủ tự đặt để lọc thực đơn ở màn bán ("Chiên mắm", "Xối mỡ", "Nước"…). Kế hoạch: [docs/plans/menu-dang-dong.md](docs/plans/menu-dang-dong.md) (thay [docs/plans/tag-mon.md](docs/plans/tag-mon.md): tag không còn là badge).
+- Gắn cho **món**, một món **nhiều tag** (bảng `product_tags`). Topping và combo không có tag. Tag **không** hiện thành badge ở đâu cả, nên không có màu (cột `text_color` / `bg_color` giữ, thôi đọc; tag mới lấy màu mặc định).
+- **Không có màn quản lý tag.** Ở form sửa món (thẻ "Tag"), chủ chọn nhiều **tag đã lưu**, gõ tên mới (≤ 16 ký tự), bỏ từng tag. Mọi thay đổi chỉ ghi khi bấm **Lưu** món. Tên mới ⇒ tạo tag (được lưu lại cho món khác chọn); trùng tên tag đã có (không phân biệt hoa thường) ⇒ dùng lại tag đó.
+- **Ẩn tag** ("Ẩn tag khỏi danh sách", hỏi xác nhận) = `active=false`, không xóa cứng: tag biến khỏi gợi ý và khỏi cột nhóm màn bán. Gõ lại đúng tên ⇒ tag hiện lại.
+- **Màn bán**: cột nhóm dọc bên trái danh sách dòng (tablet) / hàng chip nhóm cuộn ngang (điện thoại), không tiêu đề: "Tất cả" (mặc định) rồi các tag, chọn **một** nhóm mỗi lần. Thứ tự theo **bán chạy** (tổng số phần 30 ngày của các món gắn tag), bằng nhau ⇒ theo tên. Không hiện tag ẩn và tag không còn món nào trong thực đơn đang bán (món hết vẫn tính). Không có tag nào hiện được ⇒ ẩn cột nhóm. Nhóm dùng chung toàn quán.
+- **Chip giá** (không phải tag): tự sinh từ giá các món trong nhóm đang chọn (35.000 ⇒ "35k"), xếp tăng dần, chọn một chip, bấm lại ⇒ bỏ lọc. Đổi nhóm ⇒ bỏ chọn chip. Nhóm chỉ có một mức giá ⇒ ẩn hàng chip. Không có ô tìm món.
+- Tag **không** nằm trong đơn, giỏ, phiếu in hay báo cáo. Bảng `tags`, `product_tags`: chủ ghi, tablet đọc, có `audit_log` (thêm / bỏ tag của món ghi theo món), tablet nhận qua `live_pulse`.
 
 ---
 
@@ -294,7 +296,7 @@ Mỗi tin có link mở thẳng chi tiết trong app chủ.
 ### Tablet (chế độ bán hàng)
 1. **Đăng nhập**: đăng nhập chủ → chọn quầy (chỉ một lần).
 2. **Mở ca**: danh sách tên nhân viên → Mở ca.
-3. **Bán hàng** (màn hình chính, mục 4.2–4.4): hàng đợi (chip lọc + thẻ đơn cuộn ngang) ở trên; thực đơn (tab điểm bán, combo, món, topping; nút **Báo hết món**, mục 4.8) ở giữa; giỏ (Tại chỗ / Mang về / Ship, nhãn, món → Thanh toán / Tạo đơn / Đã ra món / Xóa / In lại phiếu bếp, nút ✕ bỏ chọn đơn) bên phải.
+3. **Bán hàng** (màn hình chính, mục 4.2–4.4): hàng đợi (chip lọc + thẻ đơn cuộn ngang) ở trên; thực đơn (nhóm theo tag + chip giá, danh sách dòng món, mục 4.11; nút **Báo hết món**, mục 4.8; không có tab điểm bán và combo: dùng điểm bán đầu tiên của quầy) ở giữa; giỏ (Tại chỗ / Mang về / Ship, nhãn, món → Thanh toán / Tạo đơn / Đã ra món / Xóa / In lại phiếu bếp, nút ✕ bỏ chọn đơn) bên phải.
    - Tablet (md+): sidebar (tên quầy, ca, menu **Bán hàng** · Thu nợ · Chi tiền · Đóng ca, chế độ chủ) | hàng đợi + thực đơn | cột giỏ.
    - Điện thoại: hàng đợi thu nhỏ ở đầu, thực đơn ở giữa, giỏ thu gọn ở đáy (chọn đơn ⇒ giỏ tự mở rộng); menu phụ trong nút **☰** trên header.
 4. **Thu nợ**.
@@ -305,7 +307,7 @@ Mỗi tin có link mở thẳng chi tiết trong app chủ.
 
 In ấn (mục 12): icon trạng thái máy in trên header màn Bán hàng (bấm ⇒ chi tiết + "Kết nối lại"), nút "In lại phiếu bếp" trong giỏ khi đang chọn đơn, in lỗi ⇒ toast đỏ.
 
-Thiết kế: nút ≥ 56px, chữ to, tối đa 4 chạm cho một đơn combo trả đủ tiền mặt, hiện trạng thái kết nối (đã kết nối / đang kết nối / mất kết nối; mất kết nối thì có dải báo đỏ mỏng, không dùng toast vì là trạng thái kéo dài).
+Thiết kế: nút ≥ 56px, chữ to, tối đa 6 chạm cho một đơn món + một topping trả đủ tiền mặt, hiện trạng thái kết nối (đã kết nối / đang kết nối / mất kết nối; mất kết nối thì có dải báo đỏ mỏng, không dùng toast vì là trạng thái kéo dài).
 
 ### Chế độ chủ (vào bằng mật khẩu chủ trên bất kỳ máy nào đã chọn quầy; giao diện tối ưu cho điện thoại)
 1. **Tổng quan** (realtime): doanh thu hôm nay theo điểm; các ca đang mở; đơn đang chờ lâu.
@@ -461,7 +463,7 @@ Mỗi kịch bản bắt đầu bằng `cy.task('db:reset')` để reset và see
 
 **C. Bán hàng**
 
-10. Bấm combo 1 lần rồi thanh toán tiền mặt "đủ tiền" (Thanh toán → Đủ tiền → Hoàn tất đơn): tối đa 4 chạm từ màn Bán hàng đến lúc xong đơn.
+10. Bấm món → chọn một topping → Thêm, rồi thanh toán tiền mặt "đủ tiền" (Thanh toán → Đủ tiền → Hoàn tất đơn): tối đa 6 chạm từ màn Bán hàng đến lúc xong đơn.
 11. Món + 2 topping, mang về: tổng tiền đúng, nút Tại chỗ/Mang về mặc định đúng theo điểm bán.
 12. Chuyển tab Xôi ↔ Cơm gà trong cùng ca: đơn được gắn nhãn điểm bán đúng.
 13. Nhân viên không có ô nào để sửa giá hay giảm giá.

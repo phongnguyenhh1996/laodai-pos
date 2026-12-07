@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 // Hết món (SPEC mục 4.8): nhân viên báo món / topping hết trong ngày ở điểm bán đang chọn; món hết bị làm mờ,
-// combo có thành phần hết cũng không bấm được; bấm lại trong chế độ đánh dấu để bán lại. Sang ngày khác thì tự bán lại.
+// bấm lại trong chế độ đánh dấu để bán lại. Sang ngày khác thì tự bán lại.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { App } from '@/app/App';
-import { COMBO_XOI_FULL, TRUNG, XOI_GA, XOI_XEO } from '@/domain/fixtures';
+import { TRUNG, XOI_GA, XOI_XEO } from '@/domain/fixtures';
 import { businessDate } from '@/domain/time';
 import { CATALOG, activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
 
@@ -32,12 +32,12 @@ describe('hết món', () => {
     useFakeServer();
   });
 
-  it('báo hết món chính: gửi set_sold_out theo điểm bán, món + combo chứa món đó bị khóa; bấm lại thì bán lại', async () => {
+  it('báo hết món chính: gửi set_sold_out theo điểm bán, món bị khóa; bấm lại thì bán lại', async () => {
     await openOrderScreen();
     click('soldout-toggle');
-    expect(tid('soldout-banner')).toHaveTextContent('Xôi A');
-    // Chế độ đánh dấu: ẩn combo, hiện topping.
-    expect(screen.queryByTestId(`menu-combo-${COMBO_XOI_FULL.id}`)).not.toBeInTheDocument();
+    expect(tid('soldout-banner')).toHaveTextContent('Bấm món / topping để báo hết hoặc bán lại (hôm nay)');
+    // Chế độ đánh dấu: dòng topping ở nhóm "Tất cả"; màn bán không có combo.
+    expect(screen.queryByTestId(/^menu-combo-/)).not.toBeInTheDocument();
     expect(tid(`menu-topping-${TRUNG.id}`)).toBeInTheDocument();
 
     click(`menu-product-${XOI_GA.id}`);
@@ -53,7 +53,6 @@ describe('hết món', () => {
     expect(screen.queryByTestId('soldout-banner')).not.toBeInTheDocument();
     expect(tid(`menu-product-${XOI_GA.id}`)).toBeDisabled();
     expect(tid(`menu-product-${XOI_GA.id}-soldout`)).toHaveTextContent('Hết');
-    expect(tid(`menu-combo-${COMBO_XOI_FULL.id}`)).toBeDisabled();
     expect(tid(`menu-product-${XOI_XEO.id}`)).toBeEnabled();
 
     // Bán lại.
@@ -62,23 +61,22 @@ describe('hết món', () => {
     await waitFor(() => expect(tid(`menu-product-${XOI_GA.id}`)).not.toHaveAttribute('data-sold-out'));
     expect(server.ops.at(-1)!.payload).toMatchObject({ item_id: XOI_GA.id, sold_out: false });
     click('soldout-toggle');
-    expect(tid(`menu-combo-${COMBO_XOI_FULL.id}`)).toBeEnabled();
+    expect(tid(`menu-product-${XOI_GA.id}`)).toBeEnabled();
   });
 
-  it('báo hết topping: không chọn được trong bảng topping, combo có topping đó bị khóa', async () => {
+  it('báo hết topping: không chọn được trong bảng topping', async () => {
     await openOrderScreen();
     click('soldout-toggle');
     click(`menu-topping-${TRUNG.id}`);
     await waitFor(() => expect(tid(`menu-topping-${TRUNG.id}`)).toHaveAttribute('data-sold-out', 'true'));
     click('soldout-toggle');
 
-    expect(tid(`menu-combo-${COMBO_XOI_FULL.id}`)).toBeDisabled(); // combo có trứng
     click(`menu-product-${XOI_XEO.id}`);
     expect(tid(`topping-option-${TRUNG.id}`)).toBeDisabled();
     expect(tid(`topping-option-${TRUNG.id}`)).toHaveTextContent('Hết');
   });
 
-  it('chỉ áp cho điểm bán đã báo: tab Cơm gà không bị ảnh hưởng', async () => {
+  it('chỉ áp cho điểm bán đã báo: điểm bán khác không bị ảnh hưởng', async () => {
     await openOrderScreen();
     click('soldout-toggle');
     click(`menu-product-${XOI_GA.id}`);

@@ -41,7 +41,7 @@ function tabletWithPrinter() {
 
 function comboOrder() {
   cy.newOrder();
-  cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
+  cy.addSet('xoiGaTrung');
   cy.createOrderAndDeselect();
   cy.get(tid('queue-screen')).should('be.visible');
 }

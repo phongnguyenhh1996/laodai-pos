@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MenuSale, SoldOut } from '@/domain/catalog';
+import { withTagIds, type ProductTag } from '@/domain/tags';
 import type { Combo, Customer, Menu, Money, Point, Product, Staff, TabletProfile, Tag, Topping } from '@/domain/types';
 
 /**
@@ -21,7 +22,7 @@ export interface CatalogData {
   products: Product[];
   toppings: Topping[];
   combos: Combo[];
-  /** Tag món (badge trên thẻ thực đơn). Thiếu ⇒ không thẻ nào có badge. */
+  /** Tag món (nhóm lọc ở màn bán; món nào gắn tag nào nằm ở `Product.tag_ids`). Thiếu ⇒ không có nhóm. */
   tags?: Tag[];
   staff: Staff[];
   config: TabletConfig;
@@ -51,6 +52,7 @@ const COLUMNS = {
   toppings: 'id,menu_id,name,price,extra_box_takeaway,sort,active',
   combos: 'id,menu_id,name,product_id,topping_ids,sort,active,tag_id',
   tags: 'id,name,text_color,bg_color,active',
+  product_tags: 'product_id,tag_id',
   staff: 'id,name,active,sort',
   customers: 'id,name,description,phone,address,merged_into_id',
 } as const;
@@ -94,12 +96,13 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       if (error) throw new CatalogFetchError(`Không tải được số bán: ${error.message}`);
       return ((data ?? []) as MenuSale[]).map((r) => ({ ...r, qty: Number(r.qty) }));
     };
-    const [profile, config, menus, points, products, toppings, combos, tags, staff, customers, balances, sold_out, sales] = await Promise.all([
+    const [profile, config, menus, points, products, productTags, toppings, combos, tags, staff, customers, balances, sold_out, sales] = await Promise.all([
       profileQuery(),
       configQuery(),
       table<Menu>('menus'),
       table<Point>('points'),
       table<Product>('products'),
+      table<ProductTag>('product_tags'),
       table<Topping>('toppings'),
       table<Combo>('combos'),
       table<Tag>('tags'),
@@ -109,6 +112,6 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       soldOutQuery(),
       salesQuery(),
     ]);
-    return { profile, config, menus, points, products, toppings, combos, tags, staff, customers, balances, sold_out, sales };
+    return { profile, config, menus, points, products: withTagIds(products, productTags), toppings, combos, tags, staff, customers, balances, sold_out, sales };
   };
 }

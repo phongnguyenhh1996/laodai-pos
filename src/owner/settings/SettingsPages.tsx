@@ -7,16 +7,16 @@ import { parseCountInput } from '@/domain/catalog';
 import { MoneyInput } from '@/app/MoneyInput';
 import { formatVnd } from '@/domain/money';
 import { TZ } from '@/domain/time';
-import { findTagByName, planTag, type TagPlan } from '@/domain/tags';
-import type { Combo, Product } from '@/domain/types';
+import { planTags, type TagsDraft, type TagsPlan } from '@/domain/tags';
+import type { Product } from '@/domain/types';
 import { productImageSrc } from '@/lib/supabase';
 import { useOwner } from '../OwnerContext';
 import { OwnerLayout } from '../OwnerLayout';
 import { CheckMark, FormInput, FormSelect, IconTile, Note, PageHead, Section, Switch, TONE, btn, card, type Tone } from '../ui';
-import { applyTagPlan, loadOwnerCatalog, loadPriceHistory, saveSetting, saveStaffDetails, type OwnerCatalog, type PriceChange } from './api';
+import { applyTagsPlan, loadOwnerCatalog, loadPriceHistory, saveSetting, saveStaffDetails, type OwnerCatalog, type PriceChange } from './api';
 import { PrintTemplatePage } from './PrintTemplatePage';
 import { ProductImageCard } from './ProductImageCard';
-import { TagCard, initialTagValue, type TagFormValue } from './TagCard';
+import { TagCard, initialTagValue } from './TagCard';
 import { ImageUploadError, KEEP, saveProductWithImage, supabaseImageStore, type ImageDraft } from './productImage';
 import { entityByKey, type EntityDef, type FieldDef, type Form, type FormValue } from './entities';
 
@@ -354,7 +354,7 @@ function EntityForm({
   const [image, setImage] = useState<ImageDraft>(KEEP);
   const [uploading, setUploading] = useState(false);
   const [uploadFailed, setUploadFailed] = useState(false);
-  const [tag, setTag] = useState<TagFormValue>(() => initialTagValue((row as Product | Combo | null)?.tag_id, cat));
+  const [tag, setTag] = useState<TagsDraft>(() => initialTagValue((row as Product | null)?.tag_ids, cat));
 
   // Ảnh mới chưa lưu giữ object URL để xem trước: giải phóng khi đổi / rời trang.
   useEffect(
@@ -371,7 +371,7 @@ function EntityForm({
     setUploadFailed(false);
   };
 
-  const changeTag = (v: TagFormValue) => {
+  const changeTag = (v: TagsDraft) => {
     setTag(v);
     setDirty(true);
     setError(null);
@@ -388,13 +388,12 @@ function EntityForm({
     setError(null);
     let values: Record<string, unknown>;
     let details: ReturnType<NonNullable<EntityDef['details']>> = null;
-    // Ẩn tag ⇒ ghi active=false cho tag đó và bỏ tag khỏi món này; còn lại theo planTag (dùng lại / tạo mới / không tag).
-    const hideTagId = def.tag && tag.hide ? (findTagByName(tag.name, cat.tags)?.id ?? null) : null;
-    let tagPlan: TagPlan = { kind: 'none' };
+    // Tag ghi sau khi lưu món (món mới mới có id): ẩn / hiện lại / tạo tag, rồi thêm / bỏ dòng product_tags.
+    let tagPlan: TagsPlan | null = null;
     try {
       values = def.fromForm(form, cat, id);
       details = def.details?.(form, cat, id) ?? null;
-      if (def.tag && !tag.hide) tagPlan = planTag(tag, cat.tags);
+      if (def.tag) tagPlan = planTags(tag, (row as Product | null)?.tag_ids ?? [], cat.tags);
     } catch (err) {
       setError(errorMessage(err));
       return;
@@ -403,10 +402,6 @@ function EntityForm({
     setUploadFailed(false);
     let savedId = id;
     try {
-      if (def.tag) {
-        if (hideTagId) await saveSetting(client, 'tags', hideTagId, { active: false });
-        values = { ...values, tag_id: await applyTagPlan(client, tagPlan) };
-      }
       if (def.image) {
         setUploading(image.kind === 'new');
         savedId = await saveProductWithImage({
@@ -419,6 +414,7 @@ function EntityForm({
           onUploaded: () => setUploading(false),
         });
       } else savedId = await saveSetting(client, def.table, id, values);
+      if (tagPlan) await applyTagsPlan(client, savedId, tagPlan);
       if (details) await saveStaffDetails(client, savedId, details);
       navigate(`${SETTINGS}/${def.key}/${savedId}`, { replace: true, state: { saved: true } });
     } catch (err) {

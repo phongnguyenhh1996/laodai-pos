@@ -230,6 +230,11 @@ export default defineConfig({
           );
           return null;
         },
+        /** Đổi điểm bán của quầy (như chủ sửa quầy ở Cài đặt): màn bán dùng điểm bán đầu tiên. */
+        'db:tabletPoints': async ({ tablet, points }: { tablet: TabletKey; points: Array<keyof typeof SEED.points> }) => {
+          await sql('update tablet_profiles set point_ids = $2::uuid[] where id = $1', [SEED.tablets[tablet], points.map((p) => SEED.points[p])]);
+          return null;
+        },
         /** Lùi giờ tạo các lệnh đang chờ (giả lập 2 phút trôi qua mà không máy nào nhận). */
         'print:age': async (seconds: number) => {
           await sql(`update print_jobs set created_at = created_at - make_interval(secs => $1) where status = 'pending'`, [seconds]);

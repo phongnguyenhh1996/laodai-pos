@@ -1,12 +1,11 @@
 import { SEED } from '../../tests/support/seed-ids';
 
-// K. Hết món (SPEC 4.8), chạy thật với Supabase: báo hết theo điểm bán, khóa món / topping / combo trên giao diện,
+// K. Hết món (SPEC 4.8), chạy thật với Supabase: báo hết theo điểm bán, khóa món / topping trên giao diện,
 // máy khác cùng quầy báo hết thì máy này thấy ngay (live_pulse), nhật ký "Hết món", không báo Telegram.
 
 const tid = (id: string) => `[data-testid=${id}]`;
 const P = SEED.products;
 const T = SEED.toppings;
-const C = SEED.combos;
 const xoiA = SEED.points.xoiA;
 
 describe('K. Hết món', () => {
@@ -14,16 +13,16 @@ describe('K. Hết món', () => {
     cy.resetAll();
   });
 
-  it('báo hết món + topping ở Xôi A ⇒ khóa món, topping, combo; máy khác báo hết ⇒ thấy ngay; bán lại; nhật ký có, Telegram không', () => {
+  it('báo hết món + topping ở Xôi A ⇒ khóa món, topping; máy khác báo hết ⇒ thấy ngay; bán lại; nhật ký có, Telegram không', () => {
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.waitLive();
     cy.newOrder();
-    cy.get(tid(`point-tab-${xoiA}`)).should('have.attr', 'aria-selected', 'true');
+    cy.get(tid('menu-panel')).should('have.attr', 'data-point', xoiA);
 
     // Chế độ đánh dấu: bấm món / topping = báo hết, không thêm vào giỏ
     cy.get(tid('soldout-toggle')).click();
-    cy.get(tid('soldout-banner')).should('contain.text', 'Xôi A');
+    cy.get(tid('soldout-banner')).should('contain.text', 'báo hết hoặc bán lại');
     cy.get(tid(`menu-product-${P.xoiGa}`)).click();
     cy.get(tid(`menu-product-${P.xoiGa}`)).should('have.attr', 'data-sold-out', 'true');
     cy.get(tid(`menu-topping-${T.trung}`)).click();
@@ -32,11 +31,9 @@ describe('K. Hết món', () => {
     cy.get(tid('soldout-toggle')).click(); // Xong
     cy.get(tid('soldout-banner')).should('not.exist');
 
-    // Món hết: không bấm được, nhãn "Hết"; combo có món / topping hết bị khóa; combo khác vẫn bán
+    // Món hết: không bấm được, nhãn "Hết"; topping hết không chọn được trong bảng topping
     cy.get(tid(`menu-product-${P.xoiGa}`)).should('be.disabled');
     cy.get(tid(`menu-product-${P.xoiGa}-soldout`)).should('have.text', 'Hết');
-    cy.get(tid(`menu-combo-${C.xoiGaTrung}`)).should('be.disabled');
-    cy.get(tid(`menu-combo-${C.xoiXeoChaRuoc}`)).should('be.enabled');
     cy.get(tid(`menu-product-${P.xoiXeo}`)).click();
     cy.get(tid(`topping-option-${T.trung}`)).should('be.disabled').and('contain.text', 'Hết');
     cy.get(tid(`topping-option-${T.cha}`)).should('be.enabled');
@@ -49,20 +46,13 @@ describe('K. Hết món', () => {
     // Máy khác cùng quầy báo hết xôi xéo ⇒ máy này khóa ngay, không cần tải lại
     cy.task('sim:soldOut', { tablet: 'A', point: 'xoiA', kind: 'product', item: 'xoiXeo', soldOut: true });
     cy.get(tid(`menu-product-${P.xoiXeo}`), { timeout: 10_000 }).should('be.disabled');
-    cy.get(tid(`menu-combo-${C.xoiXeoChaRuoc}`)).should('be.disabled');
 
-    // Tab Cơm gà không bị ảnh hưởng
-    cy.get(tid(`point-tab-${SEED.points.com}`)).click();
-    cy.get(tid(`menu-product-${P.comGa}`)).should('be.enabled').and('not.have.attr', 'data-sold-out');
-    cy.get(tid(`point-tab-${xoiA}`)).click();
-
-    // Bán lại xôi gà: món mở lại, combo xôi gà + trứng vẫn khóa vì trứng còn hết
+    // Bán lại xôi gà: món mở lại, trứng vẫn hết
     cy.get(tid('soldout-toggle')).click();
     cy.get(tid(`menu-product-${P.xoiGa}`)).click();
     cy.get(tid(`menu-product-${P.xoiGa}`)).should('not.have.attr', 'data-sold-out');
     cy.get(tid('soldout-toggle')).click();
     cy.get(tid(`menu-product-${P.xoiGa}`)).should('be.enabled');
-    cy.get(tid(`menu-combo-${C.xoiGaTrung}`)).should('be.disabled');
     cy.task('db:soldOutToday', 'A').should('deep.equal', [`${xoiA}:product:${P.xoiXeo}`, `${xoiA}:topping:${T.trung}`].sort());
 
     // Tải lại app: vẫn đúng (đọc lại từ server)

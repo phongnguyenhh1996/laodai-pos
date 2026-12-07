@@ -1,14 +1,15 @@
 import { SEED } from '../../tests/support/seed-ids';
+import type { SetItemKey } from '../support/commands';
 
 // E. Kịch bản gian lận (mục 10.4). Bước 2: E27; bước 7: E23, E25; bước 8: E21, E22; bước 9: E24; E26 ở bước 10.
 
 const tid = (id: string) => `[data-testid=${id}]`;
 
-/** Bán một combo / món trên tablet và thu đủ tiền mặt. */
-function sell(opts: { combo?: keyof typeof SEED.combos; product?: keyof typeof SEED.products; point?: keyof typeof SEED.points }) {
+/** Bán một món + topping / món trên tablet và thu đủ tiền mặt. `point`: quầy chỉ còn điểm bán đó (màn bán không có tab điểm bán). */
+function sell(opts: { combo?: SetItemKey; product?: keyof typeof SEED.products; point?: keyof typeof SEED.points }) {
   cy.newOrder();
-  if (opts.point) cy.get(tid(`point-tab-${SEED.points[opts.point]}`)).click();
-  if (opts.combo) cy.get(tid(`menu-combo-${SEED.combos[opts.combo]}`)).click();
+  if (opts.point) cy.setTabletPoints('A', [opts.point]);
+  if (opts.combo) cy.addSet(opts.combo);
   if (opts.product) {
     cy.get(tid(`menu-product-${SEED.products[opts.product]}`)).click();
     cy.get(tid('topping-add')).click();
@@ -17,11 +18,11 @@ function sell(opts: { combo?: keyof typeof SEED.combos; product?: keyof typeof S
   cy.get(tid('toast')).should('be.visible');
 }
 
-/** Bán một combo nhưng bấm "Chuyển khoản" (E24: thực ra khách trả tiền mặt). */
-function sellAsTransfer(combo: keyof typeof SEED.combos, point?: keyof typeof SEED.points) {
+/** Bán một món + topping nhưng bấm "Chuyển khoản" (E24: thực ra khách trả tiền mặt). */
+function sellAsTransfer(combo: SetItemKey, point?: keyof typeof SEED.points) {
   cy.newOrder();
-  if (point) cy.get(tid(`point-tab-${SEED.points[point]}`)).click();
-  cy.get(tid(`menu-combo-${SEED.combos[combo]}`)).click();
+  if (point) cy.setTabletPoints('A', [point]);
+  cy.addSet(combo);
   cy.openPay('transfer');
   cy.get(tid('pay-transfer-confirm')).click();
   cy.get(tid('toast')).should('be.visible');
@@ -63,7 +64,7 @@ describe('E. Kịch bản gian lận', () => {
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
+    cy.addSet('xoiGaTrung');
     cy.createOrder();
     cy.get(tid('order-serve')).should('be.enabled').click();
     cy.get('[data-testid^=queue-code-]').invoke('text').then((code) => {
@@ -107,8 +108,8 @@ describe('E. Kịch bản gian lận', () => {
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click(); // 2 phần
+    cy.addSet('xoiGaTrung');
+    cy.get(tid(`menu-product-${SEED.products.xoiGa}-plus`)).click(); // 2 phần
     cy.get(tid('order-total')).should('have.text', '62.000');
     cy.createOrder();
     cy.get(tid('order-serve')).should('be.enabled').click();

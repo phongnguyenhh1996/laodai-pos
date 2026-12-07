@@ -60,7 +60,7 @@ describe('G. Chủ', () => {
       newWithNewPrice: 'ok',
     });
 
-    // Tablet đồng bộ danh mục: đơn mới sẽ dùng giá mới (combo cũng tính lại theo giá mới)
+    // Tablet đồng bộ danh mục: đơn mới sẽ dùng giá mới
     // Kích hoạt tablet A: server còn ca của Lan + 2 đơn đang mở ⇒ tablet lấy lại cả ca lẫn đơn,
     // đơn cũ vẫn giá cũ (2 × 25.000), đơn tạo sau khi đổi giá là giá mới (28.000)
     cy.activateTablet('A');
@@ -68,41 +68,39 @@ describe('G. Chủ', () => {
     cy.get('[data-testid^=queue-total-]').then(($t) => expect([...$t].map((t) => t.textContent)).to.deep.eq(['50k', '28k']));
     cy.newOrder();
     cy.get(tid(`menu-product-${SEED.products.xoiGa}-price`)).should('contain.text', '28.000');
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}-price`)).should('contain.text', '34.000');
     cy.get(tid(`menu-product-${SEED.products.xoiXeo}-price`)).should('contain.text', '15.000');
   });
 
-  it('G37: bỏ "Cơm gà" khỏi tablet A ⇒ tab Cơm gà biến mất trên tablet A sau khi đồng bộ', () => {
+  it('G37: bỏ "Xôi A" khỏi tablet A ⇒ màn bán chuyển sang thực đơn Cơm gà sau khi đồng bộ (không có tab điểm bán)', () => {
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`point-tab-${SEED.points.xoiA}`)).should('be.visible');
-    cy.get(tid(`point-tab-${SEED.points.com}`)).should('be.visible').click();
-    cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('be.visible');
-    cy.get(tid(`point-tab-${SEED.points.xoiB}`)).should('not.exist');
+    cy.get('[role=tab]').should('not.exist');
+    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.xoiA); // điểm bán đầu tiên của quầy
+    cy.get(tid(`menu-product-${SEED.products.xoiGa}`)).should('be.visible');
+    cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('not.exist');
 
     // Chủ sửa hồ sơ tablet (ngay trên tablet, chế độ chủ)
     enterOwnerModeOnTablet();
     openSettings('profiles', SEED.tablets.A);
-    cy.get(tid(`field-point_ids-${SEED.points.com}`)).should('be.checked').uncheck();
+    cy.get(tid(`field-point_ids-${SEED.points.xoiA}`)).should('be.checked').uncheck();
     cy.get(tid('settings-save')).click();
     cy.get(tid('settings-saved')).should('be.visible');
-    cy.get(tid(`field-point_ids-${SEED.points.com}`)).should('not.be.checked');
-    cy.task('db:profilePoints', 'A').should('deep.equal', [SEED.points.xoiA]);
+    cy.get(tid(`field-point_ids-${SEED.points.xoiA}`)).should('not.be.checked');
+    cy.task('db:profilePoints', 'A').should('deep.equal', [SEED.points.com]);
 
-    // Về màn bán hàng ⇒ tablet đồng bộ danh mục, tab Cơm gà biến mất
+    // Về màn bán hàng ⇒ tablet đồng bộ danh mục, thực đơn là Cơm gà
     cy.get(tid('owner-exit')).click();
     cy.get(tid('tablet-home')).should('be.visible');
     cy.newOrder();
-    cy.get(tid(`point-tab-${SEED.points.com}`)).should('not.exist');
-    cy.get(tid(`point-tab-${SEED.points.xoiA}`)).should('be.visible').and('have.attr', 'aria-selected', 'true');
-    cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('not.exist');
+    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.com);
+    cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('be.visible');
+    cy.get(tid(`menu-product-${SEED.products.xoiGa}`)).should('not.exist');
 
     // Tải lại app vẫn đúng (danh mục đã lưu trên máy)
     cy.reload();
     cy.get(tid('sales-screen')).should('be.visible');
-    cy.get(tid(`point-tab-${SEED.points.xoiA}`)).should('be.visible');
-    cy.get(tid(`point-tab-${SEED.points.com}`)).should('not.exist');
+    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.com);
   });
 
   it('G37 (điện thoại): chủ sửa quầy trên điện thoại; quầy phải còn ít nhất một điểm bán', () => {
@@ -121,8 +119,8 @@ describe('G. Chủ', () => {
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid(`point-tab-${SEED.points.xoiA}`)).should('be.visible');
-    cy.get(tid(`point-tab-${SEED.points.com}`)).should('not.exist');
+    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.xoiA);
+    cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('not.exist');
   });
   it('G33: sửa đơn đã thanh toán của ca đã đóng ⇒ báo cáo ca "đã điều chỉnh", đối soát thay đổi, Telegram nhận tin', () => {
     cy.task('sim:openShift', { tablet: 'A', staff: 'Lan' });

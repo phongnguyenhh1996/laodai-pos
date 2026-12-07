@@ -13,10 +13,10 @@ interface DbOrder {
   total: number;
 }
 
-/** Bán 1 combo Xôi gà + trứng (31.000) rồi mở tab Ghi nợ. */
+/** Bán 1 Xôi gà + trứng (31.000) rồi mở tab Ghi nợ. */
 function sellOnDebt() {
   cy.newOrder();
-  cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
+  cy.addSet('xoiGaTrung');
   cy.openPay('debt');
 }
 

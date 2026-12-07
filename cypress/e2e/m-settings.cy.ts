@@ -41,7 +41,7 @@ describe('M. Cài đặt', () => {
     cy.resetAll();
   });
 
-  it('thêm topping, combo, nhân viên; tắt một món; nhập sai bị chặn ⇒ tablet bán được combo mới với đúng giá, nhân viên mới mở ca được', () => {
+  it('thêm topping, combo, nhân viên; tắt một món; nhập sai bị chặn ⇒ tablet bán được topping mới với đúng giá (combo không lên màn bán), nhân viên mới mở ca được', () => {
     cy.viewport(390, 844);
     cy.activateTablet('B');
 
@@ -94,13 +94,10 @@ describe('M. Cài đặt', () => {
     cy.get(tid('shift-staff')).should('contain.text', 'Tuấn');
     cy.newOrder();
     cy.get(tid(`menu-product-${SEED.products.xoiPate}`)).should('not.exist');
-    cy.get<string>('@combo').then((cb) => {
-      cy.get(tid(`menu-combo-${cb}-price`)).should('contain.text', '22.000');
-      cy.get(tid(`menu-combo-${cb}`)).click();
-    });
+    cy.get<string>('@combo').then((cb) => cy.get(tid(`menu-combo-${cb}`)).should('not.exist'));
     cy.get(tid(`menu-product-${SEED.products.xoiXeo}`)).click();
-    cy.get<string>('@topping').then((t) => cy.get(tid(`topping-option-${t}`)).should('contain.text', '+7.000'));
-    cy.get(tid('topping-cancel')).click();
+    cy.get<string>('@topping').then((t) => cy.get(tid(`topping-option-${t}`)).should('contain.text', '+7.000').click());
+    cy.get(tid('topping-add')).should('contain.text', '22.000').click();
     cy.payExact();
     cy.get(tid('toast')).should('be.visible');
     cy.waitLive();
@@ -175,39 +172,34 @@ describe('M. Cài đặt', () => {
       .and('have.attr', 'src')
       .and('match', new RegExp(`/storage/v1/object/public/product-images/products/${P.xoiGa}/[0-9a-f-]+\\.webp$`));
     cy.get(tid(`menu-product-${P.xoiGa}-image`)).should(loaded);
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}-image`)).should('have.attr', 'data-state', 'loaded');
     cy.get(tid(`menu-product-${P.xoiXeo}-image`)).should('not.exist');
   });
 
-  it('tag món: chủ gõ tag mới ở form món + chọn màu ⇒ tag được lưu, món khác chọn lại được; tablet thấy badge đúng màu, không còn tên điểm bán', () => {
+  it('tag món: chủ gắn nhiều tag (gõ tag mới + chọn tag đã lưu) ⇒ lưu, món khác chọn lại được; form combo không có thẻ Tag', () => {
     const P = SEED.products;
     cy.viewport(390, 844);
     cy.activateTablet('B');
     cy.ownerVisit(`/owner/settings/products/${P.xoiXeo}`);
-    cy.get(tid('tag-preview-none')).should('contain.text', 'Không có tag');
-    cy.get(tid('field-tag_name')).type('Cay');
-    cy.get(tid('tag-text-111111')).click();
-    cy.get(tid('tag-bg-fee2e2')).click();
-    cy.get(tid('tag-note')).should('contain.text', 'Tag mới sẽ được lưu lại');
+    cy.get(tid('tag-saved')).find('[aria-pressed="true"]').should('not.exist');
+    cy.get(tid('field-tag_name')).type('Cay{enter}');
+    cy.get(tid('tag-new-Cay')).should('contain.text', 'mới').and('have.attr', 'aria-pressed', 'true');
+    cy.get(tid(`tag-saved-${SEED.tags.moi}`)).click().should('have.attr', 'aria-pressed', 'true');
+    cy.get(tid('tag-note')).should('contain.text', 'Tag mới được lưu lại');
     cy.get(tid('settings-save')).click();
     cy.get(tid('settings-saved')).should('be.visible');
-    cy.get(tid('tag-preview')).should('have.text', 'Cay');
+    cy.get(tid('tag-saved')).find('[aria-pressed="true"]').should('have.length', 2).and('contain.text', 'Cay').and('contain.text', 'Mới');
 
-    // Món khác: "Cay" đã nằm trong "Tag đã lưu"
+    // Món khác: "Cay" đã nằm trong danh sách tag
     cy.ownerVisit(`/owner/settings/products/${P.xoiPate}`);
     cy.get(tid('tag-saved')).contains('button', 'Cay').click();
     cy.get(tid('settings-save')).click();
     cy.get(tid('settings-saved')).should('be.visible');
+    cy.ownerReload();
+    cy.get(tid('tag-saved')).contains('button', 'Cay').should('have.attr', 'aria-pressed', 'true');
 
-    cy.viewport(1280, 800);
-    cy.activateTablet('A');
-    cy.openShift('Lan');
-    cy.newOrder();
-    for (const id of [P.xoiXeo, P.xoiPate]) {
-      cy.get(tid(`menu-product-${id}-tag`)).should('have.text', 'Cay').and('have.css', 'background-color', 'rgb(254, 226, 226)');
-    }
-    cy.get(tid(`menu-product-${P.xoiGa}-tag`)).should('have.text', 'Bán chạy');
-    cy.get(tid('menu-panel')).should('not.contain.text', 'Xôi A');
+    cy.ownerVisit(`/owner/settings/combos/${SEED.combos.xoiGaTrung}`);
+    cy.get(tid('settings-form-combos')).should('be.visible');
+    cy.get(tid('settings-card-tag')).should('not.exist');
   });
 
   it('mẫu in: bỏ dòng / đổi chữ ⇒ xem trước đổi ngay; lưu; in thử tới Tablet A; tải lại vẫn giữ; nhật ký "In"', () => {

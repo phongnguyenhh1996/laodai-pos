@@ -14,9 +14,6 @@ export interface TabletCtx {
   orders: Order[];
   /** Khoản chi của ca đang mở (cả khoản chủ ghi / đã hủy). */
   expenses: ShiftExpense[];
-  /** Điểm bán của đơn gần nhất: đơn mới mở đúng tab đang bán (vd. trưa bán cơm gà). */
-  lastPointId: string | null;
-  setLastPointId(id: string): void;
 }
 
 export const TabletContext = createContext<TabletCtx | null>(null);

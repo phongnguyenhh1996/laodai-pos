@@ -61,7 +61,7 @@ export interface EntityDef {
   priceHistory?: 'product' | 'topping';
   /** Có thẻ "Ảnh món" (chỉ món, ADR 0007): ảnh lưu riêng khi bấm Lưu, xem ProductImageCard / saveProductWithImage. */
   image?: boolean;
-  /** Có thẻ "Tag" (món, combo; docs/plans/tag-mon.md): tag ghi riêng khi bấm Lưu, xem TagCard / applyTagPlan. */
+  /** Có thẻ "Tag" (chỉ món, SPEC 4.11): tag ghi riêng sau khi lưu món, xem TagCard / applyTagsPlan. */
   tag?: boolean;
   /** Dòng phụ dưới form (vd. giá combo tự tính). */
   preview?(form: Form, cat: OwnerCatalog): string | null;
@@ -276,7 +276,6 @@ const combos: EntityDef = {
     const price = product.price + tops.reduce((s, t) => s + t.price, 0);
     return `Giá combo = tổng thành phần = ${formatVnd(price)} (không có giá riêng, không giảm giá)`;
   },
-  tag: true,
 };
 
 const detailsOf = (c: OwnerCatalog, id: string | null | undefined) => (id ? c.staffDetails.find((d) => d.id === id) : undefined);

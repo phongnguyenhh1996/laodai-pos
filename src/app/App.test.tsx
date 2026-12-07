@@ -16,7 +16,7 @@ import {
 } from '@/lib/auth';
 import { OWNER_PIN_KEY, ownerPinDeclined, readActivation, writeActivation } from '@/pos';
 import { OWNER_IDLE_MS } from '@/owner/OwnerGate';
-import { COMBO_XOI_FULL, COM_GA, PRODUCTS, XOI_GA } from '@/domain/fixtures';
+import { COM_GA, PRODUCTS, XOI_GA } from '@/domain/fixtures';
 import { storeSession } from '@/test-utils/auth';
 import { ACT, CATALOG, activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
 
@@ -76,7 +76,7 @@ describe('cổng tablet', () => {
     expect(tabletStore.started).toBe(true);
   });
 
-  it('danh mục từ server: chỉ nhân viên còn làm, tab theo hồ sơ tablet, bảng giá theo điểm; chủ đổi ⇒ cập nhật ngay', async () => {
+  it('danh mục từ server: chỉ nhân viên còn làm, thực đơn theo điểm bán đầu tiên của hồ sơ tablet; chủ đổi ⇒ cập nhật ngay', async () => {
     activateDevice();
     go('/');
     expect(await screen.findByTestId('staff-s1')).toBeInTheDocument();
@@ -85,27 +85,23 @@ describe('cổng tablet', () => {
     fireEvent.click(screen.getByTestId('staff-s1'));
     fireEvent.click(screen.getByTestId('open-shift'));
     await screen.findByTestId('menu-board');
-    // Hồ sơ A: Xôi A + Cơm gà, không có Xôi B
-    expect(screen.getByTestId('point-tab-xoi-a')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('point-tab-com')).toBeInTheDocument();
-    expect(screen.queryByTestId('point-tab-xoi-b')).not.toBeInTheDocument();
+    // Hồ sơ A: Xôi A + Cơm gà ⇒ màn bán dùng điểm bán đầu tiên (Xôi A), không có tab điểm bán, không combo
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByTestId('menu-panel')).toHaveAttribute('data-point', 'xoi-a');
     expect(screen.getByTestId(`menu-product-${XOI_GA.id}-price`)).toHaveTextContent('25.000');
-    expect(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}-price`)).toHaveTextContent('39.000');
-    fireEvent.click(screen.getByTestId('point-tab-com'));
-    expect(screen.getByTestId('menu-panel')).toHaveAttribute('data-point', 'com');
-    expect(screen.getByTestId(`menu-product-${COM_GA.id}`)).toBeInTheDocument();
-    expect(screen.queryByTestId(`menu-product-${XOI_GA.id}`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`menu-product-${COM_GA.id}`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/^menu-combo-/)).not.toBeInTheDocument();
 
-    // Chủ bỏ Cơm gà khỏi tablet A, đổi giá: server báo qua realtime ⇒ màn hình cập nhật ngay
+    // Chủ bỏ Xôi A khỏi tablet A, đổi giá: server báo qua realtime ⇒ màn hình cập nhật ngay (đơn mới chưa có món chuyển sang Cơm gà)
     server.catalog = {
       ...CATALOG,
-      profile: { ...CATALOG.profile, point_ids: ['xoi-a'] },
-      products: PRODUCTS.map((p) => (p.id === XOI_GA.id ? { ...p, price: 28_000 } : p)),
+      profile: { ...CATALOG.profile, point_ids: ['com'] },
+      products: PRODUCTS.map((p) => (p.id === COM_GA.id ? { ...p, price: 38_000 } : p)),
     };
     act(() => server.pulse('catalog'));
-    await waitFor(() => expect(screen.queryByTestId('point-tab-com')).not.toBeInTheDocument());
-    expect(screen.getByTestId('menu-panel')).toHaveAttribute('data-point', 'xoi-a');
-    expect(screen.getByTestId(`menu-product-${XOI_GA.id}-price`)).toHaveTextContent('28.000');
+    await waitFor(() => expect(screen.getByTestId('menu-panel')).toHaveAttribute('data-point', 'com'));
+    expect(screen.getByTestId(`menu-product-${COM_GA.id}-price`)).toHaveTextContent('38.000');
+    expect(screen.queryByTestId(`menu-product-${XOI_GA.id}`)).not.toBeInTheDocument();
   });
 
   it('chủ đổi tên quầy: màn bán hàng hiện tên mới ngay (không cần kích hoạt lại), tên mới ghi lại xuống máy', async () => {

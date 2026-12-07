@@ -2,16 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefO
 import { ArrowLeftRight, Bike, ChefHat, ChevronDown, ChevronUp, Check, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { v7 as uuidv7 } from 'uuid';
 import {
-  addCombo,
   addProduct,
-  canSwitchPoint,
   draftChanged,
   draftProblem,
   draftShip,
   draftTotal,
   lineSummary,
   newDraft,
-  replaceWithCombo,
   replaceWithProduct,
   setDineType,
   stepLineQty,
@@ -28,7 +25,7 @@ import { formatVnd } from '@/domain/money';
 import { shipProblem } from '@/domain/orderWrite';
 import { lineTotal, orderTotal, selectableToppings } from '@/domain/pricing';
 import { businessDate } from '@/domain/time';
-import { DINE_LABELS, type Combo, type DeleteReason, type DineType, type Order, type Point, type Product, type Topping } from '@/domain/types';
+import { DINE_LABELS, type DeleteReason, type DineType, type Order, type Product, type Topping } from '@/domain/types';
 import { pos } from '@/lib/pos';
 import { Splash, errorMessage } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
@@ -114,7 +111,7 @@ export function OrderEditor({
   /** Vị trí cuộn thực đơn, giữ qua các lần giỏ dựng lại (đổi đơn): cùng điểm bán ⇒ cuộn về chỗ cũ. */
   menuScroll?: MutableRefObject<MenuScroll | null>;
 }) {
-  const { catalog, orders, lastPointId, setLastPointId } = useTablet();
+  const { catalog, orders } = useTablet();
   // Có sẵn đơn / bản nháp ngay lần render đầu: đổi đơn (giỏ dựng lại) không thay thực đơn bằng màn chờ.
   const [saved, setSaved] = useState<Order | null>(() => (orderId ? (orders.find((o) => o.id === orderId) ?? null) : null));
   const [draft, setDraft] = useState<CartDraft | null>(() => initialDraft());
@@ -170,7 +167,6 @@ export function OrderEditor({
   async function persist(): Promise<Order> {
     const x = draftRef.current!;
     const s = savedRef.current;
-    setLastPointId(x.point_id);
     const fields = {
       point_id: x.point_id,
       dine_type: x.dine_type,
@@ -261,7 +257,7 @@ export function OrderEditor({
       }
       adopt(remote);
     } else if (!draft && points.length > 0) {
-      setDraft(newDraft(points.find((p) => p.id === lastPointId) ?? points[0], pos.cachedShipDefaults()));
+      setDraft(newDraft(points[0], pos.cachedShipDefaults()));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId, points.length]);
@@ -304,7 +300,7 @@ export function OrderEditor({
       return o ? draftOf(o, null) : null;
     }
     const ps = catalog ? tabletPoints(catalog.profile, catalog.points) : [];
-    return ps.length > 0 ? newDraft(ps.find((p) => p.id === lastPointId) ?? ps[0], pos.cachedShipDefaults()) : null;
+    return ps.length > 0 ? newDraft(ps[0], pos.cachedShipDefaults()) : null;
   }
 
   function adopt(o: Order) {
@@ -338,11 +334,12 @@ export function OrderEditor({
     return { id: o.customer_id, name: 'Khách', description: null, phone: null, address: null, is_new: false };
   }
 
-  // Chủ vừa bỏ điểm bán đang chọn khỏi hồ sơ tablet (danh mục mới đồng bộ về) ⇒ đơn chưa có món về điểm đầu tiên.
-  const pointGone = !!draft && points.length > 0 && !points.some((p) => p.id === draft.point_id);
+  // Màn bán dùng điểm bán đầu tiên của quầy (không có tab điểm bán). Chủ đổi điểm bán của quầy (danh mục mới đồng bộ về)
+  // ⇒ đơn mới chưa có món chuyển sang điểm đầu tiên mới. Đơn đã lưu giữ điểm bán của nó.
+  const pointStale = !!draft && !saved && draft.items.length === 0 && points.length > 0 && draft.point_id !== points[0].id;
   useEffect(() => {
-    if (pointGone && draft && draft.items.length === 0) setDraft(switchPoint(draft, points, points[0]));
-  }, [pointGone, draft, points]);
+    if (pointStale && draft) setDraft(switchPoint(draft, points, points[0]));
+  }, [pointStale, draft, points]);
 
   // Thực đơn vừa hiện (giỏ mới dựng lại) ⇒ cuộn về chỗ cũ nếu cùng điểm bán.
   const menuEl = useRef<HTMLDivElement | null>(null);
@@ -415,11 +412,6 @@ export function OrderEditor({
     }
   }
 
-  function onSelectPoint(p: Point) {
-    setSwapId(null);
-    edit((x) => switchPoint(x, cat.points, p));
-  }
-
   /** Thêm món ⇒ Trang giỏ nhảy tới trang chứa dòng vừa thêm. Đổi món, +/− ⇒ giữ trang. */
   function jumpTo(prev: CartDraft['items'], next: CartDraft['items']) {
     const i = touchedLine(prev, next);
@@ -433,17 +425,6 @@ export function OrderEditor({
     edit((x) => {
       if (target) return { ...x, items: replaceWithProduct(x.items, target, uuidv7(), p, tops, menuId) };
       const items = addProduct(x.items, uuidv7(), p, tops, menuId, qty);
-      jumpTo(x.items, items);
-      return { ...x, items };
-    });
-    setSwapId(null);
-  }
-
-  function onCombo(c: Combo) {
-    const target = swapLine?.id;
-    edit((x) => {
-      if (target) return { ...x, items: replaceWithCombo(x.items, target, uuidv7(), c, cat.products, cat.toppings, menuId) };
-      const items = addCombo(x.items, uuidv7(), c, cat.products, cat.toppings, menuId);
       jumpTo(x.items, items);
       return { ...x, items };
     });
@@ -624,7 +605,7 @@ export function OrderEditor({
               <ShoppingBag className="h-7 w-7" />
             </span>
             <span className="text-base font-semibold leading-5 text-[#111]">Chưa có món</span>
-            <span className="text-[13px] leading-4 text-[#888]">Bấm combo hoặc món để thêm</span>
+            <span className="text-[13px] leading-4 text-[#888]">Bấm món để thêm</span>
           </li>
         )}
         {d.items.slice(pageView.start, pageView.end).map((it) => {
@@ -781,9 +762,6 @@ export function OrderEditor({
         <MenuBoard
           catalog={cat}
           pointId={d.point_id}
-          onSelectPoint={onSelectPoint}
-          canSelectPoint={(p) => canSwitchPoint(d, cat.points, p)}
-          onCombo={onCombo}
           onProduct={onProduct}
           cartQty={cartQty}
           onStepProduct={(p, delta) => edit((x) => ({ ...x, items: stepProductQty(x.items, p.id, delta) }))}

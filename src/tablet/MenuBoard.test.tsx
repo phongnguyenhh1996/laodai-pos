@@ -1,38 +1,47 @@
 // @vitest-environment jsdom
-// Ảnh món trên thẻ món thực đơn (ADR 0007, plan anh-mon ticket 4): ảnh thay ô icon khi đã tải xong,
-// đang tải / lỗi / chưa có ảnh ⇒ ô icon; combo dùng ảnh món gốc; hết món ⇒ ảnh xám.
+// Thực đơn dạng dòng (docs/plans/menu-dang-dong.md): dòng món có ảnh 44 / icon, nhóm = tag món, chip giá tự sinh;
+// không còn tab điểm bán, combo, badge tag.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { COMBO_PATE, COMBO_XOI_FULL, XOI_GA, XOI_XEO } from '@/domain/fixtures';
+import { COMBO_XOI_FULL, TRUNG, XOI_GA, XOI_XEO, product } from '@/domain/fixtures';
 import type { SoldOutSet } from '@/domain/catalog';
+import type { Tag } from '@/domain/types';
 import { productImageSrc } from '@/lib/supabase';
 import { CATALOG } from '@/test-utils/tablet';
-import { MenuBoard } from './MenuBoard';
+import { MenuBoard, type SoldOutMarking } from './MenuBoard';
 
 const GA_PATH = `products/${XOI_GA.id}/0a1b2c3d-0000-4000-8000-000000000001.webp`;
 const GA_URL = productImageSrc(GA_PATH)!;
 const catalog = { ...CATALOG, products: CATALOG.products.map((p) => (p.id === XOI_GA.id ? { ...p, image_path: GA_PATH } : p)) };
 
 const noop = () => {};
-function renderBoard(props: { soldOut?: SoldOutSet; qty?: number; catalog?: typeof catalog } = {}) {
+function renderBoard(props: { soldOut?: SoldOutSet; qty?: number; catalog?: typeof catalog; marking?: SoldOutMarking; onProduct?: (id: string) => void } = {}) {
   render(
     <MenuBoard
       catalog={props.catalog ?? catalog}
       pointId="xoi-a"
-      onSelectPoint={noop}
-      onCombo={noop}
-      onProduct={noop}
+      onProduct={(p) => props.onProduct?.(p.id)}
       soldOut={props.soldOut}
+      marking={props.marking}
       cartQty={(id) => (id === XOI_GA.id ? (props.qty ?? 0) : 0)}
       onStepProduct={noop}
     />,
   );
 }
+const tid = (id: string) => screen.getByTestId(id);
 const img = (testId: string) => screen.queryByTestId(`${testId}-image`) as HTMLImageElement | null;
-const tile = (testId: string) => screen.getByTestId(testId);
+const shownProducts = () => screen.queryAllByTestId(/^menu-product-/).filter((e) => e.tagName === 'BUTTON' && !/-(minus|plus)$/.test(e.dataset.testid!)).map((e) => e.dataset.testid!.replace('menu-product-', ''));
 
-describe('thẻ món có ảnh', () => {
-  it('món có ảnh: ẩn khi đang tải, hiện khi tải xong; URL ảnh công khai, cho phép CORS để service worker cache', () => {
+describe('dòng món', () => {
+  it('không còn tab điểm bán, combo; tiêu đề "Thực đơn (N món)"', () => {
+    renderBoard();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByTestId(`menu-combo-${COMBO_XOI_FULL.id}`)).toBeNull();
+    expect(tid('menu-board')).toHaveTextContent('Thực đơn(2 món)');
+    expect(tid('menu-panel')).toHaveAttribute('data-point', 'xoi-a');
+  });
+
+  it('ảnh món: ẩn khi đang tải, hiện khi tải xong; URL công khai, cho phép CORS để service worker cache', () => {
     renderBoard();
     const ga = img(`menu-product-${XOI_GA.id}`)!;
     expect(ga).toHaveAttribute('src', GA_URL);
@@ -42,128 +51,122 @@ describe('thẻ món có ảnh', () => {
     fireEvent.load(ga);
     expect(ga).toHaveAttribute('data-state', 'loaded');
     expect(ga).toHaveClass('opacity-100', 'object-cover');
-    expect(ga).not.toHaveClass('grayscale');
   });
 
-  it('ảnh phủ cả thẻ 4:3: chữ đen khi chưa tải xong, chữ trắng trên nền mờ tối khi ảnh đã hiện', () => {
-    renderBoard();
-    const id = `menu-product-${XOI_GA.id}`;
-    const price = screen.getByTestId(`${id}-price`);
-    expect(tile(id)).toHaveClass('aspect-[4/3]');
-    expect(price).toHaveClass('text-[#111]');
-    fireEvent.load(img(id)!);
-    expect(price).toHaveClass('text-white');
-    expect(tile(id).querySelector('.bg-gradient-to-b')).toBeInTheDocument();
-    // món chưa có ảnh: chữ đen, không có nền mờ
-    expect(screen.getByTestId(`menu-product-${XOI_XEO.id}-price`)).toHaveClass('text-[#111]');
-    expect(tile(`menu-product-${XOI_XEO.id}`).querySelector('.bg-gradient-to-b')).toBeNull();
-  });
-
-  it('món chưa có ảnh: chỉ ô icon', () => {
+  it('món chưa có ảnh / ảnh lỗi: ô icon', () => {
     renderBoard();
     expect(img(`menu-product-${XOI_XEO.id}`)).toBeNull();
-    expect(tile(`menu-product-${XOI_XEO.id}`).querySelector('svg')).toBeInTheDocument();
-  });
-
-  it('ảnh tải lỗi: bỏ ảnh, còn ô icon', () => {
-    renderBoard();
+    expect(tid(`menu-product-${XOI_XEO.id}`).querySelector('svg')).toBeInTheDocument();
     fireEvent.error(img(`menu-product-${XOI_GA.id}`)!);
     expect(img(`menu-product-${XOI_GA.id}`)).toBeNull();
-    expect(tile(`menu-product-${XOI_GA.id}`).querySelector('svg')).toBeInTheDocument();
   });
 
-  it('combo dùng ảnh món gốc; combo có món gốc không ảnh thì không có ảnh', () => {
+  it('ảnh đã tải một lần: dòng dựng lại (vd. đổi đơn) hiện ảnh ngay', () => {
     renderBoard();
-    expect(COMBO_XOI_FULL.product_id).toBe(XOI_GA.id);
-    expect(img(`menu-combo-${COMBO_XOI_FULL.id}`)).toHaveAttribute('src', GA_URL);
-    expect(COMBO_PATE.product_id).toBe(XOI_XEO.id);
-    expect(img(`menu-combo-${COMBO_PATE.id}`)).toBeNull();
-  });
-
-  it('hết món: ảnh xám, thẻ mờ, không bấm được', () => {
-    renderBoard({ soldOut: { product: (id) => id === XOI_GA.id, topping: () => false, combo: (c) => c.product_id === XOI_GA.id } });
-    const ga = img(`menu-product-${XOI_GA.id}`)!;
-    expect(ga).toHaveClass('grayscale');
-    expect(tile(`menu-product-${XOI_GA.id}`)).toHaveClass('opacity-60');
-    expect(tile(`menu-product-${XOI_GA.id}`)).toBeDisabled();
-    expect(img(`menu-combo-${COMBO_XOI_FULL.id}`)).toHaveClass('grayscale');
-  });
-
-  it('ảnh đã tải một lần: thẻ dựng lại (vd. đổi đơn) hiện ảnh ngay, không qua ô icon / mờ dần', () => {
-    renderBoard();
-    const id = `menu-product-${XOI_GA.id}`;
-    fireEvent.load(img(id)!);
+    fireEvent.load(img(`menu-product-${XOI_GA.id}`)!);
     cleanup();
     renderBoard();
-    expect(img(id)).toHaveAttribute('data-state', 'loaded');
-    expect(img(id)).toHaveClass('opacity-100');
-    expect(screen.getByTestId(`${id}-price`)).toHaveClass('text-white');
-    // combo dùng cùng ảnh món gốc ⇒ cũng có ngay
-    expect(img(`menu-combo-${COMBO_XOI_FULL.id}`)).toHaveAttribute('data-state', 'loaded');
+    expect(img(`menu-product-${XOI_GA.id}`)).toHaveAttribute('data-state', 'loaded');
   });
 
-  it('thêm món vào giỏ lần đầu / bớt về 0: thẻ và ảnh giữ nguyên, không dựng lại', () => {
-    const props = (qty: number) => (
-      <MenuBoard catalog={catalog} pointId="xoi-a" onSelectPoint={noop} onCombo={noop} onProduct={noop} cartQty={(id) => (id === XOI_GA.id ? qty : 0)} onStepProduct={noop} />
-    );
-    const { rerender } = render(props(0));
+  it('hết món: nhãn "Hết", giá gạch, ảnh xám, không bấm được', () => {
+    renderBoard({ soldOut: { product: (id) => id === XOI_GA.id, topping: () => false, combo: () => false } });
     const id = `menu-product-${XOI_GA.id}`;
-    const card = tile(id);
-    const photo = img(id)!;
-    fireEvent.load(photo);
-    rerender(props(1));
-    expect(screen.getByTestId(`${id}-plus`)).toBeInTheDocument();
-    expect(tile(id)).toBe(card);
-    expect(img(id)).toBe(photo);
-    rerender(props(0));
-    expect(screen.queryByTestId(`${id}-plus`)).toBeNull();
-    expect(tile(id)).toBe(card);
-    expect(img(id)).toBe(photo);
+    expect(tid(`${id}-soldout`)).toHaveTextContent('Hết');
+    expect(tid(`${id}-price`)).toHaveClass('line-through');
+    expect(img(id)).toHaveClass('grayscale');
+    expect(tid(id)).toBeDisabled();
+    expect(tid(id)).toHaveAccessibleName('Xôi gà (hết)');
   });
 
-  it('món đang trong giỏ: ảnh vẫn hiện dưới cụm − số +', () => {
-    renderBoard({ qty: 2 });
-    expect(img(`menu-product-${XOI_GA.id}`)).toHaveAttribute('src', GA_URL);
-    expect(screen.getByTestId(`menu-product-${XOI_GA.id}-plus`)).toBeInTheDocument();
-    expect(screen.getByTestId(`menu-product-${XOI_GA.id}-qty`)).toHaveTextContent('2');
+  it('món trong giỏ: − số + bên phải; thêm lần đầu / bớt về 0 không dựng lại dòng và ảnh', () => {
+    const board = (qty: number) => <MenuBoard catalog={catalog} pointId="xoi-a" onProduct={noop} cartQty={(id) => (id === XOI_GA.id ? qty : 0)} onStepProduct={noop} />;
+    const { rerender } = render(board(0));
+    const id = `menu-product-${XOI_GA.id}`;
+    const row = tid(id);
+    const photo = img(id)!;
+    expect(screen.queryByTestId(`${id}-plus`)).toBeNull();
+    rerender(board(2));
+    expect(tid(`${id}-qty`)).toHaveTextContent('2');
+    expect(tid(`${id}-minus`)).toBeInTheDocument();
+    expect(tid(id)).toBe(row);
+    expect(img(id)).toBe(photo);
+    rerender(board(0));
+    expect(screen.queryByTestId(`${id}-plus`)).toBeNull();
+    expect(tid(id)).toBe(row);
+  });
+
+  it('bấm dòng ⇒ onProduct', () => {
+    const picked: string[] = [];
+    renderBoard({ onProduct: (id) => picked.push(id) });
+    fireEvent.click(tid(`menu-product-${XOI_XEO.id}`));
+    expect(picked).toEqual([XOI_XEO.id]);
   });
 });
 
-// Tag món (docs/plans/tag-mon.md): thẻ không còn hiện tên điểm bán / "Combo"; món / combo có tag ⇒ badge đúng chữ + màu chủ chọn.
-describe('tag món trên thẻ', () => {
-  const HOT = { id: 't-hot', name: 'Bán chạy', text_color: '#ffffff', bg_color: '#dc2626', active: true };
-  const HIDDEN = { id: 't-old', name: 'Cũ', text_color: '#111111', bg_color: '#ffffff', active: false };
+// Nhóm = tag món: "Tất cả" + tag đang hiện còn món, xếp bán chạy; chip giá theo nhóm đang chọn.
+describe('nhóm + chip giá', () => {
+  const tag = (id: string, name: string, active = true): Tag => ({ id, name, text_color: '#ffffff', bg_color: '#fe4e10', active });
+  const XOI = tag('t-xoi', 'Xôi mặn');
+  const RE = tag('t-re', 'Rẻ');
+  const AN = tag('t-an', 'Đã ẩn', false);
+  const RONG = tag('t-rong', 'Không món');
+  const XOI_PATE = product({ id: 'xoi-pate', name: 'Xôi pate', price: 15000, sort: 4, tag_ids: ['t-xoi'] });
   const tagged = {
     ...catalog,
-    tags: [HOT, HIDDEN],
-    products: catalog.products.map((p) => (p.id === XOI_GA.id ? { ...p, tag_id: HOT.id } : p.id === XOI_XEO.id ? { ...p, tag_id: HIDDEN.id } : p)),
-    combos: catalog.combos.map((c) => (c.id === COMBO_XOI_FULL.id ? { ...c, tag_id: HOT.id } : c)),
+    tags: [RE, XOI, AN, RONG],
+    products: [
+      ...catalog.products.map((p) => (p.id === XOI_GA.id ? { ...p, tag_ids: ['t-xoi', 't-an'] } : p.id === XOI_XEO.id ? { ...p, tag_ids: ['t-xoi', 't-re'] } : p)),
+      XOI_PATE,
+    ],
+    sales: [
+      { item_kind: 'product' as const, item_id: XOI_GA.id, qty: 20 },
+      { item_kind: 'product' as const, item_id: XOI_XEO.id, qty: 5 },
+    ],
   };
 
-  it('món / combo có tag ⇒ badge với màu chữ + màu nền đã chọn', () => {
-    renderBoard({ catalog: tagged });
-    for (const id of [`menu-product-${XOI_GA.id}`, `menu-combo-${COMBO_XOI_FULL.id}`]) {
-      const badge = screen.getByTestId(`${id}-tag`);
-      expect(badge).toHaveTextContent('Bán chạy');
-      expect(badge).toHaveStyle({ color: 'rgb(255, 255, 255)', backgroundColor: 'rgb(220, 38, 38)' });
-    }
-  });
-
-  it('không tag hoặc tag đã ẩn ⇒ không badge; không còn tên điểm bán hay chữ "Combo"', () => {
-    renderBoard({ catalog: tagged });
-    expect(screen.queryByTestId(`menu-product-${XOI_XEO.id}-tag`)).toBeNull();
-    expect(within(screen.getByTestId('menu-panel')).queryByText('Xôi A')).toBeNull();
-  });
-
-  it('combo không tag ⇒ không badge (bỏ badge "Combo" cố định)', () => {
+  it('chưa có tag nào ⇒ không có cột nhóm', () => {
     renderBoard();
-    expect(screen.queryByTestId(`menu-combo-${COMBO_XOI_FULL.id}-tag`)).toBeNull();
-    expect(within(screen.getByTestId(`menu-combo-${COMBO_XOI_FULL.id}`)).queryByText('Combo')).toBeNull();
+    expect(screen.queryByTestId('menu-groups')).toBeNull();
   });
 
-  it('hết món ⇒ badge "Hết" thay tag', () => {
-    renderBoard({ catalog: tagged, soldOut: { product: (id) => id === XOI_GA.id, topping: () => false, combo: () => false } });
-    expect(screen.getByTestId(`menu-product-${XOI_GA.id}-soldout`)).toBeInTheDocument();
-    expect(screen.queryByTestId(`menu-product-${XOI_GA.id}-tag`)).toBeNull();
+  it('cột nhóm: Tất cả rồi tag theo bán chạy; không hiện tag ẩn / tag không còn món', () => {
+    renderBoard({ catalog: tagged });
+    const groups = within(tid('menu-groups')).getAllByRole('button');
+    expect(groups.map((b) => b.dataset.testid)).toEqual(['menu-group-all', 'menu-group-t-xoi', 'menu-group-t-re']);
+    expect(tid('menu-group-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(tid('menu-group-t-xoi')).toHaveTextContent('Xôi mặn(3 món)');
+  });
+
+  it('chọn nhóm ⇒ chỉ món gắn tag; chip giá tăng dần, chọn chip lọc tiếp, bấm lại bỏ lọc', () => {
+    renderBoard({ catalog: tagged });
+    fireEvent.click(tid('menu-group-t-xoi'));
+    expect(shownProducts()).toEqual([XOI_GA.id, XOI_XEO.id, XOI_PATE.id]);
+    expect(within(tid('menu-prices')).getAllByRole('button').map((b) => b.textContent)).toEqual(['15k', '25k']);
+    fireEvent.click(tid('menu-price-15000'));
+    expect(tid('menu-price-15000')).toHaveAttribute('aria-pressed', 'true');
+    expect(shownProducts()).toEqual([XOI_XEO.id, XOI_PATE.id]);
+    expect(tid('menu-list-title')).toHaveTextContent('Xôi mặn · 15k');
+    fireEvent.click(tid('menu-price-15000'));
+    expect(shownProducts()).toHaveLength(3);
+  });
+
+  it('đổi nhóm ⇒ bỏ chọn chip; nhóm chỉ một mức giá ⇒ ẩn hàng chip', () => {
+    renderBoard({ catalog: tagged });
+    fireEvent.click(tid('menu-price-15000'));
+    fireEvent.click(tid('menu-group-t-re'));
+    expect(shownProducts()).toEqual([XOI_XEO.id]);
+    expect(screen.queryByTestId('menu-prices')).toBeNull();
+    fireEvent.click(tid('menu-group-all'));
+    expect(tid('menu-price-15000')).toHaveAttribute('aria-pressed', 'false');
+    expect(shownProducts()).toHaveLength(3);
+  });
+
+  it('báo hết món: dòng topping chỉ ở "Tất cả"', () => {
+    const marking: SoldOutMarking = { active: true, onToggleActive: noop, onToggle: noop, pending: null };
+    renderBoard({ catalog: tagged, marking });
+    expect(tid(`menu-topping-${TRUNG.id}`)).toBeInTheDocument();
+    fireEvent.click(tid('menu-group-t-xoi'));
+    expect(screen.queryByTestId(`menu-topping-${TRUNG.id}`)).toBeNull();
   });
 });

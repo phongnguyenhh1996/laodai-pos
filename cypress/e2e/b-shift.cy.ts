@@ -1,4 +1,5 @@
 import { SEED } from '../../tests/support/seed-ids';
+import type { SetItemKey } from '../support/commands';
 
 // B. Ca (mục 10.4), bước 5.
 
@@ -27,10 +28,10 @@ interface DbOrder {
   payment_method: string | null;
 }
 
-/** Bán một combo và thu đủ tiền mặt (4 chạm). */
-function sellCombo(combo: keyof typeof SEED.combos) {
+/** Bán một món + topping và thu đủ tiền mặt. */
+function sellCombo(item: SetItemKey) {
   cy.newOrder();
-  cy.get(tid(`menu-combo-${SEED.combos[combo]}`)).click();
+  cy.addSet(item);
   cy.payExact();
   cy.get(tid('toast')).should('be.visible');
 }
@@ -127,7 +128,7 @@ describe('B. Ca', () => {
     cy.openShift('Lan');
     cy.newOrder();
     cy.get(tid('order-label')).type('chuyển ca');
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
+    cy.addSet('xoiGaTrung');
     cy.createOrderAndDeselect();
     cy.get('[data-testid^=queue-card-]').should('have.length', 1);
 
@@ -207,7 +208,7 @@ describe('B. Ca', () => {
     cy.openShift('Lan');
     cy.newOrder();
     cy.get(tid('order-label')).type('còn mở');
-    cy.get(tid(`menu-combo-${SEED.combos.xoiGaTrung}`)).click();
+    cy.addSet('xoiGaTrung');
     cy.createOrder();
     cy.get(tid('order-serve')).should('be.enabled').click();
     cy.waitLive();

@@ -34,7 +34,6 @@ import { LeaveGuardContext, TabletContext, useLeave, type LeaveGuard, type Table
  */
 export function TabletHome({ activation }: { activation: Activation }) {
   const snap = useSyncExternalStore(tabletStore.subscribe, tabletStore.getSnapshot);
-  const [lastPointId, setLastPointId] = useState<string | null>(null);
   const tabletName = useTabletName(activation);
   const { pathname } = useLocation();
   const isTablet = useIsTablet();
@@ -50,8 +49,8 @@ export function TabletHome({ activation }: { activation: Activation }) {
   }, [activation.tablet_profile_id]);
 
   const ctx = useMemo<TabletCtx | null>(
-    () => (snap.open ? { activation, catalog: snap.catalog, shift: snap.open.shift, orders: snap.open.orders, expenses: snap.open.expenses ?? [], lastPointId, setLastPointId } : null),
-    [activation, snap.catalog, snap.open, lastPointId],
+    () => (snap.open ? { activation, catalog: snap.catalog, shift: snap.open.shift, orders: snap.open.orders, expenses: snap.open.expenses ?? [] } : null),
+    [activation, snap.catalog, snap.open],
   );
 
   const onQueue = pathname === '/';
