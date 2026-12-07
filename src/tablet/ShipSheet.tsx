@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Bike, ChevronRight, MapPin } from 'lucide-react';
 import { draftShip, setCustomer, setShipMode, toggleShipFee, toggleShipPayout, type CartDraft } from '@/domain/cart';
 import { customerLabel } from '@/domain/debt';
@@ -8,7 +8,7 @@ import { SHIP_MODE_LABELS, type ShipMode } from '@/domain/types';
 import type { DebtBook } from '@/pos';
 import { FIELD, FIELD_ICON, IconTile, Segmented, staffBtn } from '@/app/kit';
 import { Sheet } from './parts';
-import { ShipCustomerPicker } from './ShipCustomer';
+import { autoNewCustomer, ShipCustomerPicker } from './ShipCustomer';
 
 const SHIP_MODES: readonly ShipMode[] = ['shop', 'external'];
 
@@ -87,6 +87,7 @@ export function ShipSummary({ draft: d, onOpen }: { draft: CartDraft; onOpen: ()
  * Bảng giao hàng (Figma GB4–GB6 / GBP4–GBP6): kiểu ship → phí ship / phụ thu → trả shipper (chỉ shipper ngoài) → khách → địa chỉ.
  * Tablet là hộp thoại giữa màn, điện thoại là sheet từ đáy (cùng `Sheet`). Thay đổi áp ngay vào đơn, không có "Hủy";
  * Xong / ✕ đóng bảng kể cả khi thiếu địa chỉ (giỏ vẫn chặn lưu / thanh toán như cũ).
+ * Xong (hoặc Enter ở ô địa chỉ) khi ô tìm khách còn tên không khớp ai ⇒ tự thêm khách mới theo tên đó.
  * Né bàn phím (GB6 / GBP6): "Xong" là chân cố định, thân cuộn tới ô đang gõ.
  */
 export function ShipSheet({
@@ -109,6 +110,12 @@ export function ShipSheet({
   const { ship_mode: mode, ship_payout: payout } = draftShip(d);
   const external = mode === 'external';
   const missing = !d.address.trim();
+  const [query, setQuery] = useState('');
+  const done = () => {
+    const c = d.customer ? null : autoNewCustomer(book, query);
+    if (c) onEdit((x) => setCustomer(x, c));
+    onClose();
+  };
   return (
     <Sheet
       testId="ship-sheet"
@@ -118,7 +125,7 @@ export function ShipSheet({
       onClose={onClose}
       avoidKeyboard
       footer={
-        <button type="button" className={staffBtn('primary', 'lg', 'w-full shrink-0 max-md:min-h-12')} onClick={onClose} data-testid="ship-sheet-done">
+        <button type="button" className={staffBtn('primary', 'lg', 'w-full shrink-0 max-md:min-h-12')} onClick={done} data-testid="ship-sheet-done">
           Xong
         </button>
       }
@@ -171,7 +178,12 @@ export function ShipSheet({
       <span aria-hidden className="h-px shrink-0 bg-line" />
       <div className="flex shrink-0 flex-col gap-1.5">
         <span className="text-[13px] font-semibold leading-[17px] text-[#6d6d6d]">Khách (tuỳ chọn)</span>
-        <ShipCustomerPicker book={book} customer={d.customer} autoFocus={missing && !d.customer} onChange={(c) => onEdit((x) => setCustomer(x, c))} />
+        <ShipCustomerPicker
+          book={book}
+          customer={d.customer}
+          query={query}
+          onQueryChange={setQuery}
+          autoFocus={missing && !d.customer} onChange={(c) => onEdit((x) => setCustomer(x, c))} />
       </div>
       <label className="flex shrink-0 flex-col gap-1.5">
         <span className="text-[13px] font-semibold leading-[17px] text-[#6d6d6d]">Địa chỉ giao</span>
@@ -188,7 +200,7 @@ export function ShipSheet({
             onFocus={() => onTypingAddress(true)}
             onBlur={() => onTypingAddress(false)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !missing) onClose();
+              if (e.key === 'Enter' && !missing) done();
             }}
             data-testid="order-address"
           />

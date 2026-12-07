@@ -2,10 +2,24 @@ import { useState } from 'react';
 import { UserPlus, UserRound, X } from 'lucide-react';
 import { v7 as uuidv7 } from 'uuid';
 import { toDraftCustomer, type DraftCustomer } from '@/domain/cart';
-import { customerLabel } from '@/domain/debt';
+import { customerLabel, suggestCustomers } from '@/domain/debt';
 import type { DebtBook } from '@/pos';
 import { FIELD, FIELD_ICON } from '@/app/kit';
 import { CustomerSuggestions } from './debt';
+
+/** Gõ số ⇒ coi là SĐT khi thêm khách mới. */
+const looksLikePhone = (q: string) => /^[\d\s.+-]+$/.test(q);
+
+/**
+ * Bấm "Xong" khi ô tìm khách còn chữ mà chưa chọn ai: gõ tên và không khớp khách nào ⇒ thêm khách mới theo tên đó
+ * (khỏi bấm "Thêm khách mới"). Gõ SĐT ⇒ không tự thêm (khách mới cần tên); khớp khách có sẵn ⇒ để người bán chọn.
+ */
+export function autoNewCustomer(book: DebtBook | null, query: string): DraftCustomer | null {
+  const name = query.trim();
+  if (!name || looksLikePhone(name)) return null;
+  if (book && suggestCustomers(book.customers, name, 1).length > 0) return null;
+  return { id: uuidv7(), name, description: null, phone: null, address: null, is_new: true };
+}
 
 /**
  * Khách của đơn ship (tùy chọn), giống chọn khách ở Thu nợ: gõ tên / mô tả / SĐT ⇒ gợi ý từ danh sách khách.
@@ -14,15 +28,19 @@ import { CustomerSuggestions } from './debt';
 export function ShipCustomerPicker({
   book,
   customer,
+  query,
   autoFocus = false,
+  onQueryChange: setQuery,
   onChange,
 }: {
   book: DebtBook | null;
   customer: DraftCustomer | null;
+  /** Ô tìm khách do Bảng giao hàng giữ: bấm "Xong" còn chữ ⇒ `autoNewCustomer`. */
+  query: string;
   autoFocus?: boolean;
+  onQueryChange: (q: string) => void;
   onChange: (c: DraftCustomer | null) => void;
 }) {
-  const [query, setQuery] = useState('');
   const [adding, setAdding] = useState<{ name: string; phone: string } | null>(null);
 
   if (customer) {
@@ -107,8 +125,7 @@ export function ShipCustomerPicker({
   }
 
   const q = query.trim();
-  /** Gõ số ⇒ coi là SĐT khi thêm khách mới. */
-  const isPhone = /^[\d\s.+-]+$/.test(q);
+  const isPhone = looksLikePhone(q);
   return (
     <div className="flex shrink-0 flex-col gap-2">
       <span className="relative">
@@ -136,7 +153,10 @@ export function ShipCustomerPicker({
       </span>
       {q && (
         <>
-          {book && <CustomerSuggestions book={book} query={q} onPick={(c) => onChange(toDraftCustomer(c))} ship limit={5} />}
+          {book && <CustomerSuggestions book={book} query={q} onPick={(c) => {
+                setQuery('');
+                onChange(toDraftCustomer(c));
+              }} ship limit={5} />}
           <button
             type="button"
             className="btn btn-secondary min-h-[44px] justify-start gap-2 text-left text-sm"

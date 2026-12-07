@@ -247,6 +247,39 @@ describe('tạo đơn & thanh toán', () => {
     expect(o).toMatchObject({ status: 'paid', payment_method: 'cash', customer_id: sent.id });
   });
 
+  it('đơn ship gõ tên không khớp khách nào, nhập địa chỉ rồi bấm Xong ⇒ tự thêm khách mới theo tên đó', async () => {
+    await startShift();
+    await newOrder();
+    addProduct(XOI_GA.id, []);
+    click('order-dine-delivery');
+    fireEvent.change(tid('ship-customer-search'), { target: { value: ' Chị Lan ' } });
+    expect(tid('ship-customer-new')).toBeInTheDocument(); // không bấm
+    fireEvent.change(tid('order-address'), { target: { value: '7 Pasteur' } });
+    click('ship-sheet-done');
+    expect(tid('order-ship-summary')).toHaveTextContent('7 Pasteur · Chị Lan');
+    await createOrder();
+    const create = server.ops.find((op) => op.kind === 'create_order')!;
+    expect(create.payload).toMatchObject({ customer: { is_new: true, name: 'Chị Lan' } });
+    const sent = create.payload.customer as { id: string };
+    expect(server.catalog.customers.find((c) => c.id === sent.id)).toMatchObject({ name: 'Chị Lan', address: '7 Pasteur' });
+  });
+
+  it('bấm Xong khi ô tìm khách khớp khách có sẵn hoặc chỉ là SĐT ⇒ không tự thêm khách', async () => {
+    await startShift();
+    await newOrder();
+    addProduct(XOI_GA.id, []);
+    click('order-dine-delivery');
+    fireEvent.change(tid('ship-customer-search'), { target: { value: 'hoa' } });
+    fireEvent.change(tid('order-address'), { target: { value: '7 Pasteur' } });
+    click('ship-sheet-done');
+    expect(tid('order-ship-summary')).toHaveTextContent(/^7 Pasteur$/);
+
+    click('order-ship-details');
+    fireEvent.change(tid('ship-customer-search'), { target: { value: '0912 345 678' } });
+    click('ship-sheet-done');
+    expect(tid('order-ship-summary')).toHaveTextContent(/^7 Pasteur$/);
+  });
+
   it('đổi từ Ship về Mang về: bỏ địa chỉ', async () => {
     await startShift();
     await newOrder();
