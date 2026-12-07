@@ -72,7 +72,8 @@ export function CartPay({
 }) {
   const o = order;
   const isTablet = useIsTablet();
-  const [given, setGiven] = useState<number | null>(null);
+  // Mặc định chọn sẵn "Đủ tiền": phần lớn khách trả vừa đủ.
+  const [given, setGiven] = useState<number | null>(order.total);
   /** Số nhập tay (null = đang dùng nút tiền nhanh / chưa nhập). */
   const [manual, setManual] = useState<number | null>(null);
   const change = changeDue(o.total, given);

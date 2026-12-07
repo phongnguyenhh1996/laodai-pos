@@ -562,7 +562,7 @@ describe('tạo đơn & thanh toán', () => {
     expect(document.body.innerHTML).not.toMatch(/giảm giá|discount|chiết khấu/i);
   });
 
-  it('thanh toán tiền mặt: chỉ mệnh giá ≥ tổng; đưa thiếu không xác nhận được; hiện tiền thối', async () => {
+  it('thanh toán tiền mặt: mặc định đủ tiền; chỉ mệnh giá ≥ tổng; đưa thiếu không xác nhận được; hiện tiền thối', async () => {
     await startShift();
     await newOrder();
     expect(screen.queryByTestId(`menu-product-${COM_GA.id}`)).not.toBeInTheDocument(); // tab Xôi: không có món cơm
@@ -574,7 +574,10 @@ describe('tạo đơn & thanh toán', () => {
     expect(screen.queryByTestId('cash-quick-20000')).not.toBeInTheDocument();
     expect(tid('cash-exact')).toBeInTheDocument();
     expect(tid('cash-quick-50000')).toBeInTheDocument();
-    expect(tid('pay-confirm')).toBeDisabled();
+    // Mặc định chọn sẵn "Đủ tiền".
+    expect(tid('cash-exact')).toHaveAttribute('aria-pressed', 'true');
+    expect(tid('cash-change')).toHaveTextContent('0');
+    expect(tid('pay-confirm')).toBeEnabled();
     fireEvent.change(tid('cash-manual'), { target: { value: '30' } });
     expect(tid('cash-change')).toHaveTextContent('Chưa đủ');
     expect(tid('pay-confirm')).toBeDisabled();
