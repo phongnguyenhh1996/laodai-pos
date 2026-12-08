@@ -135,7 +135,7 @@ describe('nhóm + chip giá', () => {
     const groups = within(tid('menu-groups')).getAllByRole('button');
     expect(groups.map((b) => b.dataset.testid)).toEqual(['menu-group-all', 'menu-group-t-xoi', 'menu-group-t-re']);
     expect(tid('menu-group-all')).toHaveAttribute('aria-pressed', 'true');
-    expect(tid('menu-group-t-xoi')).toHaveTextContent('Xôi mặn(3 món)');
+    expect(tid('menu-group-t-xoi')).toHaveTextContent('Xôi mặn(3)');
   });
 
   it('chọn nhóm ⇒ chỉ món gắn tag; chip giá tăng dần, chọn chip lọc tiếp, bấm lại bỏ lọc', () => {

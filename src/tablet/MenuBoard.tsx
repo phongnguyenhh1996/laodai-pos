@@ -187,40 +187,36 @@ export function MenuBoard({
   );
 }
 
-/** Chữ cái đầu của tối đa hai từ đầu ("Chiên mắm" ⇒ "CM"). */
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => [...w][0])
-    .join('')
-    .toLocaleUpperCase('vi');
-
-/** Nút nhóm kiểu nút danh mục Makaryo: vòng icon (Tất cả = lưới, tag = chữ cái đầu) + tên + "(N món)". Chọn = viền + chữ cam. */
+/** Nút nhóm kiểu nút danh mục Makaryo. Tất cả: vòng icon lưới + tên + "(N món)" hai dòng; tag: chỉ "Tên (N)" một dòng. Chọn = viền + chữ cam. */
 function GroupButton({ name, count, on, phone, testId, onClick }: { name: string; count: number; on: boolean; phone: boolean; testId: string; onClick: () => void }) {
-  const ini = initials(name);
+  const all = testId === 'menu-group-all';
+  const nameCls = `truncate font-semibold ${phone ? 'text-[13px] leading-4' : 'text-sm leading-[18px]'} ${on ? 'text-brand' : 'text-[#111]'}`;
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={on}
       data-testid={testId}
-      className={`flex shrink-0 items-center gap-2.5 rounded-[14px] border bg-white pl-2.5 pr-4 text-left transition-colors duration-fast ${phone ? 'h-12' : 'h-[60px] w-full'} ${
+      className={`flex shrink-0 items-center gap-2.5 rounded-[14px] border bg-white pr-4 text-left transition-colors duration-fast ${all ? 'pl-2.5' : 'pl-4'} ${phone ? 'h-12' : 'h-[60px] w-full'} ${
         on ? 'border-brand' : 'border-line hover:border-line-strong'
       }`}
     >
-      <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full font-bold ${phone ? 'h-7 w-7' : 'h-9 w-9'} ${on ? 'bg-brand text-white' : 'bg-[#f5f5f5] text-[#6d6d6d]'}`}>
-        {testId === 'menu-group-all' ? (
-          <LayoutGrid className={phone ? 'h-3.5 w-3.5' : 'h-[18px] w-[18px]'} />
-        ) : (
-          <span className={phone ? (ini.length > 1 ? 'text-[10px]' : 'text-xs') : ini.length > 1 ? 'text-[13px]' : 'text-[15px]'}>{ini}</span>
-        )}
-      </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className={`truncate font-semibold ${phone ? 'text-[13px] leading-4' : 'text-sm leading-[18px]'} ${on ? 'text-brand' : 'text-[#111]'}`}>{name}</span>
-        <span className={`num ${phone ? 'text-[11px] leading-[14px]' : 'text-xs leading-[15px]'} ${on ? 'text-brand' : 'text-[#888]'}`}>({count} món)</span>
-      </span>
+      {all ? (
+        <>
+          <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-full ${phone ? 'h-7 w-7' : 'h-9 w-9'} ${on ? 'bg-brand text-white' : 'bg-[#f5f5f5] text-[#6d6d6d]'}`}>
+            <LayoutGrid className={phone ? 'h-3.5 w-3.5' : 'h-[18px] w-[18px]'} />
+          </span>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className={nameCls}>{name}</span>
+            <span className={`num ${phone ? 'text-[11px] leading-[14px]' : 'text-xs leading-[15px]'} ${on ? 'text-brand' : 'text-[#888]'}`}>({count} món)</span>
+          </span>
+        </>
+      ) : (
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span className={nameCls}>{name}</span>
+          <span className={`num shrink-0 ${phone ? 'text-[12px]' : 'text-[13px]'} ${on ? 'text-brand' : 'text-[#888]'}`}>({count})</span>
+        </span>
+      )}
     </button>
   );
 }
