@@ -197,7 +197,7 @@ function GroupButton({ name, count, on, phone, testId, onClick }: { name: string
       onClick={onClick}
       aria-pressed={on}
       data-testid={testId}
-      className={`flex shrink-0 items-center gap-2.5 rounded-[14px] border bg-white pr-4 text-left transition-colors duration-fast ${all ? 'pl-2.5' : 'pl-4'} ${phone ? 'h-12' : 'h-[60px] w-full'} ${
+      className={`flex shrink-0 items-center gap-2.5 rounded-[14px] border bg-white pr-4 text-left transition-colors duration-fast ${all ? 'pl-2.5' : 'pl-4'} ${phone ? 'h-12' : `${all ? 'h-[60px]' : 'h-[45px]'} w-full`} ${
         on ? 'border-brand' : 'border-line hover:border-line-strong'
       }`}
     >
