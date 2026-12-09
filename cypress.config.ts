@@ -101,6 +101,20 @@ export default defineConfig({
           }
           return o.id;
         },
+        /**
+         * Máy thứ hai của cùng quầy tạo một đơn để mở (chưa thu) nhiều dòng vào ca đang mở. Dòng có topping được
+         * (như đơn cũ trước khi bỏ bảng topping): màn bán chỉ thêm được món không topping. Trả id.
+         */
+        'sim:openOrder': async (a: { tablet: TabletKey; lines: Array<{ product: ProductKey; toppings?: ToppingKey[] }> }) => {
+          const sim = await simFor(a.tablet);
+          const [s] = await sql<{ id: string }>("select id from shifts where tablet_profile_id = $1 and status = 'open'", [SEED.tablets[a.tablet]]);
+          if (!s) throw new Error('không có ca đang mở');
+          sim.shiftId = s.id;
+          const o = sim.createOrderOp(a.lines.map((l) => item(l.product, l.toppings ?? [])));
+          o.op.performed_at = new Date().toISOString();
+          ok('tạo đơn', await push(sim.c, o.op));
+          return o.id;
+        },
         /** Mặc định đơn ship của ca đang mở, hỏi bằng một phiên tablet khác của cùng quầy (RPC `shift_ship_defaults`). */
         'sim:shipDefaults': async (tablet: TabletKey) => {
           const [s] = await sql<{ id: string }>("select id from shifts where tablet_profile_id = $1 and status = 'open'", [SEED.tablets[tablet]]);

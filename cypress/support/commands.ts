@@ -7,15 +7,10 @@ type TabletKey = keyof typeof SEED.tablets;
 type StaffKey = keyof typeof SEED.staff;
 
 /**
- * Món + topping hay bán trong kịch bản (trước đây là combo seed; màn bán không còn combo, docs/plans/menu-dang-dong.md).
- * Giá: xoiGaTrung 31.000, xoiXeoChaRuoc 28.000, comGaCanh 40.000 (Cơm gà chỉ bán được khi quầy chỉ có điểm Cơm gà).
+ * Món hay bán trong kịch bản. Bấm món thêm thẳng 1 phần, không topping (SPEC 4.2).
+ * Giá: xoiGa 25.000, xoiXeo 15.000 (menu Xôi), comGa 35.000 (menu Cơm gà).
  */
-export const SET_ITEMS = {
-  xoiGaTrung: { product: 'xoiGa', toppings: ['trung'] },
-  xoiXeoChaRuoc: { product: 'xoiXeo', toppings: ['cha', 'ruoc'] },
-  comGaCanh: { product: 'comGa', toppings: ['canh'] },
-} as const satisfies Record<string, { product: keyof typeof SEED.products; toppings: ReadonlyArray<keyof typeof SEED.toppings> }>;
-export type SetItemKey = keyof typeof SET_ITEMS;
+export type SetItemKey = keyof typeof SEED.products;
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -54,8 +49,8 @@ declare global {
       openPay(method?: 'cash' | 'transfer' | 'debt'): Chainable<null>;
       /** Thu đủ tiền mặt từ giỏ: Thanh toán → Đủ tiền → Hoàn tất đơn. */
       payExact(): Chainable<null>;
-      /** Thêm một món + topping vào giỏ (bấm dòng món → chọn topping → Thêm). */
-      addSet(key: SetItemKey): Chainable<null>;
+      /** Thêm 1 phần món vào giỏ (bấm dòng món, không topping). */
+      addSet(product: SetItemKey): Chainable<null>;
       /** Đổi menu (+ loại đơn mặc định) của quầy (như chủ sửa quầy) rồi chờ thực đơn chuyển sang menu mới. */
       setTabletMenu(tablet: TabletKey, menu: keyof typeof SEED.menus, dine?: 'dinein' | 'takeaway'): Chainable<null>;
       /** Tablet đang kết nối realtime với server (chỉ báo "Đã kết nối"). Mọi thao tác đã hiện trên màn đều đã nằm trên server. */
@@ -151,11 +146,8 @@ Cypress.Commands.add('waitLive', () => {
 
 export {};
 
-Cypress.Commands.add('addSet', (key: SetItemKey) => {
-  const { product, toppings } = SET_ITEMS[key];
+Cypress.Commands.add('addSet', (product: SetItemKey) => {
   cy.get(`[data-testid=menu-product-${SEED.products[product]}]`).click();
-  for (const t of toppings) cy.get(`[data-testid=topping-option-${SEED.toppings[t]}]`).click();
-  cy.get('[data-testid=topping-add]').click();
   return cy.wrap(null, { log: false });
 });
 

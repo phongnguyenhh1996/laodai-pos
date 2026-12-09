@@ -95,17 +95,17 @@ describe('M. Cài đặt', () => {
     cy.newOrder();
     cy.get(tid(`menu-product-${SEED.products.xoiPate}`)).should('not.exist');
     cy.get<string>('@combo').then((cb) => cy.get(tid(`menu-combo-${cb}`)).should('not.exist'));
+    // Bấm món thêm thẳng 1 phần (không bảng topping, SPEC 4.2)
     cy.get(tid(`menu-product-${SEED.products.xoiXeo}`)).click();
-    cy.get<string>('@topping').then((t) => cy.get(tid(`topping-option-${t}`)).should('contain.text', '+7.000').click());
-    cy.get(tid('topping-add')).should('contain.text', '22.000').click();
+    cy.get(tid('order-total')).should('have.text', '15.000');
     cy.payExact();
     cy.get(tid('toast')).should('be.visible');
     cy.waitLive();
     cy.task<Array<{ total: number; status: string; items: Array<{ product_id: string; toppings: Array<{ name: string }> }> }>>('db:orders', 'A').then(([o]) => {
-      expect(o).to.include({ total: 22_000, status: 'paid' });
+      expect(o).to.include({ total: 15_000, status: 'paid' });
       expect(o.items).to.have.length(1);
       expect(o.items[0].product_id).to.eq(SEED.products.xoiXeo);
-      expect(JSON.stringify(o.items[0].toppings)).to.contain('Pate thêm');
+      expect(o.items[0].toppings).to.deep.eq([]);
     });
   });
 

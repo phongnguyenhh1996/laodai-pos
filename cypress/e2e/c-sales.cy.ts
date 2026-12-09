@@ -27,10 +27,10 @@ interface DbOrder {
 const serverOrders = () => cy.task<DbOrder[]>('db:orders', 'A');
 const cards = (group?: 'serve' | 'pay') => cy.get(`[data-testid^=queue-card-]${group ? `[data-group=${group}]` : ''}`);
 
-/** Đơn chỉ có một món + topping, lưu vào hàng đợi (giỏ về đơn mới trống). */
-function comboOrder(item: SetItemKey, label?: string) {
+/** Đơn một món (bấm món thêm thẳng, không topping), lưu vào hàng đợi (giỏ về đơn mới trống). */
+function productOrder(product: SetItemKey, label?: string) {
   cy.newOrder();
-  cy.addSet(item);
+  cy.addSet(product);
   if (label) {
     // Điện thoại: ô nhãn nằm trong giỏ thu gọn ⇒ mở giỏ trước.
     cy.get(tid('cart-toggle')).then(($t) => {
@@ -38,14 +38,6 @@ function comboOrder(item: SetItemKey, label?: string) {
     });
     cy.get(tid('order-label')).type(label);
   }
-  cy.createOrderAndDeselect();
-  cy.newOrder();
-}
-
-/** Đơn một món (bấm món thêm thẳng, không topping), lưu vào hàng đợi (giỏ về đơn mới trống). */
-function productOrder(product: keyof typeof SEED.products) {
-  cy.newOrder();
-  cy.get(tid(`menu-product-${SEED.products[product]}`)).click();
   cy.createOrderAndDeselect();
   cy.newOrder();
 }
@@ -69,25 +61,25 @@ describe('C. Bán hàng', () => {
   });
 
   for (const vp of VIEWPORTS) {
-    it(`C10 (${vp.name}): món + topping (3 chạm) rồi Thanh toán → Đủ tiền → Hoàn tất đơn: 6 chạm từ màn Bán hàng đến lúc xong đơn`, () => {
+    it(`C10 (${vp.name}): bấm món (1 chạm) rồi Thanh toán → Đủ tiền → Hoàn tất đơn: 4 chạm từ màn Bán hàng đến lúc xong đơn`, () => {
       cy.viewport(vp.w, vp.h);
       cy.openShift('Lan');
       cy.newOrder(); // màn Bán hàng: giỏ sẵn là đơn mới, không cần chạm
-      cy.addSet('xoiGaTrung'); // 1–3
-      cy.get(tid('order-pay')).should('contain.text', '31.000').click(); // 4
-      cy.get(tid('cash-exact')).click(); // 5
-      cy.get(tid('pay-confirm')).click(); // 6
-      cy.get(tid('toast')).should('contain.text', '31.000');
+      cy.addSet('xoiGa'); // 1
+      cy.get(tid('order-pay')).should('contain.text', '25.000').click(); // 2
+      cy.get(tid('cash-exact')).click(); // 3
+      cy.get(tid('pay-confirm')).click(); // 4
+      cy.get(tid('toast')).should('contain.text', '25.000');
       cy.get('[data-testid^=queue-card-]').should('not.exist');
       cy.newOrder();
 
       cy.waitLive();
       serverOrders().then((os) => {
         expect(os).to.have.length(1);
-        expect(os[0]).to.include({ status: 'paid', payment_method: 'cash', total: 31_000, cash_given: 31_000 });
+        expect(os[0]).to.include({ status: 'paid', payment_method: 'cash', total: 25_000, cash_given: 25_000 });
         expect(os[0].items).to.have.length(1);
         expect(os[0].items[0]).to.include({ product_id: SEED.products.xoiGa, qty: 1, unit_price_snap: 25_000 });
-        expect(os[0].items[0].toppings.map((t) => t.id)).to.deep.eq([SEED.toppings.trung]);
+        expect(os[0].items[0].toppings).to.deep.eq([]);
       });
     });
   }
@@ -155,7 +147,6 @@ describe('C. Bán hàng', () => {
       cy.get(tid('menu-prices')).should('not.exist');
       cy.get(tid('menu-list-title')).should('have.text', 'Bán chạy');
       rows().first().click();
-      cy.get(tid('topping-add')).click();
       cy.get(tid(`menu-product-${SEED.products.xoiGa}-qty`)).should('have.text', '1');
     });
   }
@@ -163,7 +154,7 @@ describe('C. Bán hàng', () => {
   it('C13: nhân viên không có ô nào để sửa giá hay giảm giá', () => {
     cy.openShift('Lan');
     cy.newOrder();
-    cy.addSet('xoiGaTrung');
+    cy.addSet('xoiGa');
     // Thực đơn + giỏ: ô nhập duy nhất là nhãn / số bàn
     cy.get(`${tid('order-screen')} input, ${tid('order-screen')} textarea, ${tid('order-screen')} [contenteditable]`)
       .should('have.length', 1)
@@ -182,9 +173,9 @@ describe('C. Bán hàng', () => {
     // Giờ tạo đơn là giờ server ⇒ lùi giờ tạo trên server (một: t0, hai: t0+1, ba: t0+2 với t0 = 2 phút trước),
     // tablet nhận thay đổi qua realtime; rồi tua đồng hồ của trình duyệt.
     cy.openShift('Lan');
-    comboOrder('xoiGaTrung', 'một');
-    comboOrder('xoiXeoChaRuoc', 'hai');
-    comboOrder('xoiGaTrung', 'ba');
+    productOrder('xoiGa', 'một');
+    productOrder('xoiXeo', 'hai');
+    productOrder('xoiGa', 'ba');
     cy.task('db:ageOrders', { một: 2, hai: 1, ba: 0 });
     cards('serve').first().find('[data-testid^=queue-wait-]').should('have.text', '2′');
     cy.then(() => cy.clock(Date.now(), ['Date'])); // giờ lúc lệnh chạy (không phải lúc xếp lệnh)
@@ -233,9 +224,9 @@ describe('C. Bán hàng', () => {
 
   it('C15: mã đơn đúng dạng 1 chữ + 2 số, không trùng; thẻ không có số thứ tự; thanh toán TM trong giỏ ⇒ thẻ rời dải, các thẻ khác giữ thứ tự', () => {
     cy.openShift('Lan');
-    comboOrder('xoiGaTrung', 'một');
-    comboOrder('xoiXeoChaRuoc', 'hai');
-    comboOrder('xoiGaTrung', 'ba');
+    productOrder('xoiGa', 'một');
+    productOrder('xoiXeo', 'hai');
+    productOrder('xoiGa', 'ba');
     cards().should('have.length', 3);
     cy.get('[data-testid^=queue-code-]').each(($c) => expect($c.text()).to.match(CODE));
     cy.get('[data-testid^=queue-code-]').then(($c) => expect(new Set([...$c].map((c) => c.textContent)).size).to.eq(3));
@@ -247,10 +238,10 @@ describe('C. Bán hàng', () => {
     cy.openPay();
     // Nhập tay theo nghìn: gõ 1000 = 1.000.000đ; bấm nút tiền nhanh thì ô nhập tay xóa
     cy.get(tid('cash-manual')).type('1000').should('have.value', '1.000');
-    cy.get(tid('cash-change')).should('have.text', '972.000');
+    cy.get(tid('cash-change')).should('have.text', '985.000');
     cy.get(tid('cash-quick-50000')).click();
     cy.get(tid('cash-manual')).should('have.value', '');
-    cy.get(tid('cash-change')).should('have.text', '22.000');
+    cy.get(tid('cash-change')).should('have.text', '35.000');
     cy.get(tid('pay-confirm')).click();
 
     cards().should('have.length', 2);
@@ -268,7 +259,7 @@ describe('C. Bán hàng', () => {
 
   it('C16: thanh toán xong, đơn biến mất khỏi tablet; không có màn hình nào xem lại đơn đã thanh toán', () => {
     cy.openShift('Lan');
-    comboOrder('xoiGaTrung', 'khách A');
+    productOrder('xoiGa', 'khách A');
     cards().first().invoke('attr', 'data-testid').then((t) => {
       const id = String(t).replace('queue-card-', '');
       cy.get(tid(`queue-card-${id}`)).click();
@@ -296,16 +287,12 @@ describe('C. Bán hàng', () => {
     });
   });
 
-  it('C17: khách đổi món: bấm dòng trong đơn để chọn, bấm món khác ⇒ thay đúng dòng đó, giữ số lượng; server nhận đơn đã đổi', () => {
+  it('C17: khách đổi món: bấm dòng trong đơn để chọn, bấm món khác ⇒ thay đúng dòng đó (không topping), giữ số lượng; server nhận đơn đã đổi', () => {
     const P = SEED.products;
-    const T = SEED.toppings;
     const line = (productId: string) => cy.get(`[data-testid^=cart-line-][data-product="${productId}"]`);
     cy.openShift('Lan');
     cy.newOrder();
-    for (const p of [P.xoiGa, P.xoiGa, P.xoiXeo]) {
-      cy.get(tid(`menu-product-${p}`)).click();
-      cy.get(tid('topping-add')).click();
-    }
+    for (const p of ['xoiGa', 'xoiGa', 'xoiXeo'] as const) cy.addSet(p);
     cy.get(tid('order-total')).should('have.text', '65.000'); // 2 × 25.000 + 15.000
     cy.createOrderAndDeselect();
     cy.newOrder();
@@ -318,28 +305,32 @@ describe('C. Bán hàng', () => {
     line(P.xoiGa).find('[data-testid$=-pick]').click();
     cy.get(tid('swap-banner')).should('not.exist');
 
-    // 2× Xôi gà ⇒ 2× Xôi pate (Trứng): vẫn ở dòng đầu, vẫn 2 phần
+    // 2× Xôi gà ⇒ 2× Xôi pate: bấm món thay thẳng, không bảng topping; vẫn ở dòng đầu, vẫn 2 phần
     line(P.xoiGa).find('[data-testid$=-pick]').click();
     cy.get(tid(`menu-product-${P.xoiPate}`)).click();
-    cy.get(tid(`topping-option-${T.trung}`)).click();
-    cy.get(tid('topping-add')).should('contain.text', 'Đổi').and('contain.text', '26.000').click();
     cy.get(tid('swap-banner')).should('not.exist');
     line(P.xoiGa).should('not.exist');
     cy.get(`${tid('cart-lines')} > li`).should('have.length', 2).first().should('have.attr', 'data-product', P.xoiPate);
     line(P.xoiPate).find('[data-testid$=-qty]').should('have.text', '2');
+    cy.get(tid('order-total')).should('have.text', '55.000'); // 2 × 20.000 + 15.000
 
-    // Đổi topping của chính món đó: bảng topping mở sẵn Trứng
+    // Chọn dòng rồi bấm đúng món đó ⇒ không đổi gì, thôi chọn
     line(P.xoiPate).find('[data-testid$=-pick]').click();
     cy.get(tid(`menu-product-${P.xoiPate}`)).click();
-    cy.get(tid(`topping-option-${T.trung}`)).should('have.attr', 'aria-pressed', 'true');
-    cy.get(tid('topping-cancel')).click();
-    cy.get(tid('swap-cancel')).click();
-
-    // 1× Xôi xéo ⇒ Xôi xéo chả ruốc
-    line(P.xoiXeo).find('[data-testid$=-pick]').click();
-    cy.addSet('xoiXeoChaRuoc');
+    cy.get(tid('swap-banner')).should('not.exist');
     cy.get(`${tid('cart-lines')} > li`).should('have.length', 2);
-    cy.get(tid('order-total')).should('have.text', '80.000'); // 2 × 26.000 + 28.000
+    line(P.xoiPate).find('[data-testid$=-qty]').should('have.text', '2');
+
+    // Nút "Thôi" trên băng đổi món ⇒ thôi chọn, không đổi gì
+    line(P.xoiXeo).find('[data-testid$=-pick]').click();
+    cy.get(tid('swap-cancel')).click();
+    cy.get(tid('swap-banner')).should('not.exist');
+
+    // 1× Xôi xéo ⇒ 1× Xôi thập cẩm
+    line(P.xoiXeo).find('[data-testid$=-pick]').click();
+    cy.addSet('xoiTc');
+    cy.get(`${tid('cart-lines')} > li`).should('have.length', 2).last().should('have.attr', 'data-product', P.xoiTc);
+    cy.get(tid('order-total')).should('have.text', '70.000'); // 2 × 20.000 + 30.000
     cy.get(tid('order-autosave')).should('have.attr', 'data-state', 'saved');
     cy.get(tid('order-deselect')).click();
     cy.newOrder();
@@ -347,10 +338,10 @@ describe('C. Bán hàng', () => {
     cy.waitLive();
     serverOrders().then((os) => {
       expect(os).to.have.length(1);
-      expect(os[0]).to.include({ status: 'open', total: 80_000 });
-      expect(os[0].items.map((i) => [i.product_id, i.qty, i.toppings.map((t) => t.id).sort().join()])).to.deep.eq([
-        [P.xoiPate, 2, T.trung],
-        [P.xoiXeo, 1, [T.cha, T.ruoc].sort().join()],
+      expect(os[0]).to.include({ status: 'open', total: 70_000 });
+      expect(os[0].items.map((i) => [i.product_id, i.qty, i.toppings.length])).to.deep.eq([
+        [P.xoiPate, 2, 0],
+        [P.xoiTc, 1, 0],
       ]);
     });
   });
@@ -359,7 +350,7 @@ describe('C. Bán hàng', () => {
     cy.viewport(390, 844);
     cy.openShift('Lan');
     cy.newOrder();
-    cy.addSet('xoiGaTrung'); // 31.000
+    cy.addSet('xoiGa'); // 25.000
     cy.get(tid('order-dine-delivery')).click();
     // Chưa có địa chỉ ⇒ Bảng giao hàng tự mở; khách trước, chọn xong mới điền địa chỉ.
     cy.get(tid('ship-sheet')).should('be.visible');
@@ -370,16 +361,16 @@ describe('C. Bán hàng', () => {
     cy.get(tid('order-ship-details')).click();
 
     cy.get(tid('order-ship-fee-10000')).click().should('have.attr', 'aria-pressed', 'true');
-    cy.get(tid('ship-sheet-summary')).should('contain.text', '41.000');
+    cy.get(tid('ship-sheet-summary')).should('contain.text', '35.000');
     cy.get(tid('order-ship-fee-10000')).click().should('have.attr', 'aria-pressed', 'false'); // bấm lại = bỏ phí
-    cy.get(tid('ship-sheet-summary')).should('contain.text', '31.000');
+    cy.get(tid('ship-sheet-summary')).should('contain.text', '25.000');
     cy.get(tid('order-ship-fee-15000')).click();
-    cy.get(tid('ship-sheet-summary')).should('contain.text', '46.000');
+    cy.get(tid('ship-sheet-summary')).should('contain.text', '40.000');
     cy.get(tid('order-address')).type('12 Lê Lợi');
     cy.get(tid('ship-sheet-done')).click();
     cy.get(tid('order-ship-summary')).should('contain.text', '12 Lê Lợi');
     cy.get(tid('order-ship-summary-mode')).should('have.text', 'Quán ship · phí 15k');
-    cy.get(tid('order-pay')).should('contain.text', '46.000');
+    cy.get(tid('order-pay')).should('contain.text', '40.000');
 
     // Chân giỏ chỉ còn nút: Thanh toán, Tạo đơn (mỗi nút một hàng); chữ không bị cắt.
     for (const row of [['order-pay'], ['order-save']]) {
@@ -403,7 +394,7 @@ describe('C. Bán hàng', () => {
     cy.waitLive();
     serverOrders().then((os) => {
       expect(os).to.have.length(1);
-      expect(os[0]).to.include({ dine_type: 'delivery', address: '12 Lê Lợi', ship_fee: 15_000, total: 46_000, status: 'open' });
+      expect(os[0]).to.include({ dine_type: 'delivery', address: '12 Lê Lợi', ship_fee: 15_000, total: 40_000, status: 'open' });
     });
     cy.telegramWaitFor('Quán ship · phí ship 15.000');
   });
@@ -411,7 +402,7 @@ describe('C. Bán hàng', () => {
   it('C19: shipper ngoài: trả shipper bắt buộc, không vào tổng; thu CK; đóng ca đếm = tiền lẻ − trả shipper ⇒ chênh 0; hai máy cùng quầy cùng mặc định', () => {
     cy.openShift('Lan');
     cy.newOrder();
-    cy.addSet('xoiGaTrung'); // 31.000
+    cy.addSet('xoiGa'); // 25.000
     cy.get(tid('order-dine-delivery')).click();
     cy.get(tid('order-ship-mode-shop')).should('have.attr', 'aria-pressed', 'true'); // đầu ca
     cy.get(tid('order-address')).type('12 Lê Lợi');
@@ -421,11 +412,11 @@ describe('C. Bán hàng', () => {
     cy.get(tid('order-pay')).should('be.disabled');
     cy.get(tid('order-ship-fee-5000')).click();
     cy.get(tid('order-ship-payout-10000')).click();
-    cy.get(tid('order-total')).should('have.text', '36.000'); // không cộng 10.000 trả shipper
+    cy.get(tid('order-total')).should('have.text', '30.000'); // không cộng 10.000 trả shipper
     cy.get(tid('ship-sheet-done')).click();
     cy.get(tid('order-ship-summary-mode')).should('have.text', 'Shipper ngoài · phụ thu 5k · trả ship 10k');
     cy.get(tid('order-pay')).should('not.be.disabled').click();
-    cy.get(tid('pay-total')).should('have.text', '36.000');
+    cy.get(tid('pay-total')).should('have.text', '30.000');
     cy.get(tid('pay-ship-payout')).should('have.text', 'Trả shipper (lấy từ két)−10.000');
     cy.get(tid('pay-method-transfer')).click();
     cy.get(tid('pay-transfer-confirm')).click();
@@ -461,7 +452,7 @@ describe('C. Bán hàng', () => {
     cy.waitLive();
     serverOrders().then((os) => {
       expect(os.map((o) => [o.ship_mode, o.ship_fee, o.ship_payout, o.total, o.payment_method])).to.deep.eq([
-        ['external', 5_000, 10_000, 36_000, 'transfer'],
+        ['external', 5_000, 10_000, 30_000, 'transfer'],
         ['shop', 15_000, 0, 40_000, 'transfer'],
       ]);
       cy.task<{ cash: { expected: number; diff: number }; ship: Record<string, number> }>('db:reconcile', os[0].opened_shift_id).then((r) => {
@@ -476,7 +467,7 @@ describe('C. Bán hàng', () => {
     cy.viewport(360, 800);
     cy.openShift('Lan');
     cy.newOrder();
-    cy.addSet('xoiGaTrung');
+    cy.addSet('xoiGa');
     cy.get(tid('order-dine-delivery')).click();
     cy.get(tid('order-ship-mode-external')).click();
     cy.get(tid('order-ship-payout-10000')).click();
@@ -495,7 +486,7 @@ describe('C. Bán hàng', () => {
     it(`C21 (${vp.name}): bấm thẻ ⇒ sửa đơn đó trong giỏ (tự lưu); bỏ chọn bằng bấm lại thẻ, vùng trống của dải, nút ✕; sửa trong giỏ không bỏ chọn`, () => {
       cy.viewport(vp.w, vp.h);
       cy.openShift('Lan');
-      comboOrder('xoiGaTrung', 'một');
+      productOrder('xoiGa', 'một');
       firstCardId().then((id) => {
         const card = () => cy.get(tid(`queue-card-${id}`));
         serverOrders().then(([o]) => {
@@ -506,10 +497,10 @@ describe('C. Bán hàng', () => {
 
           // Sửa trong giỏ: vẫn đang chọn, tự lưu
           cy.get('[data-testid^=cart-line-][data-testid$=-plus]').click();
-          cy.get(tid('order-total')).should('have.text', '62.000');
+          cy.get(tid('order-total')).should('have.text', '50.000');
           card().should('have.attr', 'aria-pressed', 'true');
           cy.get(tid('order-autosave')).should('have.attr', 'data-state', 'saved');
-          card().find('[data-testid^=queue-total-]').should('have.text', '62k');
+          card().find('[data-testid^=queue-total-]').should('have.text', '50k');
 
           // Bấm lại thẻ ⇒ bỏ chọn
           card().click().should('have.attr', 'aria-pressed', 'false');
@@ -534,7 +525,7 @@ describe('C. Bán hàng', () => {
           cy.waitLive();
           serverOrders().then((os) => {
             expect(os).to.have.length(1);
-            expect(os[0]).to.include({ id, status: 'open', total: 62_000 });
+            expect(os[0]).to.include({ id, status: 'open', total: 50_000 });
             expect(os[0].items.map((i) => i.qty)).to.deep.eq([2]);
           });
         });
@@ -544,42 +535,42 @@ describe('C. Bán hàng', () => {
     it(`C22 (${vp.name}): đơn mới chưa lưu có món, bấm thẻ ⇒ "Bỏ thay đổi?"; đơn đã lưu đổi sang thẻ khác ⇒ tự lưu, không hỏi`, () => {
       cy.viewport(vp.w, vp.h);
       cy.openShift('Lan');
-      comboOrder('xoiGaTrung', 'một');
-      comboOrder('xoiXeoChaRuoc', 'hai');
+      productOrder('xoiGa', 'một');
+      productOrder('xoiXeo', 'hai');
       cy.get('[data-testid^=queue-label-]').then(($l) => expect([...$l].map((l) => l.textContent)).to.deep.eq(['một', 'hai']));
       cards().then(($c) => {
         const [one, two] = [...$c].map((c) => c.dataset.testid!.replace('queue-card-', ''));
 
         // Đơn mới có món ⇒ hỏi; "Không" giữ nguyên giỏ
-        cy.addSet('xoiGaTrung');
+        cy.addSet('xoiGa');
         cy.get(tid(`queue-card-${one}`)).click();
         cy.get(tid('discard-sheet')).should('be.visible').and('contain.text', 'Bỏ thay đổi?');
         cy.get(tid('discard-no')).click();
         cy.get(tid('discard-sheet')).should('not.exist');
         cy.get(tid('order-code')).should('have.text', 'Đơn mới');
-        cy.get(tid('order-total')).should('have.text', '31.000');
+        cy.get(tid('order-total')).should('have.text', '25.000');
         cy.get(tid(`queue-card-${one}`)).should('have.attr', 'aria-pressed', 'false');
 
         // "Bỏ thay đổi" ⇒ sang đơn đó, đơn mới không để lại gì
         cy.get(tid(`queue-card-${one}`)).click();
         cy.get(tid('discard-yes')).click();
         cy.get(tid(`queue-card-${one}`)).should('have.attr', 'aria-pressed', 'true');
-        cy.get(tid('order-total')).should('have.text', '31.000');
+        cy.get(tid('order-total')).should('have.text', '25.000');
 
         // Đơn đã lưu: sửa rồi bấm sang thẻ khác ⇒ tự lưu, chuyển thẳng, không hỏi
         cy.get('[data-testid^=cart-line-][data-testid$=-plus]').click();
-        cy.get(tid('order-total')).should('have.text', '62.000');
+        cy.get(tid('order-total')).should('have.text', '50.000');
         cy.get(tid(`queue-card-${two}`)).click();
         cy.get(tid('discard-sheet')).should('not.exist');
         cy.get(tid(`queue-card-${two}`)).should('have.attr', 'aria-pressed', 'true');
         cy.get(tid(`queue-card-${one}`)).should('have.attr', 'aria-pressed', 'false');
-        cy.get(tid('order-total')).should('have.text', '28.000');
+        cy.get(tid('order-total')).should('have.text', '15.000');
 
         cy.waitLive();
         serverOrders().then((os) => {
           expect(os.map((o) => [o.id, o.total])).to.deep.eq([
-            [one, 62_000],
-            [two, 28_000],
+            [one, 50_000],
+            [two, 15_000],
           ]);
         });
       });
@@ -588,9 +579,9 @@ describe('C. Bán hàng', () => {
     it(`C23 (${vp.name}): thanh toán ngay trong giỏ: TM (mệnh giá + tiền thối), CK, Ghi nợ (bảng đè lên giỏ); không còn màn thanh toán riêng`, () => {
       cy.viewport(vp.w, vp.h);
       cy.openShift('Lan');
-      comboOrder('xoiGaTrung', 'tm');
-      comboOrder('xoiGaTrung', 'ck');
-      comboOrder('xoiGaTrung', 'nợ');
+      productOrder('xoiGa', 'tm');
+      productOrder('xoiGa', 'ck');
+      productOrder('xoiGa', 'nợ');
       cards().should('have.length', 3);
 
       // TM
@@ -598,11 +589,11 @@ describe('C. Bán hàng', () => {
       cy.openPay();
       cy.get(tid('cart-pay')).should('be.visible');
       cy.location('pathname').should('eq', '/');
-      cy.get(tid('pay-total')).should('have.text', '31.000');
+      cy.get(tid('pay-total')).should('have.text', '25.000');
       cy.get(tid('cash-quick-50000')).click();
-      cy.get(tid('cash-change')).should('have.text', '19.000');
+      cy.get(tid('cash-change')).should('have.text', '25.000');
       cy.get(tid('pay-confirm')).click();
-      cy.get(tid('toast')).should('contain.text', '31.000');
+      cy.get(tid('toast')).should('contain.text', '25.000');
       cy.newOrder();
       cards().should('have.length', 2);
 
@@ -620,7 +611,7 @@ describe('C. Bán hàng', () => {
       cy.get(tid('pay-debt')).should('be.visible');
       cy.get(tid('debt-name')).type('Tú');
       cy.get(tid('pay-debt-confirm')).click();
-      cy.get(tid('toast')).should('contain.text', 'Đã ghi nợ 31.000 – Tú');
+      cy.get(tid('toast')).should('contain.text', 'Đã ghi nợ 25.000 – Tú');
       cy.newOrder();
       cy.get(tid('queue-empty')).should('be.visible');
 
@@ -649,11 +640,9 @@ describe('C. Bán hàng', () => {
         cy.get(tid('cart-toggle')).then(($t) => {
           if ($t.is(':visible') && $t.attr('aria-expanded') === 'true') cy.wrap($t).click();
         });
-      const add = (what: { product: string; toppings?: string[] }) => {
+      const add = (product: SetItemKey) => {
         closeCart();
-        cy.get(tid(`menu-product-${what.product}`)).click();
-        for (const t of what.toppings ?? []) cy.get(tid(`topping-option-${t}`)).click();
-        cy.get(tid('topping-add')).click();
+        cy.addSet(product);
         openCart();
       };
       /** Giỏ không có thanh cuộn: dòng món và cả cột giỏ vừa khung. */
@@ -666,28 +655,39 @@ describe('C. Bán hàng', () => {
 
       cy.openShift('Lan');
       cy.newOrder();
-      add({ product: P.xoiGa });
-      add({ product: P.xoiXeo });
+      add('xoiGa');
+      add('xoiXeo');
       cy.get(tid('cart-pager')).should('not.exist'); // vừa một trang ⇒ không có ▲▼
+      noScroll();
+      // Bớt hết hai dòng ⇒ giỏ về đơn mới trống (đơn mới không có nút ✕)
+      for (let i = 0; i < 2; i++) lines().first().find('[data-testid$=-minus]').click();
+      cy.newOrder();
 
-      // Chân giỏ chỉ còn nút ⇒ khung dòng món cao hơn: cần 10 dòng khác nhau (món + topping khác nhau) để chắc chắn có nhiều trang.
-      const T = SEED.toppings;
-      const all = [
-        { product: P.xoiPate },
-        { product: P.xoiTc },
-        { product: P.xoiGa, toppings: [T.cha] },
-        { product: P.xoiXeo, toppings: [T.trung] },
-        { product: P.xoiPate, toppings: [T.ruoc] },
-        { product: P.xoiTc, toppings: [T.trung] },
-        { product: P.xoiGa, toppings: [T.trung] },
-        { product: P.xoiXeo, toppings: [T.cha, T.ruoc] },
-      ];
-      for (const w of all) {
-        add(w);
-        // Dòng vừa thêm luôn nằm trên trang đang xem.
-        cy.get(`[data-testid^=cart-line-][data-product="${w.product}"]`).should('be.visible');
-        noScroll();
-      }
+      // Chân giỏ chỉ còn nút ⇒ khung dòng món cao: cần 10 dòng khác nhau để chắc chắn có nhiều trang. Menu Xôi chỉ có
+      // 4 món và màn bán không thêm topping ⇒ đơn 9 dòng (món + topping khác nhau, như đơn cũ) do máy kia của quầy tạo.
+      cy.task('sim:openOrder', {
+        tablet: 'A',
+        lines: [
+          { product: 'xoiGa', toppings: ['cha'] },
+          { product: 'xoiXeo', toppings: ['trung'] },
+          { product: 'xoiPate', toppings: ['ruoc'] },
+          { product: 'xoiTc', toppings: ['trung'] },
+          { product: 'xoiGa', toppings: ['trung'] },
+          { product: 'xoiXeo', toppings: ['cha', 'ruoc'] },
+          { product: 'xoiPate', toppings: ['trung'] },
+          { product: 'xoiTc', toppings: ['cha'] },
+          { product: 'xoiPate' },
+        ],
+      });
+      cards().should('have.length', 1).first().click();
+      openCart();
+      lines().should('have.length.at.least', 1);
+      noScroll();
+
+      // Thêm dòng thứ 10 ⇒ nhảy tới trang cuối, dòng vừa thêm nằm trên trang đang xem.
+      add('xoiGa');
+      lines().last().should('have.attr', 'data-product', P.xoiGa).and('be.visible');
+      noScroll();
       cy.get(tid('cart-pager')).should('be.visible');
       cy.get(tid('cart-page'))
         .invoke('text')
@@ -696,7 +696,6 @@ describe('C. Bán hàng', () => {
           expect(pages, 'số trang').to.be.greaterThan(1);
           expect(page, 'đang ở trang cuối (vừa thêm dòng cuối)').to.eq(pages);
           cy.get(tid('cart-page-next')).should('be.disabled');
-          lines().last().should('have.attr', 'data-product', SEED.products.xoiXeo); // Xôi xéo chả ruốc
 
           // ▲ về tới trang 1, mọi dòng đều tới được; tổng số dòng = 10.
           const seen = new Set<string>();
@@ -712,7 +711,7 @@ describe('C. Bán hàng', () => {
           cy.wrap(seen).its('size').should('eq', 10);
 
           // Đang ở trang 1, thêm lại món cuối (cộng số lượng dòng cuối) ⇒ nhảy tới trang cuối.
-          add({ product: P.xoiXeo, toppings: [T.cha, T.ruoc] });
+          add('xoiGa');
           cy.get(tid('cart-page')).should('have.text', `${pages} / ${pages}`);
           lines().last().find('[data-testid$=-qty]').should('have.text', '2');
 

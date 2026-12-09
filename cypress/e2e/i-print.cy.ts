@@ -39,9 +39,9 @@ function tabletWithPrinter() {
   cy.waitLive();
 }
 
-function comboOrder() {
+function itemOrder() {
   cy.newOrder();
-  cy.addSet('xoiGaTrung');
+  cy.addSet('xoiGa');
   cy.createOrderAndDeselect();
   cy.get(tid('queue-screen')).should('be.visible');
 }
@@ -53,13 +53,12 @@ describe('I. In phiếu', () => {
 
   it('tạo đơn ⇒ phiếu bếp; sửa ⇒ ĐÃ SỬA; nút in lại; thanh toán ⇒ bill; tablet không có nút in bill', () => {
     tabletWithPrinter();
-    comboOrder();
+    itemOrder();
     waitJobs(['kitchen:auto:printed']);
     cy.window().its('__laodaiFakePrinter.writes.length').should('be.greaterThan', 0);
 
     cy.get('[data-testid^=queue-card-]').first().click();
     cy.get(tid(`menu-product-${SEED.products.xoiXeo}`)).click();
-    cy.get(tid('topping-add')).click();
     // Đơn đang chọn tự lưu; các lần tự lưu được gom thành MỘT phiếu "ĐÃ SỬA" (chờ yên vài giây).
     waitJobs(['kitchen:auto:printed', 'kitchen:auto:printed']).then((js) => {
       expect(js[1].detail?.edit?.added).to.deep.eq([{ name: 'Xôi xéo', qty: 1, toppings: [] }]);
@@ -78,7 +77,7 @@ describe('I. In phiếu', () => {
   it('tắt công tắc ⇒ không tự in, in tay vẫn được; máy in lỗi ⇒ không chặn, báo đỏ, báo cáo ca đếm bill lỗi / không in', () => {
     cy.task('print:autoFlags', { tablet: 'A', flags: { auto_print_kitchen: false } });
     tabletWithPrinter();
-    comboOrder();
+    itemOrder();
     cy.wait(1000);
     waitJobs([]);
     cy.get('[data-testid^=queue-card-]').first().click();
@@ -102,7 +101,7 @@ describe('I. In phiếu', () => {
 
   it('chủ in lại bill từ xa: tablet có máy in nhận lệnh; không có máy nào ⇒ hết hạn sau 2 phút', () => {
     tabletWithPrinter();
-    comboOrder();
+    itemOrder();
     cy.get('[data-testid^=queue-card-]').first().click();
     cy.payExact();
     waitJobs(['kitchen:auto:printed', 'bill:auto:printed']).then((js) => {

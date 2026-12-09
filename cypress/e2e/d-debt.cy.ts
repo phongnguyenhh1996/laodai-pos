@@ -13,10 +13,10 @@ interface DbOrder {
   total: number;
 }
 
-/** Bán 1 Xôi gà + trứng (31.000) rồi mở tab Ghi nợ. */
+/** Bán 1 Xôi gà (25.000) rồi mở tab Ghi nợ. */
 function sellOnDebt() {
   cy.newOrder();
-  cy.addSet('xoiGaTrung');
+  cy.addSet('xoiGa');
   cy.openPay('debt');
 }
 
@@ -36,13 +36,13 @@ describe('D. Ghi nợ & thu nợ', () => {
     cy.get(tid(`customer-suggest-${GV}`)).click();
     cy.get(tid('customer-chosen-label')).should('have.text', 'Dũng (giáo viên)');
     cy.get(tid('pay-debt-confirm')).click();
-    cy.get(tid('toast')).should('contain.text', 'Đã ghi nợ 31.000 – Dũng (giáo viên)');
+    cy.get(tid('toast')).should('contain.text', 'Đã ghi nợ 25.000 – Dũng (giáo viên)');
     cy.get('[data-testid^=queue-card-]').should('not.exist');
 
     cy.waitLive();
-    cy.telegramWaitFor('📒 Ghi nợ 31.000 – Dũng (giáo viên)').its('text').should('contain', 'Dư nợ: 31.000').and('contain', 'Lan');
-    cy.task<DbOrder[]>('db:orders', 'A').its(0).should('include', { status: 'paid', payment_method: 'debt', total: 31_000 });
-    cy.task('db:balance', GV).should('eq', 31_000);
+    cy.telegramWaitFor('📒 Ghi nợ 25.000 – Dũng (giáo viên)').its('text').should('contain', 'Dư nợ: 25.000').and('contain', 'Lan');
+    cy.task<DbOrder[]>('db:orders', 'A').its(0).should('include', { status: 'paid', payment_method: 'debt', total: 25_000 });
+    cy.task('db:balance', GV).should('eq', 25_000);
     cy.task('db:customers').should('have.length', 2); // không tạo khách trùng
   });
 
@@ -60,7 +60,7 @@ describe('D. Ghi nợ & thu nợ', () => {
     // Khách mới có ngay trên tablet (trước cả khi đồng bộ) để thu nợ
     cy.get(tid('open-debt')).click();
     cy.get(tid('debt-search')).type('tu');
-    cy.get('[data-testid^=customer-suggest-]').should('have.length', 1).and('contain.text', 'Tú (bán vé số)').and('contain.text', '31.000');
+    cy.get('[data-testid^=customer-suggest-]').should('have.length', 1).and('contain.text', 'Tú (bán vé số)').and('contain.text', '25.000');
 
     cy.waitLive();
     cy.task<Array<{ id: string; name: string; description: string | null; phone: string | null; created_by_shift_id: string | null }>>('db:customers').then((cs) => {
@@ -68,9 +68,9 @@ describe('D. Ghi nợ & thu nợ', () => {
       const tu = cs.find((c) => c.name === 'Tú')!;
       expect(tu).to.include({ description: 'bán vé số', phone: null });
       expect(tu.created_by_shift_id).to.be.a('string');
-      cy.task('db:balance', tu.id).should('eq', 31_000);
+      cy.task('db:balance', tu.id).should('eq', 25_000);
     });
-    cy.telegramWaitFor('Ghi nợ 31.000 – Tú (bán vé số)');
+    cy.telegramWaitFor('Ghi nợ 25.000 – Tú (bán vé số)');
   });
 
   it('D19: thu nợ 50.000 tiền mặt ⇒ dư nợ giảm đúng, tiền kỳ vọng của ca tăng 50.000', () => {
