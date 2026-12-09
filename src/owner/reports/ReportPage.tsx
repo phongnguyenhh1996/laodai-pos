@@ -122,17 +122,19 @@ function ReportBody({ r, rangeLabel, isToday }: { r: Report; rangeLabel: string;
   const shares = methodShares(r.revenue);
   const avg = r.revenue.orders > 0 ? Math.round(r.revenue.total / r.revenue.orders) : 0;
 
-  // Gộp theo điểm cho cả khoảng ngày.
-  const points = new Map<string, { name: string; orders: number; cash: number; transfer: number; debt: number; total: number }>();
-  for (const x of r.by_day_point) {
-    const p = points.get(x.point_id) ?? { name: x.point_name, orders: 0, cash: 0, transfer: 0, debt: 0, total: 0 };
+  // Gộp theo quầy cho cả khoảng ngày.
+  const profiles = new Map<string, { name: string; orders: number; cash: number; transfer: number; debt: number; total: number }>();
+  for (const x of r.by_day_profile) {
+    const p = profiles.get(x.profile_id) ?? { name: x.profile_name, orders: 0, cash: 0, transfer: 0, debt: 0, total: 0 };
     p.orders += x.orders;
     p.cash += x.cash;
     p.transfer += x.transfer;
     p.debt += x.debt;
     p.total += x.total;
-    points.set(x.point_id, p);
+    profiles.set(x.profile_id, p);
   }
+  // Chỉ chia theo quầy khi khoảng này có ≥ 2 quầy bán (một quầy thì trùng tổng doanh thu, ADR 0009).
+  const manyProfiles = new Set([...r.by_day_profile.map((x) => x.profile_id), ...r.bank_check.flatMap((d) => d.profiles.map((p) => p.profile_id))]).size >= 2;
   const maxStaff = Math.max(1, ...r.by_staff.map((s) => s.total));
 
   const payment = (
@@ -167,30 +169,30 @@ function ReportBody({ r, rangeLabel, isToday }: { r: Report; rangeLabel: string;
     </Section>
   );
 
-  const byPoint = (
-    <section className={`${card} overflow-hidden`} data-testid="report-points">
+  const byProfile = manyProfiles && (
+    <section className={`${card} overflow-hidden`} data-testid="report-profiles">
       <div className="flex items-center justify-between gap-2 p-3.5">
-        <h2 className="text-base font-bold leading-5 tracking-normal">Theo điểm bán</h2>
+        <h2 className="text-base font-bold leading-5 tracking-normal">Theo quầy</h2>
         <Chip className={`num ${TONE.gray}`}>
           <CalendarDays aria-hidden className="h-3.5 w-3.5" />
           {rangeLabel}
         </Chip>
       </div>
       <div className={`${row} bg-[#f8f8f8] py-2.5 text-xs font-medium leading-[15px] text-[#6d6d6d]`}>
-        <span>Điểm</span>
+        <span>Quầy</span>
         <span className="text-right">Đơn</span>
         <span className="text-right">TM</span>
         <span className="text-right">Nợ</span>
         <span className="text-right">Tổng</span>
       </div>
-      {points.size === 0 && <p className="px-3.5 py-3 text-[13px] text-[#888]">Chưa có doanh thu.</p>}
-      {[...points].map(([id, p]) => (
-        <div key={id} className={`${row} num border-b border-line py-3 text-[13px] leading-4 last:border-b-0`} data-testid={`report-point-${id}`} title={`CK ${formatVnd(p.transfer)}`}>
+      {profiles.size === 0 && <p className="px-3.5 py-3 text-[13px] text-[#888]">Chưa có doanh thu.</p>}
+      {[...profiles].map(([id, p]) => (
+        <div key={id} className={`${row} num border-b border-line py-3 text-[13px] leading-4 last:border-b-0`} data-testid={`report-profile-${id}`} title={`CK ${formatVnd(p.transfer)}`}>
           <span className="truncate">{p.name}</span>
           <span className="text-right">{p.orders}</span>
           <span className="text-right">{formatVnd(p.cash)}</span>
           <span className="text-right">{formatVnd(p.debt)}</span>
-          <b className="text-right" data-testid={`report-point-${id}-total`}>
+          <b className="text-right" data-testid={`report-profile-${id}-total`}>
             {formatVnd(p.total)}
           </b>
         </div>
@@ -268,12 +270,13 @@ function ReportBody({ r, rangeLabel, isToday }: { r: Report; rangeLabel: string;
               {formatVnd(d.total)}
             </span>
           </p>
-          {d.points.map((p) => (
-            <p key={p.point_id} className="flex justify-between text-[#6d6d6d]">
+          {d.profiles.map((p) => (
+            <p key={p.profile_id} className="flex justify-between text-[#6d6d6d]">
               <span>
-                {p.point_name} · {p.orders} đơn
+                {manyProfiles ? `${p.profile_name} · ` : 'Chuyển khoản · '}
+                {p.orders} đơn
               </span>
-              <span className="num font-medium text-[#111]" data-testid={`report-bank-${d.date}-${p.point_id}`}>
+              <span className="num font-medium text-[#111]" data-testid={`report-bank-${d.date}-${p.profile_id}`}>
                 {formatVnd(p.amount)}
               </span>
             </p>
@@ -378,11 +381,11 @@ function ReportBody({ r, rangeLabel, isToday }: { r: Report; rangeLabel: string;
           foot={r.revenue.orders > 0 ? `TB ${formatVnd(avg)} / đơn` : undefined}
         />
       </div>
-      {/* Điện thoại: một cột theo thứ tự hình thức → điểm → nhân viên → CK. Tablet: hai cột. */}
+      {/* Điện thoại: một cột theo thứ tự hình thức → quầy → nhân viên → CK. Tablet: hai cột. */}
       <div className="flex flex-col gap-3.5 md:grid md:grid-cols-2 md:items-start md:gap-5">
         <div className="contents md:flex md:flex-col md:gap-4">
           <div className="order-1 md:order-none">{payment}</div>
-          <div className="order-2 md:order-none">{byPoint}</div>
+          {byProfile && <div className="order-2 md:order-none">{byProfile}</div>}
           <div className="order-4 md:order-none">{bank}</div>
           {expenses && <div className="order-5 md:order-none">{expenses}</div>}
           {byShift && <div className="order-5 md:order-none">{byShift}</div>}

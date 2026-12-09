@@ -70,7 +70,6 @@ export async function loadLogNames(client: SupabaseClient): Promise<LogNames> {
 }
 
 export interface OrderDetail extends Omit<ShiftOrderRow, 'items'> {
-  point_name: string;
   tablet_name: string;
   tablet_profile_id: string;
   customer_label: string | null;
@@ -90,14 +89,13 @@ export async function loadOrderDetail(client: SupabaseClient, orderId: string): 
     .from('orders')
     .select(
       'id,code,label,dine_type,address,ship_fee,ship_mode,ship_payout,status,total,payment_method,cash_given,created_at,served_at,paid_at,deleted_at,delete_reason,' +
-        'owner_edited,opened_shift_id,paid_shift_id,tablet_profile_id,points(name),tablet_profiles(name),customers(name,description),' +
+        'owner_edited,opened_shift_id,paid_shift_id,tablet_profile_id,tablet_profiles(name),customers(name,description),' +
         'opened:shifts!orders_opened_shift_id_fkey(staff(name)),paid:shifts!orders_paid_shift_id_fkey(staff(name)),' +
         'order_items(name_snap,qty,unit_price_snap,toppings_snap,sort,removed_at)',
     )
     .eq('id', orderId);
   if (error) throw new LogError(`Không tải được đơn: ${error.message}`);
-  type Raw = Omit<OrderDetail, 'point_name' | 'tablet_name' | 'customer_label' | 'items' | 'opened_by' | 'paid_by'> & {
-    points: { name: string } | null;
+  type Raw = Omit<OrderDetail, 'tablet_name' | 'customer_label' | 'items' | 'opened_by' | 'paid_by'> & {
     tablet_profiles: { name: string } | null;
     customers: { name: string; description: string | null } | null;
     opened: { staff: { name: string } | null } | null;
@@ -106,10 +104,9 @@ export async function loadOrderDetail(client: SupabaseClient, orderId: string): 
   };
   const r = (data as unknown as Raw[] | null)?.[0];
   if (!r) return null;
-  const { points, tablet_profiles, customers, opened, paid, order_items, ...o } = r;
+  const { tablet_profiles, customers, opened, paid, order_items, ...o } = r;
   return {
     ...o,
-    point_name: points?.name ?? '',
     tablet_name: tablet_profiles?.name ?? '',
     customer_label: customers ? (customers.description ? `${customers.name} (${customers.description})` : customers.name) : null,
     opened_by: opened?.staff?.name ?? '?',

@@ -202,6 +202,28 @@ describe('M. Cài đặt', () => {
     cy.get(tid('settings-card-tag')).should('not.exist');
   });
 
+  it('quầy (ADR 0009): không còn mục "Điểm bán"; sửa quầy chọn Menu + Loại đơn mặc định ⇒ lưu, danh sách quầy / menu cập nhật', () => {
+    cy.loginOwner();
+    cy.ownerVisit('/owner/settings');
+    cy.get(tid('settings-section-profiles')).should('be.visible');
+    cy.get(tid('settings-section-points')).should('not.exist');
+    cy.get(tid('settings-home')).should('not.contain.text', 'Điểm bán').and('not.contain.text', 'điểm bán');
+
+    cy.ownerVisit(`/owner/settings/profiles/${SEED.tablets.B}`);
+    cy.get(tid('settings-editor')).should('not.contain.text', 'Điểm bán');
+    cy.get(tid('settings-card-menu_id')).should('contain.text', 'Bán hàng');
+    cy.get(tid('field-menu_id')).should('have.value', SEED.menus.xoi).select(SEED.menus.com);
+    cy.get(tid('field-default_dine_type')).should('have.value', 'takeaway').select('dinein');
+    cy.get(tid('settings-save')).click();
+    cy.get(tid('settings-saved')).should('be.visible');
+    cy.task('db:profileMenu', 'B').should('equal', SEED.menus.com);
+
+    cy.ownerVisit('/owner/settings/profiles');
+    cy.get(tid(`settings-row-${SEED.tablets.B}`)).should('contain.text', 'Menu Cơm gà');
+    cy.ownerVisit('/owner/settings/menus');
+    cy.get(tid(`settings-row-${SEED.menus.com}`)).should('contain.text', 'Tablet B').and('contain.text', 'Tablet C');
+  });
+
   it('mẫu in: bỏ dòng / đổi chữ ⇒ xem trước đổi ngay; lưu; in thử tới Tablet A; tải lại vẫn giữ; nhật ký "In"', () => {
     cy.activateTablet('A');
     cy.window().then((w) => w.localStorage.setItem('laodai-fake-printer', '1'));

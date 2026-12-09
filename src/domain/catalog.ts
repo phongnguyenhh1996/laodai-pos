@@ -1,7 +1,7 @@
-// Danh mục (menu, món, topping, combo, điểm bán, nhân viên, hồ sơ tablet):
+// Danh mục (menu, món, topping, combo, nhân viên, quầy):
 // kiểm tra dữ liệu chủ nhập ở Cài đặt và cách tablet dựng bảng chọn từ danh mục đã đồng bộ.
 import { comboPrice, selectableCombos, selectableProducts, selectableToppings, type SalesRank } from './pricing';
-import { COUNT_ITEMS, type Combo, type Menu, type Money, type Point, type Product, type Staff, type TabletProfile, type Topping } from './types';
+import { COUNT_ITEMS, type Combo, type Menu, type Money, type Product, type Staff, type TabletProfile, type Topping } from './types';
 
 export class CatalogError extends Error {}
 
@@ -54,7 +54,7 @@ export function soldOutAt(rows: readonly SoldOut[] | undefined, profileId: strin
   return { product, topping, combo: (c) => product(c.product_id) || c.topping_ids.some(topping) };
 }
 
-/** Số phần bán 30 ngày gần nhất của một món / topping / combo, gộp mọi điểm bán (RPC `menu_sales`). */
+/** Số phần bán 30 ngày gần nhất của một món / topping / combo, gộp mọi quầy (RPC `menu_sales`). */
 export interface MenuSale {
   item_kind: 'product' | 'topping' | 'combo';
   item_id: string;
@@ -176,32 +176,16 @@ export function checkStaff(s: Omit<Staff, 'id'>, staff: readonly Staff[], selfId
   checkCount(s.sort, 'Thứ tự');
 }
 
-export function checkPoint(
-  p: Omit<Point, 'id'>,
-  ctx: { menus: readonly Menu[]; points: readonly Point[] },
-  selfId: string | null = null,
-): void {
-  checkName(p.name, 'điểm bán');
-  checkUnique(p.name, ctx.points, selfId, 'điểm bán');
-  checkMenuId(p.menu_id, ctx.menus);
-  if (p.default_dine_type !== 'dinein' && p.default_dine_type !== 'takeaway') {
-    throw new CatalogError('Cần chọn mặc định Tại chỗ / Mang về');
-  }
-  checkCount(p.sort, 'Thứ tự');
-}
-
 export function checkTabletProfile(
-  // Chuyển tiếp (ADR 0009): form quầy còn chọn điểm bán đến ticket 4 của docs/plans/don-gian-hoa-quay.md.
-  p: Omit<TabletProfile, 'id'> & { point_ids: string[] },
-  ctx: { points: readonly Point[]; profiles: readonly TabletProfile[] },
+  p: Omit<TabletProfile, 'id'>,
+  ctx: { menus: readonly Menu[]; profiles: readonly TabletProfile[] },
   selfId: string | null = null,
 ): void {
   checkName(p.name, 'quầy');
   checkUnique(p.name, ctx.profiles, selfId, 'quầy');
-  if (p.point_ids.length === 0) throw new CatalogError('Quầy cần ít nhất một điểm bán');
-  if (new Set(p.point_ids).size !== p.point_ids.length) throw new CatalogError('Điểm bán bị chọn trùng');
-  for (const id of p.point_ids) {
-    if (!ctx.points.some((x) => x.id === id)) throw new CatalogError('Điểm bán không tồn tại');
+  checkMenuId(p.menu_id, ctx.menus);
+  if (p.default_dine_type !== 'dinein' && p.default_dine_type !== 'takeaway') {
+    throw new CatalogError('Cần chọn loại đơn mặc định Tại chỗ / Mang về');
   }
   checkCount(p.default_boxes, 'Số hộp đầu ca');
   checkCount(p.default_plates, 'Số dĩa đầu ca');

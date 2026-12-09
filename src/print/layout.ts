@@ -92,7 +92,6 @@ export function layoutBill({ doc, template, tz = TZ }: BillInput): Line[] {
   const b = template.bill;
   const out: Line[] = [];
   if (b.shop_name && template.shop_name.trim()) out.push(center(template.shop_name.trim(), 'large', true));
-  if (b.point) out.push(center(doc.point_name, 'normal'));
   if (b.phone && template.phone.trim()) out.push(center(`ĐT: ${template.phone.trim()}`, 'normal'));
   if (b.address && template.address.trim()) out.push(center(template.address.trim(), 'small'));
   if (out.length) out.push({ type: 'rule' });
@@ -137,7 +136,6 @@ export function sampleDoc(now = new Date()): PrintDoc {
     dine_type: 'takeaway',
     label: 'Áo đỏ',
     table_no: null,
-    point_name: 'Xôi A',
     created_at: at,
     paid_at: at,
     edited_at: null,

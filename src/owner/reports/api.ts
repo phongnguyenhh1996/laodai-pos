@@ -11,11 +11,11 @@ export class ReportError extends Error {}
 export interface Report {
   range: { from: string; to: string; from_date: string; to_date: string };
   revenue: Revenue;
-  by_day_point: Array<Revenue & { date: string; point_id: string; point_name: string }>;
-  /** Tổng CK theo ngày / điểm + thu nợ bằng CK: để chủ so với app ngân hàng. */
+  by_day_profile: Array<Revenue & { date: string; profile_id: string; profile_name: string }>;
+  /** Tổng CK theo ngày / quầy + thu nợ bằng CK: để chủ so với app ngân hàng. */
   bank_check: Array<{
     date: string;
-    points: Array<{ point_id: string; point_name: string; amount: Money; orders: number }>;
+    profiles: Array<{ profile_id: string; profile_name: string; amount: Money; orders: number }>;
     debt_payments: { amount: Money; count: number };
     total: Money;
   }>;

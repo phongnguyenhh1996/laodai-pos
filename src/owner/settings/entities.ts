@@ -1,14 +1,14 @@
 // Mô tả từng loại cài đặt cho màn danh sách + màn sửa dùng chung (SettingsPages.tsx).
 import { ListChecks, Printer, type LucideIcon } from 'lucide-react';
 import {
-  CatalogError, checkCombo, checkMenu, checkPoint, checkProduct, checkStaff, checkTabletProfile, checkTopping,
+  CatalogError, checkCombo, checkMenu, checkProduct, checkStaff, checkTabletProfile, checkTopping,
   parseCountInput,
 } from '@/domain/catalog';
 import { formatVnd } from '@/domain/money';
 import { formatDate, formatPhone, parseBirthday, parseIdNumber, parsePhone, type StaffDetails } from '@/domain/payroll';
 import { comboPrice } from '@/domain/pricing';
-import { COUNT_ITEMS, DEFAULT_COUNT_ITEMS, type Combo, type CountItem, type PointDineType, type Menu, type Point, type Product, type Staff, type Topping } from '@/domain/types';
-import type { OwnerCatalog, OwnerProfile, SettingsTable } from './api';
+import { COUNT_ITEMS, DEFAULT_COUNT_ITEMS, type Combo, type CountItem, type DefaultDineType, type Menu, type Product, type Staff, type TabletProfile, type Topping } from '@/domain/types';
+import type { OwnerCatalog, SettingsTable } from './api';
 
 export type FormValue = string | boolean | string[];
 export type Form = Record<string, FormValue>;
@@ -345,46 +345,6 @@ const DINE_OPTIONS: Option[] = [
   { value: 'dinein', label: 'Tại chỗ' },
 ];
 
-const points: EntityDef = {
-  key: 'points',
-  table: 'points',
-  title: 'Điểm bán',
-  noun: 'điểm bán',
-  rows: (c) => c.points,
-  summary: (r, c) => {
-    const p = r as Point;
-    return `Menu ${menuName(c, p.menu_id)} · mặc định ${p.default_dine_type === 'dinein' ? 'Tại chỗ' : 'Mang về'}`;
-  },
-  fields: [
-    { key: 'name', label: 'Tên điểm bán', kind: 'text' },
-    { key: 'menu_id', label: 'Menu', kind: 'select', options: menuOptions },
-    { key: 'default_dine_type', label: 'Mặc định khi tạo đơn', kind: 'select', options: () => DINE_OPTIONS },
-    { ...SORT_FIELD, ...SHOW_SECTION },
-    { key: 'active', label: 'Đang hoạt động', kind: 'bool' },
-  ],
-  toForm: (r, c) => {
-    const p = r as Point | null;
-    return {
-      name: p?.name ?? '',
-      menu_id: p?.menu_id ?? firstMenu(c),
-      default_dine_type: p?.default_dine_type ?? 'takeaway',
-      sort: p ? String(p.sort) : nextSort(c.points),
-      active: p?.active ?? true,
-    };
-  },
-  fromForm: (f, c, selfId) => {
-    const v: Omit<Point, 'id'> = {
-      name: str(f, 'name').trim(),
-      menu_id: str(f, 'menu_id'),
-      default_dine_type: str(f, 'default_dine_type') as PointDineType,
-      sort: count(f, 'sort', 'Thứ tự'),
-      active: bool(f, 'active'),
-    };
-    checkPoint(v, c, selfId);
-    return v;
-  },
-};
-
 const profiles: EntityDef = {
   key: 'profiles',
   table: 'tablet_profiles',
@@ -392,8 +352,7 @@ const profiles: EntityDef = {
   noun: 'quầy',
   rows: (c) => c.profiles,
   summary: (r, c) => {
-    const p = r as OwnerProfile;
-    const names = c.points.filter((x) => p.point_ids.includes(x.id)).map((x) => x.name);
+    const p = r as TabletProfile;
     const counts = p.count_items ?? DEFAULT_COUNT_ITEMS;
     const start = [
       counts.includes('boxes') && `${p.default_boxes} hộp`,
@@ -401,18 +360,12 @@ const profiles: EntityDef = {
       counts.includes('cans') && `${p.default_cans ?? 0} lon`,
       counts.includes('cash') && `${formatVnd(p.default_float)} tiền lẻ`,
     ].filter(Boolean);
-    return `${names.join(', ') || 'chưa có điểm bán'} · ${start.length ? `đầu ca ${start.join(', ')}` : 'không đếm khi đóng ca'}`;
+    return `Menu ${menuName(c, p.menu_id)} · ${start.length ? `đầu ca ${start.join(', ')}` : 'không đếm khi đóng ca'}`;
   },
   fields: [
     { key: 'name', label: 'Tên quầy', kind: 'text' },
-    {
-      key: 'point_ids',
-      label: 'Điểm bán ở quầy này',
-      kind: 'multi',
-      section: 'Điểm bán ở quầy này',
-      sectionHint: 'Mỗi điểm thành một tab khi tạo đơn',
-      options: (_f, c) => c.points.map((p) => ({ value: p.id, label: inactive(p.name, p.active) })),
-    },
+    { key: 'menu_id', label: 'Menu', kind: 'select', options: menuOptions, half: true, section: 'Bán hàng', sectionHint: 'Món quầy này bán và loại đơn khi tạo đơn mới' },
+    { key: 'default_dine_type', label: 'Loại đơn mặc định', kind: 'select', options: () => DINE_OPTIONS, half: true },
     {
       key: 'default_boxes',
       label: 'Số hộp',
@@ -452,11 +405,12 @@ const profiles: EntityDef = {
     { key: 'auto_reprint_kitchen_on_edit', label: 'Tự in lại phiếu bếp khi sửa đơn', kind: 'bool' },
     { key: 'auto_print_bill', label: 'Tự in bill khi thanh toán xong', kind: 'bool' },
   ],
-  toForm: (r) => {
-    const p = r as OwnerProfile | null;
+  toForm: (r, c) => {
+    const p = r as TabletProfile | null;
     return {
       name: p?.name ?? '',
-      point_ids: p?.point_ids ?? [],
+      menu_id: p?.menu_id ?? firstMenu(c),
+      default_dine_type: p?.default_dine_type ?? 'takeaway',
       default_boxes: String(p?.default_boxes ?? 0),
       default_plates: String(p?.default_plates ?? 0),
       default_cans: String(p?.default_cans ?? 0),
@@ -468,16 +422,10 @@ const profiles: EntityDef = {
     };
   },
   fromForm: (f, c, selfId) => {
-    const v: Omit<OwnerProfile, 'id'> = {
+    const v: Omit<TabletProfile, 'id'> = {
       name: str(f, 'name').trim(),
-      // Giữ thứ tự điểm bán như trong danh mục
-      point_ids: c.points.filter((p) => list(f, 'point_ids').includes(p.id)).map((p) => p.id),
-      // Tạm (đến khi form quầy có ô Menu, ticket 4): menu + loại đơn của điểm bán đầu tiên.
-      menu_id: c.points.find((p) => list(f, 'point_ids').includes(p.id))?.menu_id ?? '',
-      default_dine_type:
-        c.profiles.find((x) => x.id === selfId)?.default_dine_type ??
-        c.points.find((p) => list(f, 'point_ids').includes(p.id))?.default_dine_type ??
-        'takeaway',
+      menu_id: str(f, 'menu_id'),
+      default_dine_type: str(f, 'default_dine_type') as DefaultDineType,
       default_boxes: count(f, 'default_boxes', 'Số hộp đầu ca'),
       default_plates: count(f, 'default_plates', 'Số dĩa đầu ca'),
       default_cans: count(f, 'default_cans', 'Số lon đầu ca'),
@@ -500,7 +448,7 @@ const menus: EntityDef = {
   rows: (c) => c.menus,
   summary: (r, c) => {
     const n = c.products.filter((p) => p.menu_id === r.id).length;
-    const used = c.points.filter((p) => p.menu_id === r.id).map((p) => p.name);
+    const used = c.profiles.filter((p) => p.menu_id === r.id).map((p) => p.name);
     return `${n} món${used.length ? ` · dùng ở ${used.join(', ')}` : ''}`;
   },
   fields: [{ key: 'name', label: 'Tên menu', kind: 'text' }],
@@ -512,7 +460,7 @@ const menus: EntityDef = {
   },
 };
 
-export const ENTITIES: EntityDef[] = [products, toppings, combos, menus, points, profiles, staff];
+export const ENTITIES: EntityDef[] = [products, toppings, combos, menus, profiles, staff];
 
 export function entityByKey(key: string | undefined): EntityDef | undefined {
   return ENTITIES.find((e) => e.key === key);

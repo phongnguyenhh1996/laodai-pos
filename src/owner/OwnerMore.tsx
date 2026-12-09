@@ -26,7 +26,7 @@ export function OwnerMore() {
   }, [client]);
 
   const profile = catalog?.profiles.find((p) => p.id === tabletProfileId);
-  const points = profile ? catalog!.points.filter((p) => profile.point_ids.includes(p.id)).map((p) => p.name) : [];
+  const menu = profile && catalog!.menus.find((m) => m.id === profile.menu_id)?.name;
   const activeStaff = catalog?.staff.filter((s) => s.active) ?? [];
   const pin = hasOwnerPin();
 
@@ -44,7 +44,8 @@ export function OwnerMore() {
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="text-xs leading-[15px] text-[#888]">Quầy của máy này</span>
-              <b className="truncate text-base leading-5">{[tabletName, ...points].join(' · ')}</b>
+              <b className="truncate text-base leading-5">{tabletName}</b>
+              {menu && <span className="truncate text-xs leading-[15px] text-[#888]">Menu {menu}</span>}
               <span className={`flex items-center gap-1.5 text-xs leading-[15px] ${pin ? 'text-[#15803d]' : 'text-[#888]'}`}>
                 <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${pin ? 'bg-success' : 'bg-[#c4c4c4]'}`} />
                 {pin ? 'Đã cài mã PIN chủ' : 'Chưa cài mã PIN chủ'}
@@ -59,7 +60,7 @@ export function OwnerMore() {
           <Tile to="/owner/debts" testId="owner-nav-debts" icon={BookUser} tone="bg-[#fef5e1] text-[#a16207]" title="Sổ nợ" text="Dư nợ từng khách · chuyển nợ · thu nợ" />
           <Tile to="/owner/payroll" testId="owner-nav-payroll" icon={Wallet} tone="bg-[#e8f7ee] text-[#15803d]" title="Lương" text="Công theo ca · thưởng / trừ / ứng" />
           <Tile to="/owner/log" testId="owner-nav-log" icon={ScrollText} tone="bg-[#eaf1fe] text-[#1d4ed8]" title="Nhật ký" text="Mọi thao tác theo loại / NV / ngày" />
-          <Tile to="/owner/settings" testId="owner-nav-settings" icon={Settings} tone="bg-[#f8f8f8] text-[#6d6d6d]" title="Cài đặt" text="Menu, giá · nhân viên · điểm bán · quầy" />
+          <Tile to="/owner/settings" testId="owner-nav-settings" icon={Settings} tone="bg-[#f8f8f8] text-[#6d6d6d]" title="Cài đặt" text="Menu, giá · nhân viên · quầy" />
         </div>
 
         <SectionLabel>Cài đặt nhanh</SectionLabel>

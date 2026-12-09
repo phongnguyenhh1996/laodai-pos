@@ -3,8 +3,8 @@
 
 export type Money = number;
 export type DineType = 'dinein' | 'takeaway' | 'delivery';
-/** Mặc định của điểm bán chỉ là Tại chỗ / Mang về; Ship do nhân viên chọn từng đơn. */
-export type PointDineType = Exclude<DineType, 'delivery'>;
+/** Mặc định của quầy chỉ là Tại chỗ / Mang về; Ship do nhân viên chọn từng đơn. */
+export type DefaultDineType = Exclude<DineType, 'delivery'>;
 
 export const DINE_LABELS: Record<DineType, string> = { dinein: 'Tại chỗ', takeaway: 'Mang về', delivery: 'Ship' };
 export type OrderStatus = 'open' | 'served' | 'paid' | 'deleted';
@@ -30,23 +30,13 @@ export interface Menu {
   name: string;
 }
 
-export interface Point {
-  id: string;
-  name: string;
-  menu_id: string;
-  active: boolean;
-  /** Mặc định Tại chỗ / Mang về khi tạo đơn ở điểm này. */
-  default_dine_type: PointDineType;
-  sort: number;
-}
-
 export interface TabletProfile {
   id: string;
   name: string;
   /** Menu quầy bán (ADR 0009). */
   menu_id: string;
   /** Mặc định Tại chỗ / Mang về khi tạo đơn ở quầy này. */
-  default_dine_type: PointDineType;
+  default_dine_type: DefaultDineType;
   default_boxes: number;
   default_plates: number;
   default_cans: number;

@@ -89,6 +89,8 @@ function DashboardBody({ data }: { data: Dashboard }) {
   const r = data.revenue;
   const waiting = longWaiting(data.active_orders, now, data.wait);
   const debtIn = data.debt_collected.cash + data.debt_collected.transfer;
+  /** Một quầy thì doanh thu theo quầy trùng thẻ doanh thu ⇒ ẩn (ADR 0009). */
+  const byProfile = data.by_profile.length >= 2 ? data.by_profile : [];
 
   return (
     <div className="flex flex-col gap-4 md:gap-5" data-testid="dashboard">
@@ -122,28 +124,29 @@ function DashboardBody({ data }: { data: Dashboard }) {
         <ShipStatsLine stats={r.ship} testId="dash-ship" className="-mt-1.5 text-xs font-medium text-white/85" />
       </section>
 
-      {/* Điện thoại: một cột theo thứ tự điểm bán → số ca/đơn → đơn chờ → ca. Tablet: hai cột. */}
+      {/* Điện thoại: một cột theo thứ tự quầy → số ca/đơn → đơn chờ → ca. Tablet: hai cột. */}
       <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start md:gap-5">
         <div className="contents md:flex md:flex-col md:gap-4">
-          <section className={`${card} order-1 gap-3.5 p-4 md:order-none`}>
-            <CardHead title="Theo điểm bán" link={{ to: '/owner/reports', label: 'Báo cáo' }} />
-            {data.by_point.map((p) => {
+          {(byProfile.length > 0 || debtIn > 0 || data.deleted.count > 0) && (
+          <section className={`${card} order-1 gap-3.5 p-4 md:order-none`} data-testid="dash-by-profile">
+            <CardHead title={byProfile.length ? 'Theo quầy' : 'Thu nợ · đơn xóa'} link={{ to: '/owner/reports', label: 'Báo cáo' }} />
+            {byProfile.map((p) => {
               const pct = r.total > 0 ? Math.round((p.total / r.total) * 100) : 0;
               return (
-                <div key={p.point_id} className="flex flex-col gap-2" data-testid={`dash-point-${p.point_id}`}>
+                <div key={p.profile_id} className="flex flex-col gap-2" data-testid={`dash-profile-${p.profile_id}`}>
                   <div className="flex items-center justify-between gap-3">
                     <span className="flex min-w-0 items-center gap-2.5">
                       <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#f8f8f8] text-[#6d6d6d]">
                         <Store className="h-[18px] w-[18px]" />
                       </span>
                       <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="truncate text-[15px] font-semibold leading-[19px]">{p.point_name}</span>
+                        <span className="truncate text-[15px] font-semibold leading-[19px]">{p.profile_name}</span>
                         <span className="num text-xs leading-[15px] text-[#888]">
-                          <span data-testid={`dash-point-${p.point_id}-transfer`}>CK {formatVnd(p.transfer)}</span> · {pct}%
+                          <span data-testid={`dash-profile-${p.profile_id}-transfer`}>CK {formatVnd(p.transfer)}</span> · {pct}%
                         </span>
                       </span>
                     </span>
-                    <b className="num text-[15px] leading-[19px]" data-testid={`dash-point-${p.point_id}-total`}>
+                    <b className="num text-[15px] leading-[19px]" data-testid={`dash-profile-${p.profile_id}-total`}>
                       {formatVnd(p.total)}
                     </b>
                   </div>
@@ -174,6 +177,7 @@ function DashboardBody({ data }: { data: Dashboard }) {
               </Link>
             )}
           </section>
+          )}
 
           <section className={`${card} order-4 gap-2.5 p-4 md:order-none`} data-testid="dash-shifts">
             <CardHead title="Ca đang mở" link={{ to: '/owner/shifts', label: 'Tất cả ca' }} />
@@ -249,7 +253,7 @@ function DashboardBody({ data }: { data: Dashboard }) {
                         Đơn #{o.code}
                       </b>
                       <span className="truncate text-xs leading-[15px] opacity-85">
-                        {[o.label, o.point_name, o.tablet_name].filter(Boolean).join(' · ')}
+                        {[o.label, o.tablet_name].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                   </span>

@@ -60,15 +60,9 @@ Thứ tự deploy: **sao lưu bằng tay → migration → frontend** (frontend 
 `owner_orders(p_profile)` trả `tablet_profile_id`; `owner_report.by_day_profile[]`, `bank_check[].profiles[]`;
 tổng kết ngày `by_profile[]` + `profile_count`; nhật ký hết món `after.tablet_name` thay `point_name`; `print_doc` bỏ `point_name`.
 
-**Chuyển tiếp ticket 3 / 4 phải dọn** (để màn tablet + cài đặt chạy được với DB mới trong lúc chờ):
-- ~~`src/pos/catalog.ts` `profilePoint`, `CartDraft.point_id`, `tabletPoints`~~: xong ở ticket 3. `Point`, `checkPoint` còn cho màn cài đặt.
-- `OwnerProfile` (`owner/settings/api.ts`) = quầy + `point_ids` ảo; `checkTabletProfile` còn nhận `point_ids`. Ticket 4 bỏ.
-- `src/owner/settings/api.ts` `menuPoints`: mỗi menu thành một điểm bán ảo; `saveSetting` bỏ `point_ids`, từ chối bảng `points`.
-- Còn đọc `points` / `point_name` và hỏng khi chạy (chưa có test bắt): `owner/orders/api.ts`, `owner/log/api.ts`, `owner/shifts/api.ts`,
-  `OwnerHome` / `ReportPage` / `OrderPages` (khóa JSON cũ), `print/layout.ts` (dòng điểm bán), `format.ts` (đuôi điểm bán, ≥ 2 quầy).
-- Cypress: task đổi `db:tabletPoints` → `db:tabletMenu`, `db:profilePoints` → `db:profileMenu`, `sim:sell` bỏ `point`;
-  `c-sales` (C11, C12), `k-sold-out`, `support/commands.ts` (`setTabletMenu`) xong ở ticket 3; `e-fraud`, `g-owner`, `h-summary` chưa sửa.
-- Sao lưu cũ (trước migration) không khôi phục được vào DB mới (thiếu bảng `points`): khôi phục vào DB ở migration trước.
+**Chuyển tiếp ticket 3 / 4 phải dọn**: xong ở ticket 3 (tablet) và ticket 4 (màn chủ, in, Telegram, Cypress).
+Còn lại: sao lưu cũ (trước migration) không khôi phục được vào DB mới (thiếu bảng `points`): khôi phục vào DB ở migration trước.
+Nhật ký cũ (`audit_log` bảng `points`, hết món `after.point_name`) vẫn hiện được.
 
 ## Ticket 3 — Tablet bán hàng — cửa hai chiều
 
@@ -82,12 +76,16 @@ tổng kết ngày `by_profile[]` + `profile_count`; nhật ký hết món `afte
 
 ## Ticket 4 — Màn chủ, in, Telegram — cửa hai chiều
 
-- [ ] Cài đặt ([entities.ts](../../src/owner/settings/entities.ts), [SettingsPages.tsx](../../src/owner/settings/SettingsPages.tsx)): bỏ trang Điểm bán; form quầy theo Figma.
-- [ ] Màn chủ ([OwnerHome.tsx](../../src/owner/OwnerHome.tsx)): thẻ "Theo quầy", ẩn khi < 2 quầy. Báo cáo: lọc quầy, ẩn khi < 2 quầy.
-- [ ] Đơn của chủ ([orders/api.ts](../../src/owner/orders/api.ts)), [OwnerMore.tsx](../../src/owner/OwnerMore.tsx), [DevicePage.tsx](../../src/owner/device/DevicePage.tsx): bỏ tên điểm bán.
-- [ ] Mẫu in ([PrintTemplatePage.tsx](../../src/owner/settings/PrintTemplatePage.tsx)): bỏ công tắc / dòng điểm bán.
-- [ ] Telegram ([format.ts](../../supabase/functions/_shared/format.ts)): bỏ đuôi điểm bán ở tin đơn; tổng kết ngày theo quầy, chỉ khi ≥ 2 quầy.
-- [ ] Test unit (`format.test.ts`, settings) + Cypress `m-settings`, màn chủ.
+- [x] Cài đặt ([entities.ts](../../src/owner/settings/entities.ts), [SettingsPages.tsx](../../src/owner/settings/SettingsPages.tsx)): bỏ trang Điểm bán; form quầy theo Figma
+      (thẻ "Bán hàng": Menu + Loại đơn mặc định). Bỏ `Point`, `checkPoint`, `OwnerProfile`, `menuPoints`; `checkTabletProfile` kiểm menu + loại đơn.
+- [x] Màn chủ ([OwnerHome.tsx](../../src/owner/OwnerHome.tsx)): thẻ "Theo quầy", ẩn khi < 2 quầy. Báo cáo: bảng "Theo quầy" chỉ khi khoảng ngày có ≥ 2 quầy bán
+      (RPC không trả số quầy); đối chiếu CK một quầy ghi "Chuyển khoản · N đơn". Lọc quầy ở màn Đơn (`?profile=`), ẩn khi < 2 quầy.
+- [x] Đơn của chủ ([orders/api.ts](../../src/owner/orders/api.ts)), chi tiết đơn, nhật ký, ca, [OwnerMore.tsx](../../src/owner/OwnerMore.tsx),
+      [DevicePage.tsx](../../src/owner/device/DevicePage.tsx): bỏ tên điểm bán (OwnerMore / DevicePage hiện "Menu …" của quầy). Sửa đơn lấy menu theo quầy.
+- [x] Mẫu in ([PrintTemplatePage.tsx](../../src/owner/settings/PrintTemplatePage.tsx)): bỏ công tắc / dòng điểm bán; mẫu cũ còn `bill.point` thì bỏ khóa.
+- [x] Telegram ([format.ts](../../supabase/functions/_shared/format.ts)): bỏ đuôi điểm bán ở tin đơn; tổng kết ngày theo quầy, chỉ khi `profile_count` ≥ 2.
+- [x] Test unit (`format.test.ts`, `entities.test.ts`, `catalog.test.ts`, `print.test.ts`) + Cypress `m-settings` (ca quầy mới), `g-owner` (G34, G35, G37, lọc đơn),
+      `e-fraud` (E24, E25), `h-summary`, `j-owner-pages`.
 
 ## Ticket 5 — Tài liệu
 

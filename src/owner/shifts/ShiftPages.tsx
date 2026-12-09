@@ -205,7 +205,7 @@ function ShiftTile({ s }: { s: ShiftCard }) {
           </span>
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate text-[15px] font-semibold leading-[19px]">{s.staff_name}</span>
-            <span className="truncate text-xs leading-[15px] text-[#888]">{[s.tablet_name, s.point_names].filter(Boolean).join(' · ')}</span>
+            <span className="truncate text-xs leading-[15px] text-[#888]">{s.tablet_name}</span>
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
@@ -577,7 +577,7 @@ const METHOD_LABEL = { cash: 'TM', transfer: 'CK', debt: 'Nợ' } as const;
 function OrderLine({ o }: { o: ShiftOrderRow }) {
   const [label, tone] = STATUS[o.status];
   const who = o.paid_by && o.paid_by === o.opened_by ? `Mở/Thu: ${o.opened_by}` : `Mở: ${o.opened_by}${o.paid_by ? ` · Thu: ${o.paid_by}` : ''}`;
-  const meta = [hhmm(o.created_at), o.label || o.point_name, o.payment_method && METHOD_LABEL[o.payment_method]].filter(Boolean).join(' · ');
+  const meta = [hhmm(o.created_at), o.label, o.payment_method && METHOD_LABEL[o.payment_method]].filter(Boolean).join(' · ');
   return (
     <Link
       to={`/owner/orders/${o.id}`}

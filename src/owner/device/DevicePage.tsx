@@ -35,7 +35,7 @@ export function DevicePage() {
   const isTablet = useIsTablet();
   const snap = useSyncExternalStore(tabletStore.subscribe, tabletStore.getSnapshot);
   const [profiles, setProfiles] = useState<TabletProfileOption[] | null>(null);
-  const [pointNames, setPointNames] = useState<Record<string, string>>({});
+  const [menuNames, setMenuNames] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,22 +45,12 @@ export function DevicePage() {
     listTabletProfiles(owner.client)
       .then((p) => alive && setProfiles(p))
       .catch((e: unknown) => alive && setError(errorMessage(e)));
-    // Chỉ để hiện điểm bán dưới tên quầy: lỗi thì bỏ qua.
+    // Chỉ để hiện menu dưới tên quầy: lỗi thì bỏ qua.
     loadOwnerCatalog(owner.client)
       .then((c) => {
         if (!alive) return;
-        const byId = new Map(c.points.map((p) => [p.id, p.name]));
-        setPointNames(
-          Object.fromEntries(
-            c.profiles.map((p) => [
-              p.id,
-              p.point_ids
-                .map((id) => byId.get(id))
-                .filter(Boolean)
-                .join(' · '),
-            ]),
-          ),
-        );
+        const byId = new Map(c.menus.map((m) => [m.id, m.name]));
+        setMenuNames(Object.fromEntries(c.profiles.map((p) => [p.id, byId.has(p.menu_id) ? `Menu ${byId.get(p.menu_id)}` : ''])));
       })
       .catch(() => undefined);
     return () => {
@@ -121,7 +111,7 @@ export function DevicePage() {
               />
               <span className="flex min-w-0 flex-col gap-0.5">
                 <b className={`truncate text-[15px] font-bold leading-[19px] ${current ? 'text-[#c2380a]' : ''}`}>{p.name}</b>
-                {pointNames[p.id] && <span className="truncate text-xs leading-[15px] text-[#888]">{pointNames[p.id]}</span>}
+                {menuNames[p.id] && <span className="truncate text-xs leading-[15px] text-[#888]">{menuNames[p.id]}</span>}
               </span>
             </span>
             {current ? (

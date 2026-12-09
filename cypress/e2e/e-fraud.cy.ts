@@ -5,10 +5,10 @@ import type { SetItemKey } from '../support/commands';
 
 const tid = (id: string) => `[data-testid=${id}]`;
 
-/** Bán một món + topping / món trên tablet và thu đủ tiền mặt. `point`: quầy chỉ còn điểm bán đó (màn bán không có tab điểm bán). */
-function sell(opts: { combo?: SetItemKey; product?: keyof typeof SEED.products; point?: keyof typeof SEED.points }) {
+/** Bán một món + topping / món trên tablet và thu đủ tiền mặt. `menu`: chủ đổi quầy A sang menu đó (tại chỗ) trước khi bán. */
+function sell(opts: { combo?: SetItemKey; product?: keyof typeof SEED.products; menu?: keyof typeof SEED.menus }) {
   cy.newOrder();
-  if (opts.point) cy.setTabletPoints('A', [opts.point]);
+  if (opts.menu) cy.setTabletMenu('A', opts.menu, 'dinein');
   if (opts.combo) cy.addSet(opts.combo);
   if (opts.product) {
     cy.get(tid(`menu-product-${SEED.products[opts.product]}`)).click();
@@ -19,9 +19,8 @@ function sell(opts: { combo?: SetItemKey; product?: keyof typeof SEED.products; 
 }
 
 /** Bán một món + topping nhưng bấm "Chuyển khoản" (E24: thực ra khách trả tiền mặt). */
-function sellAsTransfer(combo: SetItemKey, point?: keyof typeof SEED.points) {
+function sellAsTransfer(combo: SetItemKey) {
   cy.newOrder();
-  if (point) cy.setTabletPoints('A', [point]);
   cy.addSet(combo);
   cy.openPay('transfer');
   cy.get(tid('pay-transfer-confirm')).click();
@@ -185,33 +184,35 @@ describe('E. Kịch bản gian lận', () => {
     cy.get(tid('rep-cash-diff')).should('have.text', '−20.000').and('have.attr', 'data-alert', 'true');
   });
 
-  it('E24: ghi chuyển khoản nhưng thực ra nhận tiền mặt ⇒ tổng CK theo ngày / điểm hiển thị đúng để chủ so với app ngân hàng', () => {
+  it('E24: ghi chuyển khoản nhưng thực ra nhận tiền mặt ⇒ tổng CK theo ngày / quầy hiển thị đúng để chủ so với app ngân hàng', () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
     cy.activateTablet('A');
     cy.openShift('Lan');
     sellAsTransfer('xoiGaTrung'); // 31.000: khách đưa tiền mặt, Lan bấm "chuyển khoản"
     sell({ combo: 'xoiXeoChaRuoc' }); // 28.000 tiền mặt
-    sellAsTransfer('comGaCanh', 'com'); // 40.000 chuyển khoản thật
+    // 40.000 chuyển khoản thật ở quầy C (Cơm gà)
+    cy.task('sim:openShift', { tablet: 'C', staff: 'Mai' });
+    cy.task('sim:sell', { tablet: 'C', product: 'comGa', toppings: ['canh'], method: 'transfer' });
     cy.waitLive();
 
-    // Chủ: dashboard tách CK theo điểm
+    // Chủ: dashboard tách CK theo quầy
     cy.loginOwner();
     cy.get(tid('dash-revenue')).should('have.text', '99.000');
     cy.get(tid('dash-revenue-split')).should('have.text', 'Tiền mặt 28.000 · CK 71.000 · Ghi nợ 0');
-    cy.get(tid(`dash-point-${SEED.points.xoiA}-transfer`)).should('have.text', 'CK 31.000');
-    cy.get(tid(`dash-point-${SEED.points.com}-transfer`)).should('have.text', 'CK 40.000');
+    cy.get(tid(`dash-profile-${SEED.tablets.A}-transfer`)).should('have.text', 'CK 31.000');
+    cy.get(tid(`dash-profile-${SEED.tablets.C}-transfer`)).should('have.text', 'CK 40.000');
 
-    // Báo cáo: đối chiếu chuyển khoản theo ngày / điểm
+    // Báo cáo: đối chiếu chuyển khoản theo ngày / quầy
     cy.ownerNav('reports');
     cy.get(tid(`report-bank-day-${today}`)).should('be.visible');
-    cy.get(tid(`report-bank-${today}-${SEED.points.xoiA}`)).should('have.text', '31.000');
-    cy.get(tid(`report-bank-${today}-${SEED.points.com}`)).should('have.text', '40.000');
+    cy.get(tid(`report-bank-${today}-${SEED.tablets.A}`)).should('have.text', '31.000');
+    cy.get(tid(`report-bank-${today}-${SEED.tablets.C}`)).should('have.text', '40.000');
     cy.get(tid(`report-bank-${today}-total`)).should('have.text', '71.000');
     cy.get(tid(`report-bank-${today}-debt`)).should('not.exist');
-    cy.get(tid(`report-staff-${SEED.staff.Lan}-shares`)).should('contain.text', 'TM 28% · CK 72%');
+    cy.get(tid(`report-staff-${SEED.staff.Lan}-shares`)).should('contain.text', 'TM 47% · CK 53%'); // 28.000 TM + 31.000 "CK" của Lan
 
-    // App ngân hàng chỉ có 40.000 ⇒ chủ lọc đơn CK của Xôi A hôm nay: ra đúng đơn bị ghi sai và người thu
-    cy.ownerVisit(`/owner/orders?method=transfer&point=${SEED.points.xoiA}`);
+    // App ngân hàng chỉ có 40.000 ⇒ chủ lọc đơn CK của quầy A hôm nay: ra đúng đơn bị ghi sai và người thu
+    cy.ownerVisit(`/owner/orders?method=transfer&profile=${SEED.tablets.A}`);
     cy.get(tid('orders-row')).should('have.length', 1).first().as('row');
     cy.get('@row').find(tid('orders-row-total')).should('have.text', '31.000');
     cy.get('@row').find(tid('orders-row-who')).should('contain.text', 'Thu: Lan');
@@ -223,7 +224,7 @@ describe('E. Kịch bản gian lận', () => {
     cy.openShift('Lan');
     sell({ combo: 'xoiGaTrung' }); // mang về: 1 hộp
     sell({ combo: 'xoiXeoChaRuoc' }); // mang về: 1 hộp
-    sell({ point: 'com', product: 'comGa' }); // cơm tại chỗ: 0 hộp, 1 dĩa
+    sell({ menu: 'com', product: 'comGa' }); // cơm tại chỗ: 0 hộp, 1 dĩa
     // 200 hộp đầu ca, theo đơn chỉ dùng 2 nhưng còn 190 ⇒ dùng 10, thừa 8 hộp không có đơn
     closeShift(190, 59, '594'); // tiền đủ: 500.000 + 31.000 + 28.000 + 35.000
     cy.get('body').should('not.contain.text', 'theo đơn');

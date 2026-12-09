@@ -74,7 +74,7 @@ export function OrderDetailPage() {
   const log = useLog(`${orderId}:${version}`, load);
 
   const o = order;
-  const meta = o ? [o.point_name, o.tablet_name, DINE_LABELS[o.dine_type], o.label].filter(Boolean).join(' · ') : undefined;
+  const meta = o ? [o.tablet_name, DINE_LABELS[o.dine_type], o.label].filter(Boolean).join(' · ') : undefined;
 
   const logCard = (
     <Section title="Nhật ký của đơn" testId="order-log">

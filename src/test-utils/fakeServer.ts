@@ -173,7 +173,7 @@ export class FakeServer {
   }
 
   /**
-   * Phần chung của `op_create_order` / `op_update_order` sau khi kiểm ca / đơn / điểm bán:
+   * Phần chung của `op_create_order` / `op_update_order` sau khi kiểm ca / đơn / quầy:
    * chuẩn hóa bằng `normalizeOrderWrite` (luật chung với máy), rồi phần chỉ server biết — khách có sẵn hay không,
    * giá / món / topping theo danh mục (`write_items`), tổng. Chỉ ghi (khách, dòng) khi mọi bước đều qua.
    * Khác SQL khi một op sai nhiều chỗ cùng lúc: lỗi món của máy (`empty_items`, `bad_qty`) có thể báo trước lỗi khách.

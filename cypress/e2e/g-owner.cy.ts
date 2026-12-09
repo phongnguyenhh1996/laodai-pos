@@ -71,57 +71,54 @@ describe('G. Chủ', () => {
     cy.get(tid(`menu-product-${SEED.products.xoiXeo}-price`)).should('contain.text', '15.000');
   });
 
-  it('G37: bỏ "Xôi A" khỏi tablet A ⇒ màn bán chuyển sang thực đơn Cơm gà sau khi đồng bộ (không có tab điểm bán)', () => {
+  it('G37: chủ đổi menu của quầy A sang Cơm gà ⇒ màn bán chuyển sang thực đơn Cơm gà sau khi đồng bộ (ADR 0009)', () => {
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get('[role=tab]').should('not.exist');
-    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.xoiA); // điểm bán đầu tiên của quầy
+    cy.get(tid('menu-panel')).should('have.attr', 'data-menu', SEED.menus.xoi);
     cy.get(tid(`menu-product-${SEED.products.xoiGa}`)).should('be.visible');
     cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('not.exist');
 
-    // Chủ sửa hồ sơ tablet (ngay trên tablet, chế độ chủ)
+    // Chủ sửa quầy (ngay trên tablet, chế độ chủ): form không còn "Điểm bán", chọn đúng một menu
     enterOwnerModeOnTablet();
     openSettings('profiles', SEED.tablets.A);
-    cy.get(tid(`field-point_ids-${SEED.points.xoiA}`)).should('be.checked').uncheck();
+    cy.contains('Điểm bán').should('not.exist');
+    cy.get(tid('field-menu_id')).should('have.value', SEED.menus.xoi).select(SEED.menus.com);
     cy.get(tid('settings-save')).click();
     cy.get(tid('settings-saved')).should('be.visible');
-    cy.get(tid(`field-point_ids-${SEED.points.xoiA}`)).should('not.be.checked');
-    cy.task('db:profilePoints', 'A').should('deep.equal', [SEED.points.com]);
+    cy.task('db:profileMenu', 'A').should('equal', SEED.menus.com);
 
     // Về màn bán hàng ⇒ tablet đồng bộ danh mục, thực đơn là Cơm gà
     cy.get(tid('owner-exit')).click();
     cy.get(tid('tablet-home')).should('be.visible');
     cy.newOrder();
-    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.com);
+    cy.get(tid('menu-panel')).should('have.attr', 'data-menu', SEED.menus.com);
     cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('be.visible');
     cy.get(tid(`menu-product-${SEED.products.xoiGa}`)).should('not.exist');
 
     // Tải lại app vẫn đúng (danh mục đã lưu trên máy)
     cy.reload();
     cy.get(tid('sales-screen')).should('be.visible');
-    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.com);
+    cy.get(tid('menu-panel')).should('have.attr', 'data-menu', SEED.menus.com);
   });
 
-  it('G37 (điện thoại): chủ sửa quầy trên điện thoại; quầy phải còn ít nhất một điểm bán', () => {
+  it('G37 (điện thoại): chủ sửa quầy trên điện thoại: menu + loại đơn mặc định + số đầu ca', () => {
     cy.loginOwner();
     openSettings('profiles', SEED.tablets.A);
-    cy.get(tid(`field-point_ids-${SEED.points.xoiA}`)).uncheck();
-    cy.get(tid(`field-point_ids-${SEED.points.com}`)).uncheck();
-    cy.get(tid('settings-save')).click();
-    cy.get(tid('settings-error')).should('contain.text', 'ít nhất một điểm bán');
-    cy.get(tid(`field-point_ids-${SEED.points.xoiA}`)).check();
+    cy.get(tid('field-menu_id')).select(SEED.menus.com);
+    cy.get(tid('field-default_dine_type')).should('have.value', 'takeaway').select('dinein');
     cy.get(tid('field-default_boxes')).clear().type('180');
     cy.get(tid('settings-save')).click();
     cy.get(tid('settings-saved')).should('be.visible');
-    cy.task('db:profilePoints', 'A').should('deep.equal', [SEED.points.xoiA]);
+    cy.task('db:profileMenu', 'A').should('equal', SEED.menus.com);
 
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.xoiA);
-    cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('not.exist');
+    cy.get(tid('menu-panel')).should('have.attr', 'data-menu', SEED.menus.com);
+    cy.get(tid(`menu-product-${SEED.products.xoiGa}`)).should('not.exist');
   });
+
   it('G33: sửa đơn đã thanh toán của ca đã đóng ⇒ báo cáo ca "đã điều chỉnh", đối soát thay đổi, Telegram nhận tin', () => {
     cy.task('sim:openShift', { tablet: 'A', staff: 'Lan' });
     cy.task<Sold>('sim:sell', { tablet: 'A', product: 'xoiGa', qty: 2, method: 'cash' }).then((big) => {
@@ -212,6 +209,7 @@ describe('G. Chủ', () => {
 
   it('G34: dashboard realtime: tablet thanh toán ⇒ doanh thu trên điện thoại chủ tăng, không cần reload', () => {
     cy.task('sim:openShift', { tablet: 'A', staff: 'Lan' });
+    cy.task('sim:openShift', { tablet: 'C', staff: 'Mai' });
     cy.loginOwner();
     cy.window().then((w) => ((w as unknown as { __noReload: boolean }).__noReload = true));
     cy.get(tid('dash-live'), { timeout: 20_000 }).should('have.attr', 'data-state', 'live');
@@ -222,14 +220,15 @@ describe('G. Chủ', () => {
     const live = { timeout: 10_000 };
     cy.task('sim:sell', { tablet: 'A', product: 'xoiGa', method: 'cash' });
     cy.get(tid('dash-revenue'), live).should('have.text', '25.000');
-    cy.get(tid(`dash-point-${SEED.points.xoiA}-total`)).should('have.text', '25.000');
+    // Seed có 3 quầy ⇒ thẻ "Theo quầy" hiện (ADR 0009)
+    cy.get(tid(`dash-profile-${SEED.tablets.A}-total`)).should('have.text', '25.000');
     cy.get(tid('dash-orders')).should('have.text', '1 đơn đã thu');
 
-    cy.task('sim:sell', { tablet: 'A', product: 'comGa', point: 'com', method: 'transfer' });
+    cy.task('sim:sell', { tablet: 'C', product: 'comGa', method: 'transfer' });
     cy.get(tid('dash-revenue'), live).should('have.text', '60.000');
     cy.get(tid('dash-revenue-split')).should('have.text', 'Tiền mặt 25.000 · CK 35.000 · Ghi nợ 0');
-    cy.get(tid(`dash-point-${SEED.points.com}-total`)).should('have.text', '35.000');
-    cy.get(tid(`dash-point-${SEED.points.com}-transfer`)).should('have.text', 'CK 35.000');
+    cy.get(tid(`dash-profile-${SEED.tablets.C}-total`)).should('have.text', '35.000');
+    cy.get(tid(`dash-profile-${SEED.tablets.C}-transfer`)).should('have.text', 'CK 35.000');
 
     // Đơn mới đang chờ cũng hiện ngay
     cy.get(tid('dash-active-count')).should('have.text', '0');
@@ -263,8 +262,8 @@ describe('G. Chủ', () => {
     cy.get(staff('Hung', 'edits')).should('not.exist'); // 0 lần ⇒ không hiện chip
 
     // Đối chiếu chuyển khoản hôm nay
-    cy.get(tid(`report-bank-${today()}-${SEED.points.xoiA}`)).should('have.text', '15.000');
-    cy.get(tid(`report-bank-${today()}-${SEED.points.xoiB}`)).should('have.text', '30.000');
+    cy.get(tid(`report-bank-${today()}-${SEED.tablets.A}`)).should('have.text', '15.000');
+    cy.get(tid(`report-bank-${today()}-${SEED.tablets.B}`)).should('have.text', '30.000');
     cy.get(tid(`report-bank-${today()}-total`)).should('have.text', '45.000');
     cy.get(tid('report-top-row')).should('have.length', 4); // Xôi gà, xôi xéo, xôi pate, xôi thập cẩm
 
@@ -341,17 +340,18 @@ describe('G. Chủ', () => {
     });
   });
 
-  it('Đơn: lọc theo ngày, điểm bán, tab Chờ, tìm kiếm; tổng đã thu đổi theo bộ lọc', () => {
+  it('Đơn: lọc theo ngày, quầy, tab Chờ, tìm kiếm; tổng đã thu đổi theo bộ lọc', () => {
     cy.task('sim:openShift', { tablet: 'A', staff: 'Lan' });
-    cy.task('sim:sell', { tablet: 'A', product: 'xoiGa', method: 'cash' }); // 25.000, Xôi A
-    cy.task('sim:sell', { tablet: 'A', product: 'comGa', point: 'com', method: 'transfer' }); // 35.000, Cơm gà
+    cy.task('sim:openShift', { tablet: 'C', staff: 'Mai' });
+    cy.task('sim:sell', { tablet: 'A', product: 'xoiGa', method: 'cash' }); // 25.000, quầy A
+    cy.task('sim:sell', { tablet: 'C', product: 'comGa', method: 'transfer' }); // 35.000, quầy C (Cơm gà)
     cy.task<Sold>('sim:sell', { tablet: 'A', product: 'xoiXeo' }).as('waiting'); // đang chờ
     cy.task<Sold>('sim:sell', { tablet: 'A', product: 'xoiPate', method: 'cash' }).then((o) => cy.task('db:moveOrderDays', { id: o.id, days: 2 })); // 20.000, 2 ngày trước
     const twoDaysAgo = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(Date.now() - 2 * 86_400_000));
 
     cy.loginOwner();
     cy.ownerNav('orders');
-    // Mặc định: hôm nay, mọi điểm
+    // Mặc định: hôm nay, mọi quầy
     cy.get(tid('orders-filter-date')).should('have.value', today());
     cy.get(tid('orders-row')).should('have.length', 3);
     cy.get(tid('orders-sum')).should('have.text', '60.000');
@@ -361,12 +361,12 @@ describe('G. Chủ', () => {
     cy.get<Sold>('@waiting').then((w) => cy.get(tid('orders-row')).should('have.length', 1).and('have.attr', 'data-id', w.id));
     cy.get(tid('orders-tab-all')).click();
 
-    // Điểm Cơm gà
-    cy.get(tid('orders-filter-point')).select(SEED.points.com);
-    cy.location('search').should('contain', `point=${SEED.points.com}`);
+    // Quầy C (seed có 3 quầy ⇒ có ô lọc quầy, ADR 0009)
+    cy.get(tid('orders-filter-profile')).select(SEED.tablets.C);
+    cy.location('search').should('contain', `profile=${SEED.tablets.C}`);
     cy.get(tid('orders-row')).should('have.length', 1).and('have.attr', 'data-method', 'transfer');
     cy.get(tid('orders-sum')).should('have.text', '35.000');
-    cy.get(tid('orders-filter-point')).select('');
+    cy.get(tid('orders-filter-profile')).select('');
 
     // Tìm theo tên món / mã đơn
     cy.get(tid('orders-search')).type('xéo');

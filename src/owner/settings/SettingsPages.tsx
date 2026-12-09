@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Boxes, Check, ChevronRight, Layers, ListChecks, MapPin, Plus, Printer, Store, Users, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { Boxes, Check, ChevronRight, Layers, ListChecks, Plus, Printer, Store, Users, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { ErrorText, Splash, errorMessage } from '@/app/ui';
 import { parseCountInput } from '@/domain/catalog';
@@ -54,9 +54,8 @@ const VISUAL: Record<string, { icon: LucideIcon; tone: Tone; desc: (cat: OwnerCa
   products: { icon: UtensilsCrossed, tone: 'orange', desc: () => 'Tên, giá, đang bán' },
   toppings: { icon: Layers, tone: 'orange', desc: () => 'Giá thêm theo món' },
   combos: { icon: Boxes, tone: 'orange', desc: () => 'Món chính + topping kèm' },
-  menus: { icon: ListChecks, tone: 'orange', desc: () => 'Món hiện ở từng điểm bán' },
-  points: { icon: MapPin, tone: 'blue', desc: (c) => names(c?.points.filter((p) => p.active)) || 'Nơi bán, mỗi nơi một menu' },
-  profiles: { icon: Store, tone: 'blue', desc: (c) => names(c?.profiles) || 'Máy bán hàng và điểm bán của nó' },
+  menus: { icon: ListChecks, tone: 'orange', desc: () => 'Món của từng quầy, nhiều quầy dùng chung được' },
+  profiles: { icon: Store, tone: 'blue', desc: (c) => names(c?.profiles) || 'Máy bán hàng: menu, đầu ca, in' },
   staff: { icon: Users, tone: 'green', desc: () => 'CCCD, sinh nhật, lương ngày' },
   'print-template': { icon: Printer, tone: 'gray', desc: () => 'Phiếu bếp + bill, xem trước, in thử' },
 };
@@ -64,14 +63,14 @@ const names = (rows: Array<{ name: string }> | undefined) => (rows ?? []).map((r
 
 const GROUPS: Array<{ title: string; keys: string[] }> = [
   { title: 'Bán hàng', keys: ['products', 'toppings', 'combos', 'menus'] },
-  { title: 'Cửa hàng', keys: ['points', 'profiles', 'staff', 'print-template'] },
+  { title: 'Cửa hàng', keys: ['profiles', 'staff', 'print-template'] },
 ];
 
 // ---------------------------------------------------------------- trang đầu (R31 / T32)
 
 function SettingsHome() {
   const isTablet = useIsTablet();
-  const { cat } = useOwnerCatalog(); // chỉ để hiện tên điểm bán / quầy: lỗi thì bỏ qua
+  const { cat } = useOwnerCatalog(); // chỉ để hiện tên quầy: lỗi thì bỏ qua
   const subtitle = 'Thay đổi tự đồng bộ về các máy bán hàng';
   const note = (
     <Note testId="settings-note">

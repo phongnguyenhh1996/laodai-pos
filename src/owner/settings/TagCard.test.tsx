@@ -14,7 +14,7 @@ const CM = tag('t-cm', 'Chiên mắm');
 const XOI = tag('t-xoi', 'Xôi');
 const OLD = tag('t-old', 'Cũ', false);
 const cat: OwnerCatalog = {
-  menus: [], points: [], toppings: [], staff: [], staffDetails: [], profiles: [],
+  menus: [], toppings: [], staff: [], staffDetails: [], profiles: [],
   products: PRODUCTS.map((p, i) => ({ ...p, tag_ids: i < 2 ? [CM.id] : [] })),
   combos: [],
   tags: [XOI, CM, OLD],

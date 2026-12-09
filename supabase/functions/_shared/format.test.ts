@@ -37,7 +37,7 @@ const samples: Notification[] = [
   { kind: 'order_deleted', payload: { ...base, ...ctx, order, reason: 'customer_left', was_served: true } },
   {
     kind: 'delivery_order',
-    payload: { ...base, ...ctx, order: { ...order, status: 'open', dine_type: 'delivery', address: '12 Lê Lợi, P.3 – 0909 123 456' }, point_name: 'Xôi A', updated: false },
+    payload: { ...base, ...ctx, order: { ...order, status: 'open', dine_type: 'delivery', address: '12 Lê Lợi, P.3 – 0909 123 456' }, updated: false },
   },
   {
     kind: 'debt_recorded',
@@ -64,7 +64,8 @@ const samples: Notification[] = [
     payload: {
       ...base, date: '2026-11-18',
       revenue: { total: 3_350_000, cash: 2_100_000, transfer: 1_150_000, debt: 100_000 },
-      by_profile: [{ profile_name: 'Xôi A', total: 1_200_000 }, { profile_name: 'Xôi B', total: 1_000_000 }, { profile_name: 'Cơm gà', total: 1_150_000 }],
+      by_profile: [{ profile_name: 'Tablet A', total: 2_200_000 }, { profile_name: 'Tablet B', total: 1_150_000 }],
+      profile_count: 2,
       debt_collected: 50_000,
       deleted: { count: 3, served: 1 },
       shifts: [
@@ -79,7 +80,7 @@ const samples: Notification[] = [
   {
     kind: 'delivery_order',
     payload: {
-      ...base, ...ctx, point_name: 'Xôi A', updated: false,
+      ...base, ...ctx, updated: false,
       order: { ...order, status: 'open', dine_type: 'delivery', address: '12 Lê Lợi', ship_mode: 'external', ship_fee: 5_000, ship_payout: 10_000, total: 67_000 },
     },
   },
@@ -154,12 +155,29 @@ describe('định dạng Telegram', () => {
     expect(nextDay).toContain('Thực hiện: 05:42 18/11 · Đồng bộ: 08:00 19/11');
   });
 
+  it('ADR 0009: tin đơn ship không còn đuôi điểm bán (tin cũ còn point_name cũng bỏ qua)', () => {
+    const old = { ...base, ...ctx, order: { ...order, status: 'open', dine_type: 'delivery', address: '12 Lê Lợi' }, point_name: 'Xôi A', updated: false };
+    const msg = formatNotification({ kind: 'delivery_order', payload: old } as Notification, opts);
+    expect(msg.split('\n')[0]).toBe(`🛵 Đơn ship mới #${order.code}`);
+    expect(msg).not.toContain('Xôi A');
+  });
+
+  it('ADR 0009: tổng kết ngày chỉ in doanh thu theo quầy khi có ≥ 2 quầy', () => {
+    const day = samples.find((s) => s.kind === 'daily_summary')!.payload as object;
+    const two = formatNotification({ kind: 'daily_summary', payload: day } as Notification, opts);
+    expect(two).toContain('• Tablet A: 2.200.000\n• Tablet B: 1.150.000');
+    const one = { ...day, by_profile: [{ profile_name: 'Lão Đại Quán', total: 3_350_000 }], profile_count: 1 };
+    expect(formatNotification({ kind: 'daily_summary', payload: one } as Notification, opts)).not.toContain('Lão Đại Quán');
+    // Tin cũ (trước 09/12) không có profile_count ⇒ không in.
+    expect(formatNotification({ kind: 'daily_summary', payload: { ...day, profile_count: undefined } } as Notification, opts)).not.toContain('• Tablet A');
+  });
+
   it('đơn ship có chọn khách: hiện tên + SĐT khách trên địa chỉ', () => {
     const msg = formatNotification(
       {
         kind: 'delivery_order',
         payload: {
-          ...base, ...ctx, order: { ...order, status: 'open', dine_type: 'delivery', address: '12 Lê Lợi' }, point_name: 'Xôi A',
+          ...base, ...ctx, order: { ...order, status: 'open', dine_type: 'delivery', address: '12 Lê Lợi' },
           customer: { id: 'c1', label: 'Dũng (giáo viên)', phone: '0909 123 456' }, updated: false,
         },
       },
@@ -174,7 +192,7 @@ describe('định dạng Telegram', () => {
         kind: 'delivery_order',
         payload: {
           ...base, ...ctx, order: { ...order, status: 'open', dine_type: 'delivery', address: '12 Lê Lợi', ship_fee: 10_000, total: 72_000 },
-          point_name: 'Xôi A', updated: false,
+          updated: false,
         },
       },
       opts,
@@ -190,10 +208,10 @@ describe('định dạng Telegram', () => {
 
   it('shipper ngoài: tin đơn ship ghi kiểu + phụ thu + trả shipper; báo cáo ca có dòng ship ngoài; chủ đổi kiểu / trả shipper có dòng Ship', () => {
     const ext = { ...order, status: 'open', dine_type: 'delivery', address: '12 Lê Lợi', ship_mode: 'external', ship_fee: 5_000, ship_payout: 10_000, total: 67_000 };
-    const msg = formatNotification({ kind: 'delivery_order', payload: { ...base, ...ctx, order: ext, point_name: 'Xôi A', updated: true } }, opts);
+    const msg = formatNotification({ kind: 'delivery_order', payload: { ...base, ...ctx, order: ext, updated: true } }, opts);
     expect(msg).toContain('🛵 Cập nhật đơn ship');
     expect(msg).toContain('Shipper ngoài · phụ thu 5.000 · trả shipper 10.000\nTổng: 67.000');
-    expect(formatNotification({ kind: 'delivery_order', payload: { ...base, ...ctx, order: { ...ext, ship_fee: 0 }, point_name: null, updated: false } }, opts))
+    expect(formatNotification({ kind: 'delivery_order', payload: { ...base, ...ctx, order: { ...ext, ship_fee: 0 }, updated: false } }, opts))
       .toContain('Shipper ngoài · không phụ thu · trả shipper 10.000');
 
     const ship = { shop_orders: 1, external_orders: 3, shop_fee: 10_000, external_fee: 15_000, payout: 30_000, external_profit: -15_000 };

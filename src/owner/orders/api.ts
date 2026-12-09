@@ -9,7 +9,8 @@ export class OrdersError extends Error {}
 export interface OrderFilter {
   /** "YYYY-MM-DD" (giờ VN) hoặc null = mọi ngày. */
   date: string | null;
-  pointId: string | null;
+  /** Quầy (tablet_profiles.id) hoặc null = mọi quầy. */
+  profileId: string | null;
   staffId: string | null;
   method: PaymentMethod | null;
   status: OrderStatus | null;
@@ -21,8 +22,7 @@ export interface OrderListRow {
   label: string | null;
   status: OrderStatus;
   dine_type: DineType;
-  point_id: string;
-  point_name: string;
+  tablet_profile_id: string;
   tablet_name: string;
   total: Money;
   /** Thiếu khi server chưa áp migration ship hai kiểu ⇒ coi như 0 / quán ship. */
@@ -46,7 +46,7 @@ export interface OrderListRow {
 export async function listOrders(client: SupabaseClient, f: OrderFilter): Promise<OrderListRow[]> {
   const { data, error } = await client.rpc('owner_orders', {
     p_date: f.date,
-    p_point: f.pointId,
+    p_profile: f.profileId,
     p_staff: f.staffId,
     p_method: f.method,
     p_status: f.status,
@@ -61,7 +61,7 @@ export interface EditableOrder extends PaidOrderSnapshot {
   id: string;
   code: string;
   status: OrderStatus;
-  point_name: string;
+  /** Menu của quầy (ADR 0009): món chọn thêm khi sửa đơn. */
   menu_id: string;
   tablet_name: string;
   dine_type: DineType;
@@ -88,7 +88,7 @@ export async function loadEditableOrder(client: SupabaseClient, orderId: string)
     .from('orders')
     .select(
       'id,code,status,total,payment_method,customer_id,dine_type,ship_fee,ship_mode,ship_payout,paid_shift_id,opened_shift_id,' +
-        'points(name,menu_id),tablet_profiles(name),order_items(id,product_id,name_snap,unit_price_snap,qty,toppings_snap,sort,removed_at)',
+        'tablet_profiles(name,menu_id),order_items(id,product_id,name_snap,unit_price_snap,qty,toppings_snap,sort,removed_at)',
     )
     .eq('id', orderId);
   if (error) throw new OrdersError(`Không tải được đơn: ${error.message}`);
@@ -105,8 +105,7 @@ export async function loadEditableOrder(client: SupabaseClient, orderId: string)
     ship_payout: Money | null;
     paid_shift_id: string | null;
     opened_shift_id: string;
-    points: { name: string; menu_id: string } | null;
-    tablet_profiles: { name: string } | null;
+    tablet_profiles: { name: string; menu_id: string } | null;
     order_items: Array<OrderItem & { sort: number; removed_at: string | null }>;
   };
   const r = (data as unknown as Raw[] | null)?.[0];
@@ -127,8 +126,7 @@ export async function loadEditableOrder(client: SupabaseClient, orderId: string)
     ship_payout: r.ship_payout ?? 0,
     paid_shift_id: r.paid_shift_id,
     opened_shift_id: r.opened_shift_id,
-    point_name: r.points?.name ?? '',
-    menu_id: r.points?.menu_id ?? '',
+    menu_id: r.tablet_profiles?.menu_id ?? '',
     tablet_name: r.tablet_profiles?.name ?? '',
     closed_shift_ids: ((shifts ?? []) as Array<{ id: string; status: string }>).filter((s) => s.status === 'closed').map((s) => s.id),
     items: r.order_items

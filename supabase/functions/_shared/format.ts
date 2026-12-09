@@ -120,7 +120,7 @@ export type Notification =
       payload: Base &
         ShiftCtx & {
           order: OrderSnap;
-          point_name: string | null;
+          // Tin cũ (trước ADR 0009) còn `point_name`: không in nữa.
           /** Khách đã chọn cho đơn ship (không chọn ⇒ null / không có). */
           customer?: { id: string; label: string; phone: string | null } | null;
           updated: boolean;
@@ -371,7 +371,7 @@ export function formatNotification(n: Notification, opts: FormatOptions): string
       const q = n.payload;
       const head = q.updated ? 'Cập nhật đơn ship' : 'Đơn ship mới';
       lines = [
-        `🛵 ${head} #${q.order.code}${q.point_name ? ` – ${q.point_name}` : ''}`,
+        `🛵 ${head} #${q.order.code}`,
         ...(q.customer ? [`👤 ${q.customer.label}${q.customer.phone ? ` – ${q.customer.phone}` : ''}`] : []),
         `📍 ${q.order.address ?? '(chưa có địa chỉ)'}`,
         ...(q.order.label ? [`Nhãn: ${q.order.label}`] : []),
@@ -458,7 +458,8 @@ export function formatNotification(n: Notification, opts: FormatOptions): string
       lines = [
         `📊 Tổng kết ngày ${ddmmyyyy(q.date)}`,
         ...revenueLines(q.revenue),
-        ...(q.by_profile ?? []).map((b) => `• ${b.profile_name}: ${vnd(b.total)}`),
+        // Một quầy thì dòng theo quầy trùng tổng doanh thu ⇒ chỉ in khi ≥ 2 quầy (ADR 0009).
+        ...((q.profile_count ?? 0) >= 2 ? (q.by_profile ?? []) : []).map((b) => `• ${b.profile_name}: ${vnd(b.total)}`),
       ];
       if (q.debt_collected) lines.push(`Thu nợ: ${vnd(q.debt_collected)}`);
       if (q.expenses?.count) lines.push(expenseTotalLine(q.expenses));

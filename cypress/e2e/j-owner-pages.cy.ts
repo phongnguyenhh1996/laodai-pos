@@ -14,7 +14,7 @@ interface Page {
   content?: string;
 }
 
-const ENTITIES = ['menus', 'points', 'products', 'toppings', 'combos', 'staff', 'profiles'];
+const ENTITIES = ['menus', 'products', 'toppings', 'combos', 'staff', 'profiles'];
 
 function pages(ids: Record<string, string>, shiftId: string): Page[] {
   return [

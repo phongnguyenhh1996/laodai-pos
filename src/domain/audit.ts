@@ -121,7 +121,7 @@ const SETTINGS_NOUNS: Record<string, string> = {
   staff: 'Nhân viên',
   staff_details: 'Hồ sơ nhân viên',
   menus: 'Menu',
-  points: 'Điểm bán',
+  points: 'Điểm bán', // nhật ký cũ, trước ADR 0009
   tablet_profiles: 'Quầy',
   products: 'Món',
   toppings: 'Topping',
@@ -237,7 +237,7 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'before' | 'after' 
       break;
     case 'sold_out_set':
     case 'sold_out_clear':
-      lines.push(`${after.item_kind === 'topping' ? 'Topping ' : ''}${String(after.name ?? '')} · ${String(after.point_name ?? '')}`);
+      lines.push(`${after.item_kind === 'topping' ? 'Topping ' : ''}${String(after.name ?? '')} · ${String(after.tablet_name ?? after.point_name ?? '')}`); // point_name: nhật ký cũ, trước ADR 0009
       break;
     case 'customer_create':
       lines.push([after.name, after.description, after.phone].filter(Boolean).join(' · '));

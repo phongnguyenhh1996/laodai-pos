@@ -265,7 +265,7 @@ function TabBar({ active }: { active: string }) {
   );
 }
 
-/** Tiêu đề thẻ: chữ đậm 16 + link cam bên phải (Figma "Theo điểm bán · Báo cáo ›"). */
+/** Tiêu đề thẻ: chữ đậm 16 + link cam bên phải (Figma "Theo quầy · Báo cáo ›"). */
 export function CardHead({ title, link, children }: { title: string; link?: { to: string; label: string; testId?: string }; children?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">

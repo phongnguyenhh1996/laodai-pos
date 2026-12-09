@@ -77,7 +77,6 @@ describe('bill', () => {
     const t = tpl({ shop_name: 'Xôi Lão Đại', phone: '0909 000 111', address: '12 Lê Lợi', footer: ['Wifi: laodai', ''] });
     expect(linesToText(layoutBill({ doc: doc(), template: t, tz: TZ }))).toMatchInlineSnapshot(`
       "Xôi Lão Đại
-      Xôi A
       ĐT: 0909 000 111
       12 Lê Lợi
       ---
@@ -99,14 +98,14 @@ describe('bill', () => {
   });
 
   it('tắt hết dòng tùy chọn ⇒ chỉ còn mã đơn, món, Tổng', () => {
-    const t = off('bill', ['shop_name', 'point', 'phone', 'address', 'time', 'dine', 'label', 'unit_price', 'thanks', 'no_bill_free']);
+    const t = off('bill', ['shop_name', 'phone', 'address', 'time', 'dine', 'label', 'unit_price', 'thanks', 'no_bill_free']);
     expect(linesToText(layoutBill({ doc: doc(), template: t, tz: TZ }))).toBe(
       'F15\n- - -\n2 x Xôi gà | 62.000\n   + Trứng\n1 x Xôi xéo | 15.000\n---\nTỔNG | 77.000\n---',
     );
   });
 
   it('đơn ship có phí: dòng "Phí ship" trước Tổng; phí 0 thì không in; phiếu bếp không có phí', () => {
-    const t = off('bill', ['shop_name', 'point', 'phone', 'address', 'time', 'dine', 'label', 'unit_price', 'thanks', 'no_bill_free']);
+    const t = off('bill', ['shop_name', 'phone', 'address', 'time', 'dine', 'label', 'unit_price', 'thanks', 'no_bill_free']);
     const ship = doc({ dine_type: 'delivery', ship_fee: 10000, total: 87000 });
     expect(linesToText(layoutBill({ doc: ship, template: t, tz: TZ }))).toBe(
       'F15\n- - -\n2 x Xôi gà | 62.000\n   + Trứng\n1 x Xôi xéo | 15.000\nPhí ship | 10.000\n---\nTỔNG | 87.000\n---',
@@ -116,7 +115,7 @@ describe('bill', () => {
   });
 
   it('shipper ngoài: phụ thu in giống hệt "Phí ship"; không in kiểu ship / tiền trả shipper dù dữ liệu lọt vào', () => {
-    const t = off('bill', ['shop_name', 'point', 'phone', 'address', 'time', 'dine', 'label', 'unit_price', 'thanks', 'no_bill_free']);
+    const t = off('bill', ['shop_name', 'phone', 'address', 'time', 'dine', 'label', 'unit_price', 'thanks', 'no_bill_free']);
     const ext = { ...doc({ dine_type: 'delivery', ship_fee: 5000, total: 82000 }), ship_mode: 'external', ship_payout: 13000 } as unknown as PrintDoc;
     const text = linesToText(layoutBill({ doc: ext, template: t, tz: TZ }));
     expect(text).toBe('F15\n- - -\n2 x Xôi gà | 62.000\n   + Trứng\n1 x Xôi xéo | 15.000\nPhí ship | 5.000\n---\nTỔNG | 82.000\n---');
@@ -139,6 +138,11 @@ describe('bill', () => {
     const t = normalizeTemplate({ shop_name: 'X', bill: { thanks: false } as PrintTemplate['bill'], footer: ['a', 'b', 'c', 'd'], code_size: 'bad' as 'large' });
     expect(t).toMatchObject({ shop_name: 'X', code_size: 'large', footer: ['a', 'b', 'c'], bill: { thanks: false, no_bill_free: true } });
     expect(normalizeTemplate(null)).toEqual(DEFAULT_TEMPLATE);
+  });
+
+  it('mẫu cũ còn bill.point (ADR 0009) ⇒ bỏ khóa, bill không in tên điểm bán', () => {
+    const t = normalizeTemplate({ bill: { point: true, thanks: false } } as unknown as Partial<PrintTemplate>);
+    expect(t.bill).toEqual({ ...DEFAULT_TEMPLATE.bill, thanks: false });
   });
 
   it('mẫu cũ còn kitchen.queue_no ⇒ bỏ khóa, phiếu bếp không có dòng "Số N"', () => {

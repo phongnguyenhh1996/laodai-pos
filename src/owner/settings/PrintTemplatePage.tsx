@@ -18,7 +18,6 @@ import { CheckMark, FormInput, Note, Section, btn } from '../ui';
 
 const BILL_LINES: Array<[keyof PrintTemplate['bill'], string]> = [
   ['shop_name', 'Tên quán'],
-  ['point', 'Điểm bán'],
   ['phone', 'Số điện thoại'],
   ['address', 'Địa chỉ'],
   ['time', 'Giờ thanh toán'],

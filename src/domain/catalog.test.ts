@@ -1,23 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CatalogError, activeStaff, checkCombo, checkMenu, checkPoint, checkProduct, checkStaff, checkTabletProfile,
+  CatalogError, activeStaff, checkCombo, checkMenu, checkProduct, checkStaff, checkTabletProfile,
   checkTopping, menuBoard, parseCountInput, salesRank, soldOutAt, sortCatalog, type MenuSale,
 } from './catalog';
 import {
   CANH, CHA, COMBOS, COMBO_XOI_FULL, COM_GA, COM_MENU, PATE_CU, PRODUCTS, TOPPINGS, TRUNG, XOI_GA, XOI_MENU,
 } from './fixtures';
-import type { Point, Staff, TabletProfile } from './types';
+import type { Staff, TabletProfile } from './types';
 
 const MENUS = [{ id: XOI_MENU, name: 'Xôi' }, { id: COM_MENU, name: 'Cơm gà' }];
-const point = (p: Partial<Point> & Pick<Point, 'id'>): Point => ({
-  name: p.id, menu_id: XOI_MENU, active: true, default_dine_type: 'takeaway', sort: 0, ...p,
-});
-const XOI_A = point({ id: 'xoi-a', name: 'Xôi A', sort: 1 });
-const XOI_B = point({ id: 'xoi-b', name: 'Xôi B', sort: 2 });
-const COM = point({ id: 'com', name: 'Cơm gà', menu_id: COM_MENU, default_dine_type: 'dinein', sort: 3 });
-const POINTS = [COM, XOI_B, XOI_A];
-const PROFILE: TabletProfile & { point_ids: string[] } = {
-  id: 'tab-a', name: 'Tablet A', point_ids: ['xoi-a', 'com'], menu_id: XOI_MENU, default_dine_type: 'takeaway', default_boxes: 200, default_plates: 60, default_cans: 0, default_float: 500_000, count_items: ['cash', 'boxes', 'plates'],
+const PROFILE: TabletProfile = {
+  id: 'tab-a', name: 'Tablet A', menu_id: XOI_MENU, default_dine_type: 'takeaway', default_boxes: 200, default_plates: 60, default_cans: 0, default_float: 500_000, count_items: ['cash', 'boxes', 'plates'],
 };
 
 const err = (fn: () => void) => {
@@ -148,27 +141,16 @@ describe('kiểm tra dữ liệu chủ nhập', () => {
     expect(err(() => checkStaff({ name: 'Mai', active: true, sort: -1 }, staff))).toMatch('Thứ tự');
   });
 
-  it('điểm bán: tên, menu, mặc định Tại chỗ / Mang về', () => {
-    const ctx = { menus: MENUS, points: POINTS };
-    const { id: _p, ...com } = COM;
-    expect(() => checkPoint(com, ctx, COM.id)).not.toThrow();
-    expect(err(() => checkPoint(com, ctx))).toMatch('Đã có điểm bán');
-    expect(err(() => checkPoint({ ...com, name: '' }, ctx))).toMatch('Cần nhập tên điểm bán');
-    expect(err(() => checkPoint({ ...com, menu_id: '' }, ctx, COM.id))).toMatch('Cần chọn menu');
-    expect(err(() => checkPoint({ ...com, default_dine_type: 'x' as never }, ctx, COM.id))).toMatch('Tại chỗ / Mang về');
-    expect(err(() => checkPoint({ ...com, sort: -1 }, ctx, COM.id))).toMatch('Thứ tự');
-  });
-
-  it('hồ sơ tablet: ít nhất một điểm bán có thật, số mặc định đầu ca ≥ 0', () => {
-    const ctx = { points: POINTS, profiles: [PROFILE] };
+  it('quầy: tên, đúng một menu có thật, loại đơn mặc định Tại chỗ / Mang về, số mặc định đầu ca ≥ 0', () => {
+    const ctx = { menus: MENUS, profiles: [PROFILE] };
     const { id: _a, ...a } = PROFILE;
     expect(() => checkTabletProfile(a, ctx, PROFILE.id)).not.toThrow();
-    expect(() => checkTabletProfile({ ...a, point_ids: ['xoi-a'] }, ctx, PROFILE.id)).not.toThrow();
+    expect(() => checkTabletProfile({ ...a, menu_id: COM_MENU, default_dine_type: 'dinein' }, ctx, PROFILE.id)).not.toThrow();
     expect(err(() => checkTabletProfile(a, ctx))).toMatch('Đã có quầy');
     expect(err(() => checkTabletProfile({ ...a, name: '' }, ctx, PROFILE.id))).toMatch('Cần nhập tên quầy');
-    expect(err(() => checkTabletProfile({ ...a, point_ids: [] }, ctx, PROFILE.id))).toMatch('ít nhất một điểm bán');
-    expect(err(() => checkTabletProfile({ ...a, point_ids: ['com', 'com'] }, ctx, PROFILE.id))).toMatch('trùng');
-    expect(err(() => checkTabletProfile({ ...a, point_ids: ['nope'] }, ctx, PROFILE.id))).toMatch('không tồn tại');
+    expect(err(() => checkTabletProfile({ ...a, menu_id: '' }, ctx, PROFILE.id))).toMatch('Cần chọn menu');
+    expect(err(() => checkTabletProfile({ ...a, menu_id: 'nope' }, ctx, PROFILE.id))).toMatch('menu');
+    expect(err(() => checkTabletProfile({ ...a, default_dine_type: 'delivery' as never }, ctx, PROFILE.id))).toMatch('Tại chỗ / Mang về');
     expect(err(() => checkTabletProfile({ ...a, default_boxes: -1 }, ctx, PROFILE.id))).toMatch('hộp đầu ca');
     expect(err(() => checkTabletProfile({ ...a, default_plates: -1 }, ctx, PROFILE.id))).toMatch('dĩa đầu ca');
     expect(err(() => checkTabletProfile({ ...a, default_float: 0.5 }, ctx, PROFILE.id))).toMatch('Tiền lẻ');

@@ -48,7 +48,6 @@ function docOf(orderId: string): PrintDoc {
     dine_type: o.dine_type,
     label: o.label,
     table_no: o.table_no,
-    point_name: 'Xôi A',
     created_at: o.created_at,
     paid_at: o.paid_at,
     edited_at: null,

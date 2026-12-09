@@ -8,23 +8,23 @@ describe('H. Tổng kết ngày', () => {
     cy.task('summary:prepare');
   });
 
-  it('H38: tới giờ tổng kết (gọi thẳng hàm cron) ⇒ Telegram nhận đủ doanh thu theo điểm, hình thức thanh toán, số đơn xóa và chênh lệch của từng ca', () => {
+  it('H38: tới giờ tổng kết (gọi thẳng hàm cron) ⇒ Telegram nhận đủ doanh thu theo quầy, hình thức thanh toán, số đơn xóa và chênh lệch của từng ca', () => {
     // Tablet B (giả lập phía server): Mai ghi nợ 20.000 cho Dũng (giáo viên), đóng ca (hộp: dùng 0 / theo đơn 1)
     cy.task('scenario:debts', [{ customer: 'dungGv', product: 'xoiPate' }]);
 
-    // Tablet A: Lan bán Xôi A (TM 31.000), Cơm gà (CK 40.000), xóa 1 đơn đã ra món, đóng ca đếm thiếu 10.000
+    // Tablet A: Lan bán xôi (TM 31.000), cơm gà (CK 40.000), xóa 1 đơn đã ra món, đóng ca đếm thiếu 10.000
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.newOrder();
     cy.addSet('xoiGaTrung');
     cy.payExact();
     cy.newOrder();
-    cy.setTabletPoints('A', ['com']); // quầy chỉ bán điểm bán đầu tiên ⇒ chủ đổi sang Cơm gà
+    cy.setTabletMenu('A', 'com', 'dinein'); // chủ đổi quầy A sang menu Cơm gà, tại chỗ
     cy.addSet('comGaCanh');
     cy.openPay('transfer');
     cy.get(tid('pay-transfer-confirm')).click();
     cy.newOrder();
-    cy.setTabletPoints('A', ['xoiA', 'com']);
+    cy.setTabletMenu('A', 'xoi', 'takeaway');
     cy.addSet('xoiXeoChaRuoc');
     cy.createOrder();
     cy.get(tid('order-serve')).should('be.enabled').click();
@@ -47,9 +47,9 @@ describe('H. Tổng kết ngày', () => {
     cy.telegramWaitFor('📊 Tổng kết ngày').then((m) => {
       const t = m.text;
       expect(t).to.contain('Doanh thu: 91.000 (TM 31.000 · CK 40.000 · Nợ 20.000)');
-      expect(t).to.contain('• Xôi A: 31.000');
-      expect(t).to.contain('• Xôi B: 20.000');
-      expect(t).to.contain('• Cơm gà: 40.000');
+      // Seed có 3 quầy ⇒ có dòng theo quầy (ADR 0009); quầy không bán thì không có dòng.
+      expect(t).to.contain('• Tablet A: 71.000\n• Tablet B: 20.000');
+      expect(t).not.to.contain('Tablet C:');
       expect(t).to.contain('Xóa: 1 đơn (1 đã ra món)');
       expect(t).to.contain('• Mai – Tablet B: TM 0 · Hộp −1 · Dĩa 0');
       expect(t).to.contain('• Lan – Tablet A: TM −10.000 · Hộp 0 · Dĩa 0');

@@ -21,7 +21,8 @@ export interface Dashboard {
   server_now: string;
   wait: { yellow_min: number; red_min: number };
   revenue: Revenue;
-  by_point: Array<Revenue & { point_id: string; point_name: string }>;
+  /** Doanh thu theo quầy (mọi quầy); màn chủ chỉ hiện khi ≥ 2 quầy. */
+  by_profile: Array<Revenue & { profile_id: string; profile_name: string }>;
   debt_collected: { cash: Money; transfer: Money };
   deleted: { count: number; served: number };
   open_shifts: Array<{ shift_id: string; staff_name: string; tablet_name: string; opened_at: string }>;
@@ -34,7 +35,6 @@ export interface Dashboard {
     served_at: string | null;
     total: Money;
     tablet_name: string;
-    point_name: string;
   }>;
 }
 

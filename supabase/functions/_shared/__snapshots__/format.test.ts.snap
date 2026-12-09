@@ -10,9 +10,8 @@ Xem log Edge Function nightly-backup trên Supabase.
 exports[`định dạng Telegram > daily_summary 1`] = `
 "📊 Tổng kết ngày 18/11/2026
 Doanh thu: 3.350.000 (TM 2.100.000 · CK 1.150.000 · Nợ 100.000)
-• Xôi A: 1.200.000
-• Xôi B: 1.000.000
-• Cơm gà: 1.150.000
+• Tablet A: 2.200.000
+• Tablet B: 1.150.000
 Thu nợ: 50.000
 Xóa: 3 đơn (1 đã ra món)
 Ca:
@@ -38,7 +37,7 @@ Dư nợ: 120.000
 `;
 
 exports[`định dạng Telegram > delivery_order 1`] = `
-"🛵 Đơn ship mới #F35 – Xôi A
+"🛵 Đơn ship mới #F35
 📍 12 Lê Lợi, P.3 – 0909 123 456
 • 2× Xôi gà (+Trứng) — 62.000
 Quán ship · không phí ship
@@ -48,7 +47,7 @@ Lan – Tablet A
 `;
 
 exports[`định dạng Telegram > delivery_order 2`] = `
-"🛵 Đơn ship mới #F35 – Xôi A
+"🛵 Đơn ship mới #F35
 📍 12 Lê Lợi
 • 2× Xôi gà (+Trứng) — 62.000
 Shipper ngoài · phụ thu 5.000 · trả shipper 10.000

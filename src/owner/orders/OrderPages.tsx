@@ -52,7 +52,7 @@ function useCatalog(): OwnerCatalog | null {
     let alive = true;
     loadOwnerCatalog(client)
       .then((c) => alive && setCat(c))
-      .catch(() => alive && setCat({ menus: [], points: [], products: [], toppings: [], combos: [], tags: [], staff: [], staffDetails: [], profiles: [] }));
+      .catch(() => alive && setCat({ menus: [], products: [], toppings: [], combos: [], tags: [], staff: [], staffDetails: [], profiles: [] }));
     return () => {
       alive = false;
     };
@@ -84,7 +84,7 @@ function matches(o: OrderListRow, q: string): boolean {
 }
 
 /**
- * `/owner/orders?date=YYYY-MM-DD&point=…&staff=…&method=…&status=paid|waiting|deleted` (không có `date` ⇒ hôm nay; `date=` ⇒ mọi ngày).
+ * `/owner/orders?date=YYYY-MM-DD&profile=…&staff=…&method=…&status=paid|waiting|deleted` (không có `date` ⇒ hôm nay; `date=` ⇒ mọi ngày).
  * Figma R22 / T21: tìm kiếm, lọc ngày + điểm (nút ⚙ mở thêm lọc nhân viên / hình thức), tab trạng thái có số đếm, thẻ đơn.
  */
 function OrderList() {
@@ -93,21 +93,23 @@ function OrderList() {
   const [params, setParams] = useSearchParams();
   const today = businessDate(new Date());
   const date = params.has('date') ? params.get('date') || '' : today;
-  const pointId = params.get('point') ?? '';
+  const profileId = params.get('profile') ?? '';
   const staffId = params.get('staff') ?? '';
   const method = (params.get('method') ?? '') as PaymentMethod | '';
   const tab = tabOf(params.get('status'));
   const cat = useCatalog();
+  /** Một quầy thì bỏ lọc / tên quầy (ADR 0009). */
+  const manyProfiles = (cat?.profiles.length ?? 0) >= 2;
   const [rows, setRows] = useState<OrderListRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [more, setMore] = useState(!!(staffId || method));
-  const key = `${date}|${pointId}|${staffId}|${method}`;
+  const key = `${date}|${profileId}|${staffId}|${method}`;
 
   useEffect(() => {
     let alive = true;
     setRows(null);
-    listOrders(client, { date: date || null, pointId: pointId || null, staffId: staffId || null, method: method || null, status: null })
+    listOrders(client, { date: date || null, profileId: profileId || null, staffId: staffId || null, method: method || null, status: null })
       .then((r) => {
         if (!alive) return;
         setRows(r);
@@ -120,7 +122,7 @@ function OrderList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, key]);
 
-  function set(k: 'date' | 'point' | 'staff' | 'method' | 'status', v: string) {
+  function set(k: 'date' | 'profile' | 'staff' | 'method' | 'status', v: string) {
     const next = new URLSearchParams(params);
     if (k === 'date') next.set('date', v);
     else if (v) next.set(k, v);
@@ -147,7 +149,7 @@ function OrderList() {
       <div className="flex flex-col gap-3.5 md:gap-5">
         {!isTablet && <PageHead title="Danh sách đơn" subtitle={subtitle} />}
         <SearchBox value={q} onChange={setQ} placeholder="Tìm mã đơn, món, nhân viên…" testId="orders-search" />
-        <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+        <div className={`grid ${manyProfiles ? 'grid-cols-[1fr_1fr_auto]' : 'grid-cols-[1fr_auto]'} items-center gap-2`}>
           <label className="relative flex h-[38px] min-w-0 items-center gap-2 rounded-xl border border-line bg-white px-3 focus-within:border-brand">
             <CalendarDays aria-hidden className="h-4 w-4 shrink-0 text-[#6d6d6d]" />
             <span className="num flex-1 truncate text-[13px] font-medium leading-4">{dayLabel(date, '')}</span>
@@ -161,14 +163,16 @@ function OrderList() {
               aria-label="Ngày"
             />
           </label>
-          <SelectBox icon={Store} value={pointId} onChange={(e) => set('point', e.target.value)} data-testid="orders-filter-point" aria-label="Điểm bán">
-            <option value="">Mọi điểm</option>
-            {cat?.points.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </SelectBox>
+          {manyProfiles && (
+            <SelectBox icon={Store} value={profileId} onChange={(e) => set('profile', e.target.value)} data-testid="orders-filter-profile" aria-label="Quầy">
+              <option value="">Mọi quầy</option>
+              {cat?.profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </SelectBox>
+          )}
           <button
             type="button"
             aria-label="Lọc thêm"
@@ -222,7 +226,7 @@ function OrderList() {
         {shown && shown.length > 0 && (
           <ul className="grid grid-cols-1 gap-3.5 md:grid-cols-2 md:gap-x-5 md:gap-y-4" data-testid="orders-list">
             {shown.map((o) => (
-              <OrderRow key={o.id} o={o} />
+              <OrderRow key={o.id} o={o} showProfile={manyProfiles} />
             ))}
           </ul>
         )}
@@ -231,7 +235,7 @@ function OrderList() {
   );
 }
 
-function OrderRow({ o }: { o: OrderListRow }) {
+function OrderRow({ o, showProfile }: { o: OrderListRow; showProfile: boolean }) {
   const deleted = o.status === 'deleted';
   const who = [
     `Mở: ${o.opened_by}`,
@@ -261,7 +265,7 @@ function OrderRow({ o }: { o: OrderListRow }) {
                   </Chip>
                 )}
               </span>
-              <span className="num truncate text-xs leading-[15px] text-[#888]">{[hhmm(o.at), o.point_name, o.label].filter(Boolean).join(' · ')}</span>
+              <span className="num truncate text-xs leading-[15px] text-[#888]">{[hhmm(o.at), showProfile && o.tablet_name, o.label].filter(Boolean).join(' · ')}</span>
             </span>
           </span>
           <Chip className={TONE[STATUS_TONE[o.status]]}>{STATUS_LABEL[o.status]}</Chip>
@@ -599,9 +603,8 @@ function EditForm({ order, cat }: { order: EditableOrder; cat: EditCatalog }) {
           <p className="flex flex-wrap gap-2">
             <Chip className={TONE.gray}>
               <Store aria-hidden className="h-3.5 w-3.5" />
-              {order.point_name}
+              {order.tablet_name}
             </Chip>
-            <Chip className={TONE.gray}>{order.tablet_name}</Chip>
             <Chip className={TONE.gray}>{DINE_LABELS[order.dine_type]}</Chip>
           </p>
         )}
