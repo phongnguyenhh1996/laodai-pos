@@ -35,7 +35,7 @@ export type OpPayloads = {
     customer: DebtCustomerPayload | null;
   };
   debt_payment: { id: string; customer_id: string; amount: Money; method: 'cash' | 'transfer'; shift_id: string };
-  set_sold_out: { point_id: string; item_kind: 'product' | 'topping'; item_id: string; sold_out: boolean; shift_id: string };
+  set_sold_out: { item_kind: 'product' | 'topping'; item_id: string; sold_out: boolean; shift_id: string };
   /** `amount` null ⇒ server từ chối `bad_expense_amount` (máy đã kiểm trước). */
   create_expense: { id: string; shift_id: string; amount: Money | null; note: string };
   void_expense: { expense_id: string };

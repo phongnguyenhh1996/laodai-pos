@@ -3,7 +3,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 
 /** Có dữ liệu ở một trong các bảng này ⇒ DB đích không trống ⇒ từ chối (không bao giờ ghi đè DB đang bán). */
-export const CORE_TABLES = ['orders', 'shifts', 'customers', 'staff', 'products', 'points'];
+export const CORE_TABLES = ['orders', 'shifts', 'customers', 'staff', 'products', 'tablet_profiles'];
 
 const q = (name) => `"${String(name).replaceAll('"', '""')}"`;
 

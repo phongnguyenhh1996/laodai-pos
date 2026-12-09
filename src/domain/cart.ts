@@ -270,10 +270,9 @@ export function itemsSummary(items: ReadonlyArray<Pick<OrderItem, 'qty' | 'name_
 
 /** Bản nháp khác với đơn đã lưu ⇒ cần ghi `update_order`. */
 export function draftChanged(
-  draft: Pick<CartDraft, 'point_id' | 'dine_type' | 'label' | 'address' | 'items'> &
+  draft: Pick<CartDraft, 'dine_type' | 'label' | 'address' | 'items'> &
     Partial<Pick<CartDraft, 'customer' | 'ship_fee' | 'ship_mode' | 'ship_payout'>>,
   saved: {
-    point_id: string;
     dine_type: DineType;
     label: string | null;
     address: string | null;
@@ -284,7 +283,7 @@ export function draftChanged(
     items: readonly OrderItem[];
   },
 ): boolean {
-  if (draft.point_id !== saved.point_id || draft.dine_type !== saved.dine_type) return true;
+  if (draft.dine_type !== saved.dine_type) return true;
   if (orderAddress(draft.dine_type, draft.address) !== (saved.address ?? null)) return true;
   const ship = draftShip(draft);
   if (ship.ship_fee !== (saved.ship_fee ?? 0)) return true;

@@ -65,7 +65,7 @@ describe('in tại chỗ', () => {
     expect(r.data).toMatchObject({
       status: 'claimed',
       job: { kind: 'kitchen', source: 'auto', status: 'claimed', device_id: DEV_A1, order_code: o.result.order!.code },
-      doc: { code: o.result.order!.code, label: 'Áo đỏ', point_name: 'Xôi A', items: [{ name: 'Xôi gà', qty: 2, toppings: [{ name: 'Trứng' }] }] },
+      doc: { code: o.result.order!.code, label: 'Áo đỏ', items: [{ name: 'Xôi gà', qty: 2, toppings: [{ name: 'Trứng' }] }] },
       template: { code_size: 'large' },
     });
     const doc = JSON.stringify(r.data.doc);

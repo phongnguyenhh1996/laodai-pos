@@ -21,7 +21,7 @@ const item = (id: string, qty = 1, price = 25_000): OrderItem => ({
   toppings_snap: [],
 });
 
-const base: OrderWriteInput = { point_id: 'xoi-a', dine_type: 'takeaway', items: [item('l1', 2)] };
+const base: OrderWriteInput = { dine_type: 'takeaway', items: [item('l1', 2)] };
 const ship: OrderWriteInput = { ...base, dine_type: 'delivery', address: '12 Lê Lợi' };
 
 function ok(input: OrderWriteInput): OrderWriteFields {
@@ -38,7 +38,6 @@ const reason = (input: OrderWriteInput) => {
 describe('orderWrite: chuẩn hóa như server', () => {
   it('đơn thường: tổng = tiền món; nhãn / bàn trim, rỗng ⇒ null, cắt 40 / 10 ký tự', () => {
     expect(ok(base)).toEqual({
-      point_id: 'xoi-a',
       dine_type: 'takeaway',
       label: null,
       table_no: null,
@@ -134,7 +133,6 @@ describe('orderWrite: payload', () => {
     expect(createOrderPayload(o, { id: 'o-1', opened_shift_id: 's-1' })).toEqual({
       order: {
         id: 'o-1',
-        point_id: 'xoi-a',
         label: 'Cô Hoa',
         table_no: null,
         dine_type: 'delivery',

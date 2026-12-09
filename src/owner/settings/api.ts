@@ -30,7 +30,7 @@ const COLUMNS: Record<SettingsTable, string> = {
   tags: 'id,name,text_color,bg_color,active',
   staff: 'id,name,active,sort',
   tablet_profiles:
-    'id,name,point_ids,default_boxes,default_plates,default_cans,default_float,count_items,auto_print_kitchen,auto_reprint_kitchen_on_edit,auto_print_bill',
+    'id,name,menu_id,default_dine_type,default_boxes,default_plates,default_cans,default_float,count_items,auto_print_kitchen,auto_reprint_kitchen_on_edit,auto_print_bill',
 };
 
 export class SettingsError extends Error {}
@@ -42,6 +42,7 @@ function friendly(error: { code?: string; message: string }): string {
 }
 
 async function rows<T>(client: SupabaseClient, table: SettingsTable): Promise<T[]> {
+  if (table === 'points') return [];
   const { data, error } = await client.from(table).select(COLUMNS[table]);
   if (error) throw new SettingsError(`Không tải được dữ liệu: ${friendly(error)}`);
   return (data ?? []) as T[];
@@ -57,21 +58,37 @@ export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCat
     rows<Combo>(client, 'combos'),
     rows<Tag>(client, 'tags'),
     rows<Staff>(client, 'staff'),
-    rows<TabletProfile>(client, 'tablet_profiles'),
+    rows<Omit<TabletProfile, 'point_ids'>>(client, 'tablet_profiles'),
     loadStaffDetails(client),
   ]);
   const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'vi');
   return {
     menus: [...menus].sort(byName),
-    points: sortCatalog(points),
+    points: sortCatalog([...points, ...menuPoints(menus, profiles)]),
     products: sortCatalog(withTagIds(products, productTags)),
     toppings: sortCatalog(toppings),
     combos: sortCatalog(combos),
     tags: [...tags].sort(byName),
     staff: sortCatalog(staff),
     staffDetails,
-    profiles: [...profiles].sort(byName),
+    profiles: profiles.map((p) => ({ ...p, point_ids: [p.menu_id] })).sort(byName),
   };
+}
+
+/**
+ * Chuyển tiếp (ADR 0009): bảng `points` đã bỏ, quầy trỏ thẳng menu. Màn cài đặt còn chọn "điểm bán" cho quầy ⇒
+ * mỗi menu thành một điểm bán ảo trùng id menu (chọn điểm bán = chọn menu). Ticket 4 của docs/plans/don-gian-hoa-quay.md
+ * thay bằng ô Menu + Loại đơn mặc định và bỏ đoạn này.
+ */
+function menuPoints(menus: readonly Menu[], profiles: ReadonlyArray<Pick<TabletProfile, 'menu_id' | 'default_dine_type'>>): Point[] {
+  return menus.map((m) => ({
+    id: m.id,
+    name: m.name,
+    menu_id: m.id,
+    active: true,
+    default_dine_type: profiles.find((p) => p.menu_id === m.id)?.default_dine_type ?? 'takeaway',
+    sort: 0,
+  }));
 }
 
 /** Bảng nối món ↔ tag (`product_tags`); không nằm trong `SettingsTable` vì không có `id` và được xóa dòng khi bỏ tag. */
@@ -91,6 +108,12 @@ export async function saveSetting(
   id: string | null,
   values: Record<string, unknown>,
 ): Promise<string> {
+  // Chuyển tiếp (ADR 0009): không còn bảng `points` / cột `point_ids`.
+  if (table === 'points') throw new SettingsError('Điểm bán đã bỏ: chọn menu ngay trong quầy');
+  if (table === 'tablet_profiles' && 'point_ids' in values) {
+    const { point_ids: _drop, ...rest } = values;
+    values = rest;
+  }
   if (id) {
     const { data, error } = await client.from(table).update(values).eq('id', id).select('id');
     if (error) throw new SettingsError(friendly(error));

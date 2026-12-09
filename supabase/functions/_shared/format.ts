@@ -157,7 +157,9 @@ export type Notification =
       payload: Base & {
         date: string;
         revenue: Revenue;
-        by_point: Array<{ point_name: string; total: number }>;
+        /** Doanh thu theo quầy (ADR 0009). Tin cũ (trước 09/12) không có. */
+        by_profile?: Array<{ profile_name: string; total: number }>;
+        profile_count?: number;
         debt_collected: number;
         /** Khoản chi của các ca mở trong ngày; bản ghi cũ không có. */
         expenses?: { count: number; total: number };
@@ -186,7 +188,6 @@ const REJECT_REASONS: Record<string, string> = {
   price_mismatch: 'giá món không khớp menu',
   shift_already_open: 'tablet đã có ca mở',
   order_not_open: 'đơn không còn mở',
-  point_not_allowed: 'điểm bán không thuộc tablet',
   shift_not_open: 'ca đã đóng',
   bad_expense_amount: 'số tiền chi không hợp lệ',
   bad_expense_note: 'khoản chi thiếu ghi chú',
@@ -457,7 +458,7 @@ export function formatNotification(n: Notification, opts: FormatOptions): string
       lines = [
         `📊 Tổng kết ngày ${ddmmyyyy(q.date)}`,
         ...revenueLines(q.revenue),
-        ...q.by_point.map((b) => `• ${b.point_name}: ${vnd(b.total)}`),
+        ...(q.by_profile ?? []).map((b) => `• ${b.profile_name}: ${vnd(b.total)}`),
       ];
       if (q.debt_collected) lines.push(`Thu nợ: ${vnd(q.debt_collected)}`);
       if (q.expenses?.count) lines.push(expenseTotalLine(q.expenses));

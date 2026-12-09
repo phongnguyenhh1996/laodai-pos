@@ -9,7 +9,8 @@ import { item } from '../support/ops';
 import { SEED } from '../support/seed-ids';
 import { liveTablet, type LiveTablet } from '../support/tablet';
 
-const draft = (qty = 1) => ({ point_id: SEED.points.xoiA, dine_type: 'takeaway' as const, items: [item('xoiGa', ['trung'], qty)] });
+// Chuyển tiếp (ADR 0009): điểm bán ảo của quầy trùng id quầy (src/pos/catalog.ts).
+const draft = (qty = 1) => ({ point_id: SEED.tablets.A, dine_type: 'takeaway' as const, items: [item('xoiGa', ['trung'], qty)] });
 
 let tabA1: SupabaseClient;
 let tabA2: SupabaseClient;
@@ -113,7 +114,7 @@ describe('gửi lại sau khi mất phản hồi', () => {
     const it = item('xoiGa');
     const id = crypto.randomUUID();
     const order: CreateOrderFields = {
-      id, point_id: SEED.points.xoiA, label: null, table_no: null, dine_type: 'takeaway', address: null, opened_shift_id: shift.id,
+      id, label: null, table_no: null, dine_type: 'takeaway', address: null, opened_shift_id: shift.id,
       ship_fee: 0, ship_mode: 'shop', ship_payout: 0, total: it.unit_price_snap,
     };
     const op: WireOp = { op_id: crypto.randomUUID(), kind: 'create_order', entity_id: id, payload: { order, customer: null, items: [it] } };

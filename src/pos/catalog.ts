@@ -47,7 +47,6 @@ export class CatalogFetchError extends Error {}
 
 const COLUMNS = {
   menus: 'id,name',
-  points: 'id,name,menu_id,active,default_dine_type,sort',
   products: 'id,menu_id,name,price,sort,active,boxes_takeaway,boxes_dinein,plates_dinein,cans,image_path,tag_id',
   toppings: 'id,menu_id,name,price,extra_box_takeaway,sort,active',
   combos: 'id,menu_id,name,product_id,topping_ids,sort,active,tag_id',
@@ -58,7 +57,15 @@ const COLUMNS = {
 } as const;
 
 const PROFILE_COLUMNS =
-  'id,name,point_ids,default_boxes,default_plates,default_cans,default_float,count_items,auto_print_kitchen,auto_reprint_kitchen_on_edit,auto_print_bill';
+  'id,name,menu_id,default_dine_type,default_boxes,default_plates,default_cans,default_float,count_items,auto_print_kitchen,auto_reprint_kitchen_on_edit,auto_print_bill';
+
+/**
+ * Chuyển tiếp (ADR 0009): bảng `points` đã bỏ, quầy trỏ thẳng menu. Màn tablet còn đọc "điểm bán" ⇒ dựng
+ * một điểm bán ảo trùng id quầy. Ticket 3 của docs/plans/don-gian-hoa-quay.md bỏ hẳn `points` / `point_ids`.
+ */
+function profilePoint(p: TabletProfile): Point {
+  return { id: p.id, name: p.name, menu_id: p.menu_id, active: true, default_dine_type: p.default_dine_type, sort: 0 };
+}
 
 export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSource {
   return async (profileId) => {
@@ -71,9 +78,9 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       const { data, error } = await client.from('tablet_profiles').select(PROFILE_COLUMNS).eq('id', profileId);
       if (error) throw new CatalogFetchError(`Không tải được thông tin quầy: ${error.message}`);
       // RLS: phiên không phải tablet của hồ sơ này (hết phiên, anon) ⇒ 0 dòng. Không được lưu danh mục rỗng.
-      const p = (data as TabletProfile[] | null)?.[0];
+      const p = (data as Array<Omit<TabletProfile, 'point_ids'>> | null)?.[0];
       if (!p) throw new CatalogFetchError('Không đọc được thông tin quầy (phiên của máy không hợp lệ)');
-      return p;
+      return { ...p, point_ids: [p.id] };
     };
     const configQuery = async (): Promise<TabletConfig> => {
       const { data, error } = await client.rpc('tablet_config');
@@ -96,11 +103,10 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       if (error) throw new CatalogFetchError(`Không tải được số bán: ${error.message}`);
       return ((data ?? []) as MenuSale[]).map((r) => ({ ...r, qty: Number(r.qty) }));
     };
-    const [profile, config, menus, points, products, productTags, toppings, combos, tags, staff, customers, balances, sold_out, sales] = await Promise.all([
+    const [profile, config, menus, products, productTags, toppings, combos, tags, staff, customers, balances, sold_out, sales] = await Promise.all([
       profileQuery(),
       configQuery(),
       table<Menu>('menus'),
-      table<Point>('points'),
       table<Product>('products'),
       table<ProductTag>('product_tags'),
       table<Topping>('toppings'),
@@ -112,6 +118,6 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       soldOutQuery(),
       salesQuery(),
     ]);
-    return { profile, config, menus, points, products: withTagIds(products, productTags), toppings, combos, tags, staff, customers, balances, sold_out, sales };
+    return { profile, config, menus, points: [profilePoint(profile)], products: withTagIds(products, productTags), toppings, combos, tags, staff, customers, balances, sold_out, sales };
   };
 }

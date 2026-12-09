@@ -24,8 +24,10 @@ describe('product_tags', () => {
   it('tablet và màn chủ nhận tag_ids của từng món (nhiều tag mỗi món; không tag ⇒ [])', async () => {
     const both = [SEED.tags.banChay, SEED.tags.moi].sort();
     const tabCat = await createSupabaseCatalogSource(tab)(SEED.tablets.A);
+    // Quầy C bán menu Cơm gà (tablet chỉ đọc menu của quầy mình).
+    const tabC = await createSupabaseCatalogSource(await tabletClient(SEED.tablets.C))(SEED.tablets.C);
     const ownCat = await loadOwnerCatalog(owner);
-    for (const products of [tabCat.products, ownCat.products]) {
+    for (const products of [[...tabCat.products, ...tabC.products], ownCat.products]) {
       const tagIds = (id: string) => [...(products.find((p) => p.id === id)?.tag_ids ?? ['thiếu'])].sort();
       expect(tagIds(SEED.products.xoiGa)).toEqual(both);
       expect(tagIds(SEED.products.comGa)).toEqual([SEED.tags.banChay]);

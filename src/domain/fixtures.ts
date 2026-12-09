@@ -60,7 +60,6 @@ export function order(o: Partial<Order> = {}): Order {
     id: `o${seq}`,
     device_seq: seq,
     tablet_profile_id: 'tab-a',
-    point_id: 'xoi-a',
     code: 'ABC',
     label: null,
     table_no: null,

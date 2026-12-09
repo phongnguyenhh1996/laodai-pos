@@ -73,10 +73,6 @@ export class TabletSim {
   shiftId: string | null = null;
   constructor(public c: SupabaseClient, public profileId: string) {}
 
-  get pointId() {
-    return this.profileId === SEED.tablets.B ? SEED.points.xoiB : SEED.points.xoiA;
-  }
-
   /** Ca đang mở; test gọi sau `openShift`. */
   get shift() {
     if (!this.shiftId) throw new Error('TabletSim: chưa mở ca');
@@ -91,7 +87,7 @@ export class TabletSim {
   }
 
   private fields(items: OrderItem[], extra: Omit<OrderExtra, 'customer'>) {
-    const base = { point_id: this.pointId, label: null, table_no: null, dine_type: 'takeaway', address: null,
+    const base = { label: null, table_no: null, dine_type: 'takeaway', address: null,
       ship_fee: 0, ship_mode: 'shop', ship_payout: 0, ...extra } as const;
     return { ...base, total: extra.total ?? orderTotal(items) + base.ship_fee };
   }

@@ -472,6 +472,12 @@ const profiles: EntityDef = {
       name: str(f, 'name').trim(),
       // Giữ thứ tự điểm bán như trong danh mục
       point_ids: c.points.filter((p) => list(f, 'point_ids').includes(p.id)).map((p) => p.id),
+      // Tạm (đến khi form quầy có ô Menu, ticket 4): menu + loại đơn của điểm bán đầu tiên.
+      menu_id: c.points.find((p) => list(f, 'point_ids').includes(p.id))?.menu_id ?? '',
+      default_dine_type:
+        c.profiles.find((x) => x.id === selfId)?.default_dine_type ??
+        c.points.find((p) => list(f, 'point_ids').includes(p.id))?.default_dine_type ??
+        'takeaway',
       default_boxes: count(f, 'default_boxes', 'Số hộp đầu ca'),
       default_plates: count(f, 'default_plates', 'Số dĩa đầu ca'),
       default_cans: count(f, 'default_cans', 'Số lon đầu ca'),

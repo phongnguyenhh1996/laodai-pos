@@ -311,7 +311,7 @@ export function OrderEditor({
 
   function draftOf(o: Order, currentCustomer: DraftCustomer | null): CartDraft {
     return {
-      point_id: o.point_id,
+      point_id: (catalog ? tabletPoints(catalog.profile, catalog.points)[0]?.id : undefined) ?? '',
       dine_type: o.dine_type,
       dine_type_touched: true,
       label: o.label ?? '',
@@ -388,14 +388,14 @@ export function OrderEditor({
   const blocked = !!problem || busy;
   // Dòng đang chọn đã bị bớt hết / đổi đi ⇒ coi như không chọn.
   const swapLine = swapId ? (d.items.find((it) => it.id === swapId) ?? null) : null;
-  const soldOut = soldOutAt(cat.sold_out, d.point_id, businessDate(new Date(), cat.config.timezone));
+  const soldOut = soldOutAt(cat.sold_out, cat.profile.id, businessDate(new Date(), cat.config.timezone));
 
   async function toggleSoldOut(kind: 'product' | 'topping', id: string, sold_out: boolean) {
     if (markingPending) return;
     setError(null);
     setMarkingPending(`${kind}:${id}`);
     try {
-      await pos.setSoldOut({ point_id: d.point_id, item_kind: kind, item_id: id, sold_out });
+      await pos.setSoldOut({ item_kind: kind, item_id: id, sold_out });
     } catch (e) {
       setError(errorMessage(e));
     } finally {

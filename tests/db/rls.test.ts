@@ -152,16 +152,17 @@ describe('vai trò tablet KHÔNG được', () => {
 });
 
 describe('vai trò tablet ĐƯỢC', () => {
-  it('đọc menu, nhân viên, khách và dư nợ', async () => {
+  it('đọc menu của quầy mình (ADR 0009), nhân viên, khách và dư nợ', async () => {
     const [menus, products, toppings, combos, staff, customers, bal, cfg] = await Promise.all([
       tabA.from('menus').select('id'), tabA.from('products').select('id'), tabA.from('toppings').select('id'),
       tabA.from('combos').select('id'), tabA.from('staff').select('id'), tabA.from('customers').select('id'),
       tabA.rpc('customer_balances'), tabA.rpc('tablet_config'),
     ]);
-    expect(menus.data).toHaveLength(2);
-    expect(products.data).toHaveLength(6);
-    expect(toppings.data).toHaveLength(7);
-    expect(combos.data).toHaveLength(3);
+    // Quầy A bán menu Xôi: không thấy menu / món / topping / combo Cơm gà.
+    expect(menus.data).toEqual([{ id: SEED.menus.xoi }]);
+    expect(products.data).toHaveLength(4);
+    expect(toppings.data).toHaveLength(3);
+    expect(combos.data).toHaveLength(2);
     expect(staff.data).toHaveLength(3);
     expect(customers.data!.length).toBeGreaterThanOrEqual(2);
     expect(bal.data!.length).toBeGreaterThanOrEqual(2);

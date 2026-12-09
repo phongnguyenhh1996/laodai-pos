@@ -126,7 +126,7 @@ describe('Telegram qua Edge Function', () => {
     expect(await sql(`select 1 from notifications where kind = 'owner_mode'`)).toHaveLength(2);
   });
 
-  it('tổng kết ngày gọi thẳng endpoint: Telegram nhận đủ doanh thu theo điểm', async () => {
+  it('tổng kết ngày gọi thẳng endpoint: Telegram nhận đủ doanh thu theo quầy', async () => {
     const sim = new TabletSim(await tabletClient(SEED.tablets.A), SEED.tablets.A);
     await sim.openShift('Lan');
     const o = await sim.createOrder([item('xoiGa')]);
@@ -135,7 +135,7 @@ describe('Telegram qua Edge Function', () => {
     const { error } = await owner.rpc('run_daily_summary', {});
     expect(error).toBeNull();
     const m = await waitForMessage((x) => x.text.includes('Tổng kết ngày'));
-    expect(m.text).toContain('• Xôi A: 25.000');
+    expect(m.text).toContain('• Tablet A: 25.000');
     expect(m.text).toContain('CK 25.000');
   });
 });

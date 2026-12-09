@@ -33,7 +33,7 @@ interface SellArgs {
   product: ProductKey;
   toppings?: ToppingKey[];
   qty?: number;
-  point?: keyof typeof SEED.points;
+  dine_type?: 'dinein' | 'takeaway';
   /** Không có ⇒ đơn để mở. */
   method?: 'cash' | 'transfer' | 'debt';
   customer?: keyof typeof SEED.customers;
@@ -42,7 +42,7 @@ interface SellArgs {
 /** Tạo (và thu tiền) một đơn trên tablet giả lập. Trả id, mã, tổng. */
 async function simSell(a: SellArgs) {
   const sim = await simFor(a.tablet);
-  const extra = a.point ? { point_id: SEED.points[a.point], dine_type: a.point === 'com' ? ('dinein' as const) : ('takeaway' as const) } : {};
+  const extra = a.dine_type ? { dine_type: a.dine_type } : {};
   const o = await sim.createOrder([item(a.product, a.toppings ?? [], a.qty ?? 1)], extra);
   ok('tạo đơn', o.result);
   if (a.method) {
@@ -230,9 +230,9 @@ export default defineConfig({
           );
           return null;
         },
-        /** Đổi điểm bán của quầy (như chủ sửa quầy ở Cài đặt): màn bán dùng điểm bán đầu tiên. */
-        'db:tabletPoints': async ({ tablet, points }: { tablet: TabletKey; points: Array<keyof typeof SEED.points> }) => {
-          await sql('update tablet_profiles set point_ids = $2::uuid[] where id = $1', [SEED.tablets[tablet], points.map((p) => SEED.points[p])]);
+        /** Đổi menu của quầy (như chủ sửa quầy ở Cài đặt). */
+        'db:tabletMenu': async ({ tablet, menu }: { tablet: TabletKey; menu: keyof typeof SEED.menus }) => {
+          await sql('update tablet_profiles set menu_id = $2 where id = $1', [SEED.tablets[tablet], SEED.menus[menu]]);
           return null;
         },
         /** Lùi giờ tạo các lệnh đang chờ (giả lập 2 phút trôi qua mà không máy nào nhận). */
@@ -242,7 +242,7 @@ export default defineConfig({
         },
         'db:orders': (tablet: keyof typeof SEED.tablets) =>
           sql(
-            `select o.id, o.device_seq, o.code, o.point_id, o.dine_type, o.status, o.total, o.label,
+            `select o.id, o.device_seq, o.code, o.dine_type, o.status, o.total, o.label,
                     o.payment_method, o.cash_given, o.opened_shift_id, o.paid_shift_id, o.address, o.ship_fee, o.ship_mode, o.ship_payout,
                     o.served_at is not null as served, o.delete_reason,
                     coalesce((select json_agg(json_build_object('product_id', i.product_id, 'qty', i.qty,
@@ -330,21 +330,23 @@ export default defineConfig({
          * "Máy khác" cùng quầy báo hết / bán lại (sync_push `set_sold_out`) trong ca đang mở của quầy
          * (ca do máy thật trong trình duyệt mở). Trả kết quả của server.
          */
-        'sim:soldOut': async (a: { tablet: TabletKey; point: keyof typeof SEED.points; kind: 'product' | 'topping'; item: string; soldOut: boolean }) => {
+        'sim:soldOut': async (a: { tablet: TabletKey; kind: 'product' | 'topping'; item: string; soldOut: boolean }) => {
           const [s] = await sql<{ id: string }>("select id from shifts where tablet_profile_id = $1 and status = 'open'", [SEED.tablets[a.tablet]]);
           if (!s) throw new Error('không có ca đang mở');
           const c = await tabletClient(SEED.tablets[a.tablet]);
           const id = a.kind === 'product' ? SEED.products[a.item as ProductKey] : SEED.toppings[a.item as ToppingKey];
-          const r = await push(c, wire('set_sold_out', id, { shift_id: s.id, point_id: SEED.points[a.point], item_kind: a.kind, item_id: id, sold_out: a.soldOut }, new Date().toISOString()));
+          const r = await push(c, wire('set_sold_out', id, { shift_id: s.id, item_kind: a.kind, item_id: id, sold_out: a.soldOut }, new Date().toISOString()));
           ok('báo hết món', r);
           return r;
         },
-        /** Hết món hôm nay mà một quầy đọc được (RPC `sold_out_today`, đúng như tablet đọc): "điểm:loại:id". */
+        /** Hết món hôm nay mà một quầy đọc được (RPC `sold_out_today`, đúng như tablet đọc): "quầy:loại:id". */
         'db:soldOutToday': async (tablet: TabletKey) => {
           const c = await tabletClient(SEED.tablets[tablet]);
           const { data, error } = await c.rpc('sold_out_today');
           if (error) throw error;
-          return (data as Array<{ point_id: string; item_kind: string; item_id: string }>).map((r) => `${r.point_id}:${r.item_kind}:${r.item_id}`).sort();
+          return (data as Array<{ tablet_profile_id: string; item_kind: string; item_id: string }>)
+            .map((r) => `${r.tablet_profile_id}:${r.item_kind}:${r.item_id}`)
+            .sort();
         },
         /** Lùi một đơn về `days` ngày trước (giờ tạo + giờ thu), để thử lọc theo ngày. */
         'db:moveOrderDays': async ({ id, days }: { id: string; days: number }) => {
@@ -356,9 +358,9 @@ export default defineConfig({
           return null;
         },
         /** Hồ sơ tablet đang lưu trên server. */
-        'db:profilePoints': async (tablet: keyof typeof SEED.tablets) => {
-          const [r] = await sql<{ point_ids: string[] }>('select point_ids from tablet_profiles where id = $1', [SEED.tablets[tablet]]);
-          return r.point_ids;
+        'db:profileMenu': async (tablet: keyof typeof SEED.tablets) => {
+          const [r] = await sql<{ menu_id: string }>('select menu_id from tablet_profiles where id = $1', [SEED.tablets[tablet]]);
+          return r.menu_id;
         },
       });
       return config;

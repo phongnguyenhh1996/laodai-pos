@@ -16,16 +16,11 @@ insert into public.menus (id, name) values
   ('aaaaaaaa-0000-4000-8000-000000000101', 'Xôi'),
   ('aaaaaaaa-0000-4000-8000-000000000102', 'Cơm gà');
 
-insert into public.points (id, name, menu_id, default_dine_type, sort) values
-  ('aaaaaaaa-0000-4000-8000-000000000201', 'Xôi A', 'aaaaaaaa-0000-4000-8000-000000000101', 'takeaway', 1),
-  ('aaaaaaaa-0000-4000-8000-000000000202', 'Xôi B', 'aaaaaaaa-0000-4000-8000-000000000101', 'takeaway', 2),
-  ('aaaaaaaa-0000-4000-8000-000000000203', 'Cơm gà', 'aaaaaaaa-0000-4000-8000-000000000102', 'dinein', 3);
-
-insert into public.tablet_profiles (id, name, point_ids, default_boxes, default_plates, default_float) values
-  ('aaaaaaaa-0000-4000-8000-000000000301', 'Tablet A',
-   array['aaaaaaaa-0000-4000-8000-000000000201', 'aaaaaaaa-0000-4000-8000-000000000203']::uuid[], 200, 60, 500000),
-  ('aaaaaaaa-0000-4000-8000-000000000302', 'Tablet B',
-   array['aaaaaaaa-0000-4000-8000-000000000202']::uuid[], 150, 0, 300000);
+-- Quầy = 1 menu + loại đơn mặc định (ADR 0009). A, B bán xôi; C bán cơm gà.
+insert into public.tablet_profiles (id, name, menu_id, default_dine_type, default_boxes, default_plates, default_float) values
+  ('aaaaaaaa-0000-4000-8000-000000000301', 'Tablet A', 'aaaaaaaa-0000-4000-8000-000000000101', 'takeaway', 200, 60, 500000),
+  ('aaaaaaaa-0000-4000-8000-000000000302', 'Tablet B', 'aaaaaaaa-0000-4000-8000-000000000101', 'takeaway', 150, 0, 300000),
+  ('aaaaaaaa-0000-4000-8000-000000000303', 'Tablet C', 'aaaaaaaa-0000-4000-8000-000000000102', 'dinein', 100, 60, 300000);
 
 -- Xôi: mỗi phần 1 hộp (mang về hay tại chỗ). Cơm: mang về 1 hộp, tại chỗ 1 dĩa.
 insert into public.products (id, menu_id, name, price, sort, boxes_takeaway, boxes_dinein, plates_dinein) values

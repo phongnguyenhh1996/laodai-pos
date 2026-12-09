@@ -32,7 +32,7 @@ describe('hết món', () => {
     useFakeServer();
   });
 
-  it('báo hết món chính: gửi set_sold_out theo điểm bán, món bị khóa; bấm lại thì bán lại', async () => {
+  it('báo hết món chính: gửi set_sold_out theo quầy, món bị khóa; bấm lại thì bán lại', async () => {
     await openOrderScreen();
     click('soldout-toggle');
     expect(tid('soldout-banner')).toHaveTextContent('Bấm món / topping để báo hết hoặc bán lại (hôm nay)');
@@ -44,8 +44,9 @@ describe('hết món', () => {
     await waitFor(() => expect(tid(`menu-product-${XOI_GA.id}`)).toHaveAttribute('data-sold-out', 'true'));
     const op = server.ops.at(-1)!;
     expect(op.kind).toBe('set_sold_out');
-    expect(op.payload).toMatchObject({ point_id: 'xoi-a', item_kind: 'product', item_id: XOI_GA.id, sold_out: true });
-    expect(server.catalog.sold_out).toEqual([expect.objectContaining({ point_id: 'xoi-a', item_id: XOI_GA.id, day: businessDate(new Date()) })]);
+    expect(op.payload).not.toHaveProperty('point_id');
+    expect(op.payload).toMatchObject({ item_kind: 'product', item_id: XOI_GA.id, sold_out: true });
+    expect(server.catalog.sold_out).toEqual([expect.objectContaining({ tablet_profile_id: 'tab-a', item_id: XOI_GA.id, day: businessDate(new Date()) })]);
     // Không thêm món vào giỏ khi đang đánh dấu.
     expect(screen.queryByTestId('topping-sheet')).not.toBeInTheDocument();
 
@@ -78,14 +79,13 @@ describe('hết món', () => {
     expect(tid('order-total')).toHaveTextContent('15.000');
   });
 
-  it('chỉ áp cho điểm bán đã báo: điểm bán khác không bị ảnh hưởng', async () => {
+  it('ghi theo quầy của máy', async () => {
     await openOrderScreen();
     click('soldout-toggle');
     click(`menu-product-${XOI_GA.id}`);
     await waitFor(() => expect(tid(`menu-product-${XOI_GA.id}`)).toHaveAttribute('data-sold-out', 'true'));
     click('soldout-toggle');
-    // Xôi B (cùng menu Xôi) không thuộc quầy này; server chỉ ghi cho xoi-a.
-    expect(server.catalog.sold_out?.map((r) => r.point_id)).toEqual(['xoi-a']);
+    expect(server.catalog.sold_out?.map((r) => r.tablet_profile_id)).toEqual(['tab-a']);
   });
 });
 
@@ -93,7 +93,7 @@ describe('hết món từ hôm trước', () => {
   it('dòng của ngày khác không còn hiệu lực', async () => {
     useFakeServer({
       ...CATALOG,
-      sold_out: [{ point_id: 'xoi-a', item_kind: 'product', item_id: XOI_GA.id, day: '2020-01-01', at: '2020-01-01T01:00:00Z' }],
+      sold_out: [{ tablet_profile_id: 'tab-a', item_kind: 'product', item_id: XOI_GA.id, day: '2020-01-01', at: '2020-01-01T01:00:00Z' }],
     });
     await openOrderScreen();
     expect(tid(`menu-product-${XOI_GA.id}`)).toBeEnabled();
@@ -103,7 +103,7 @@ describe('hết món từ hôm trước', () => {
   it('máy khác đã báo hết hôm nay ⇒ máy này thấy ngay khi tải danh mục', async () => {
     useFakeServer({
       ...CATALOG,
-      sold_out: [{ point_id: 'xoi-a', item_kind: 'product', item_id: XOI_GA.id, day: businessDate(new Date()), at: new Date().toISOString() }],
+      sold_out: [{ tablet_profile_id: 'tab-a', item_kind: 'product', item_id: XOI_GA.id, day: businessDate(new Date()), at: new Date().toISOString() }],
     });
     await openOrderScreen();
     expect(tid(`menu-product-${XOI_GA.id}`)).toBeDisabled();

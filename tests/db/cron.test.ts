@@ -50,16 +50,17 @@ describe('tổng kết ngày (pg_cron)', () => {
       [SEED.tablets.A, SEED.staff.Lan],
     );
     await sql(
-      `insert into orders (id, device_seq, tablet_profile_id, point_id, code, dine_type, status, opened_shift_id, paid_shift_id,
+      `insert into orders (id, device_seq, tablet_profile_id, code, dine_type, status, opened_shift_id, paid_shift_id,
                            created_at, paid_at, total, payment_method)
-       values (gen_random_uuid(), 1, $1, $2, 'AAA', 'takeaway', 'paid', '00000000-0000-4000-8000-0000000000e1',
+       values (gen_random_uuid(), 1, $1, 'AAA', 'takeaway', 'paid', '00000000-0000-4000-8000-0000000000e1',
                '00000000-0000-4000-8000-0000000000e1', '2026-11-18T16:30:00Z', '2026-11-18T16:30:00Z', 25000, 'cash')`,
-      [SEED.tablets.A, SEED.points.xoiA],
+      [SEED.tablets.A],
     );
     const [d18] = await sql(`select private.build_daily_summary('2026-11-18') s`);
     const [d19] = await sql(`select private.build_daily_summary('2026-11-19') s`);
     expect(d18.s.revenue.total).toBe(25000);
-    expect(d18.s.by_point).toEqual([{ point_name: 'Xôi A', total: 25000 }]);
+    expect(d18.s.by_profile).toEqual([{ profile_name: 'Tablet A', total: 25000 }]);
+    expect(d18.s.profile_count).toBe(3);
     expect(d19.s.revenue.total).toBe(0);
   });
 });

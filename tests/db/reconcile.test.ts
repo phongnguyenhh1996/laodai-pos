@@ -39,10 +39,10 @@ async function loadCase(c: Case) {
     let seq = 0;
     for (const o of c.input.orders) {
       await db.query(
-        `insert into orders (id, device_seq, tablet_profile_id, point_id, code, dine_type, address, status, opened_shift_id, paid_shift_id,
+        `insert into orders (id, device_seq, tablet_profile_id, code, dine_type, address, status, opened_shift_id, paid_shift_id,
                              created_at, served_at, paid_at, deleted_at, ship_fee, ship_mode, ship_payout, total, payment_method, customer_id)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now(),$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
-        [o.id, ++seq, SEED.tablets.A, SEED.points.xoiA, o.code, o.dine_type, o.dine_type === 'delivery' ? '12 Lê Lợi' : null,
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+        [o.id, ++seq, SEED.tablets.A, o.code, o.dine_type, o.dine_type === 'delivery' ? '12 Lê Lợi' : null,
          o.status, o.opened_shift_id, o.paid_shift_id,
          o.served_at, o.status === 'paid' ? new Date() : null, o.deleted_at, 'ship_fee' in o ? o.ship_fee : 0,
          'ship_mode' in o ? o.ship_mode : 'shop', 'ship_payout' in o ? o.ship_payout : 0, o.total, o.payment_method,
@@ -183,9 +183,9 @@ describe('bao bì một đơn (private.order_packaging)', () => {
   async function pack(dine: 'dinein' | 'takeaway' | 'delivery', lines: Line[]) {
     const id = `00000000-0000-4000-8000-${String(990000000000 + ++n)}`;
     await sql(
-      `insert into orders (id, device_seq, tablet_profile_id, point_id, code, dine_type, address, status, opened_shift_id, created_at, total)
-       values ($1, $2, $3, $4, $5, $6, $7, 'open', $8, now(), 0)`,
-      [id, 9000 + n, SEED.tablets.A, SEED.points.xoiA, `P${10 + n}`, dine, dine === 'delivery' ? '12 Lê Lợi' : null, SHIFT],
+      `insert into orders (id, device_seq, tablet_profile_id, code, dine_type, address, status, opened_shift_id, created_at, total)
+       values ($1, $2, $3, $4, $5, $6, 'open', $7, now(), 0)`,
+      [id, 9000 + n, SEED.tablets.A, `P${10 + n}`, dine, dine === 'delivery' ? '12 Lê Lợi' : null, SHIFT],
     );
     for (const [i, [product, qty, tops]] of lines.entries()) {
       await sql(

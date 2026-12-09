@@ -5,7 +5,7 @@ import type { TabletProfile } from '@/domain/types';
 import { CatalogFetchError, createSupabaseCatalogSource, type CatalogData } from './catalog';
 
 const PROFILE: TabletProfile = {
-  id: 'tab-a', name: 'Tablet A', point_ids: ['xoi-a', 'com'], default_boxes: 200, default_plates: 60, default_cans: 0, default_float: 500_000, count_items: ['cash', 'boxes', 'plates'],
+  id: 'tab-a', name: 'Tablet A', point_ids: ['xoi-a', 'com'], menu_id: 'menu-xoi', default_dine_type: 'takeaway', default_boxes: 200, default_plates: 60, default_cans: 0, default_float: 500_000, count_items: ['cash', 'boxes', 'plates'],
 };
 const data = (over: Partial<CatalogData> = {}): CatalogData => ({
   profile: PROFILE,
@@ -76,9 +76,15 @@ describe('createSupabaseCatalogSource', () => {
   });
 
   it('đọc đủ các bảng danh mục + hồ sơ của chính tablet + cấu hình', async () => {
-    const { client, calls } = fakeClient(tables(), ok(d.config));
+    const { point_ids: _p, ...row } = d.profile;
+    const { client, calls } = fakeClient({ ...tables(), tablet_profiles: ok([row]) }, ok(d.config));
     const products = d.products.map((p, i) => ({ ...p, tag_ids: i === 0 ? ['t-hot'] : [] }));
-    expect(await createSupabaseCatalogSource(client)('tab-a')).toEqual({ ...d, products, sold_out: [], sales: [] });
+    // Chuyển tiếp (ADR 0009): không đọc bảng `points`; điểm bán ảo = quầy, trỏ menu của quầy.
+    const point = { id: 'tab-a', name: 'Tablet A', menu_id: 'menu-xoi', active: true, default_dine_type: 'takeaway', sort: 0 };
+    expect(await createSupabaseCatalogSource(client)('tab-a')).toEqual({
+      ...d, profile: { ...row, point_ids: ['tab-a'] }, points: [point], products, sold_out: [], sales: [],
+    });
+    expect(calls.some((c) => c.table === 'points')).toBe(false);
     expect(calls.find((c) => c.table === 'tablet_profiles')?.eq).toEqual(['id', 'tab-a']);
     expect(client.rpc).toHaveBeenCalledWith('tablet_config');
   });

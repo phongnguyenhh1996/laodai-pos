@@ -14,5 +14,6 @@ Mẫu: [0000-mau.md](0000-mau.md).
 | [0006](0006-khoan-chi-giua-ca.md) | Khoản chi giữa ca: bảng riêng, nhân viên tự ghi, trừ vào tiền mặt kỳ vọng | Đã chốt |
 | [0007](0007-anh-mon-tren-storage.md) | Ảnh món lưu trên Supabase Storage, cache trên máy, không sao lưu | Đã chốt |
 | [0008](0008-kho-giay-80mm.md) | Chỉ hỗ trợ khổ giấy 80mm (ảnh rộng 576 điểm) | Đã chốt |
+| [0009](0009-mot-khai-niem-quay.md) | Một khái niệm Quầy (1 menu), bỏ Điểm bán | Đã chốt |
 
 ADR 0001–0005 được ghi lại ngày 2026-11-23 từ SPEC.md và README.md; quyết định gốc đã có từ trước.

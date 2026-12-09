@@ -154,8 +154,6 @@ export function QueueStrip({
     el?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }, [selectedId, filter]);
 
-  const multiPoint = (catalog?.profile.point_ids.length ?? 0) > 1;
-  const pointName = (id: string) => catalog?.points.find((p) => p.id === id)?.name ?? '';
 
   /** Bấm vào thẻ / chip không tính là bấm vùng trống. */
   const stop = (e: MouseEvent) => e.stopPropagation();
@@ -210,7 +208,7 @@ export function QueueStrip({
               leaving={exit}
               entering={!exit && entering.has(card.order.id)}
               selected={!exit && card.order.id === selectedId}
-              pointName={multiPoint ? pointName(card.order.point_id) : null}
+              pointName={null}
               onClick={(e) => {
                 stop(e);
                 if (card.order.id === selectedId) onDeselect();

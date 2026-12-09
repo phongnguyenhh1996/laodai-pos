@@ -44,6 +44,10 @@ export interface TabletProfile {
   id: string;
   name: string;
   point_ids: string[];
+  /** Menu quầy bán (ADR 0009). */
+  menu_id: string;
+  /** Mặc định Tại chỗ / Mang về khi tạo đơn ở quầy này. */
+  default_dine_type: PointDineType;
   default_boxes: number;
   default_plates: number;
   default_cans: number;
@@ -147,7 +151,6 @@ export interface Order {
   id: string;
   device_seq: number;
   tablet_profile_id: string;
-  point_id: string;
   code: string;
   label: string | null;
   table_no: string | null;

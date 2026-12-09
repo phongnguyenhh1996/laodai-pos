@@ -14,7 +14,6 @@ export type OrderCustomerPayload =
 /** Phần đơn của `create_order` (như `private.op_create_order`). Server cấp mã đơn + số thứ tự. */
 export type CreateOrderFields = {
   id: string;
-  point_id: string;
   label: string | null;
   table_no: string | null;
   dine_type: DineType;
@@ -36,7 +35,6 @@ export type CreateOrderPayload = {
 /** `update_order` gửi lại toàn bộ đơn (không phải phần thay đổi). */
 export type UpdateOrderPayload = {
   order_id: string;
-  point_id: string;
   dine_type: DineType;
   address: string | null;
   customer: OrderCustomerPayload | null;
@@ -84,8 +82,6 @@ export type RejectReason =
   | 'total_mismatch'
   | 'product_inactive'
   | 'topping_inactive'
-  | 'point_not_allowed'
-  | 'point_inactive'
   | 'customer_required'
   | 'bad_customer'
   | 'bad_ship_fee'
@@ -198,7 +194,6 @@ export interface OrderCustomerInput {
 
 /** Đầu vào tạo / sửa đơn (nháp của màn đơn, hoặc payload đã gửi). Trường ngoài đơn ship bị bỏ khi chuẩn hóa. */
 export interface OrderWriteInput extends ShipInput {
-  point_id: string;
   label?: string | null;
   table_no?: string | null;
   address?: string | null;
@@ -208,7 +203,6 @@ export interface OrderWriteInput extends ShipInput {
 
 /** Đơn đã chuẩn hóa: đúng những gì server lưu. */
 export interface OrderWriteFields extends ShipFields {
-  point_id: string;
   dine_type: DineType;
   label: string | null;
   table_no: string | null;
@@ -223,7 +217,7 @@ export type OrderWriteResult = { ok: true; order: OrderWriteFields } | { ok: fal
 
 /**
  * Chuẩn hóa + kiểm một lần tạo / sửa đơn theo đúng thứ tự `op_create_order` / `op_update_order`
- * (phần không cần dữ liệu server: không kiểm điểm bán, giá, món ngừng bán, ca).
+ * (phần không cần dữ liệu server: không kiểm menu của quầy, giá, món ngừng bán, ca).
  * Không ném: lỗi trả `{ ok: false, reason }`.
  */
 export function normalizeOrderWrite(input: OrderWriteInput): OrderWriteResult {
@@ -259,7 +253,6 @@ export function normalizeOrderWrite(input: OrderWriteInput): OrderWriteResult {
   return {
     ok: true,
     order: {
-      point_id: input.point_id,
       dine_type,
       label: clip(input.label, MAX_LEN.label),
       table_no: clip(input.table_no, MAX_LEN.table_no),

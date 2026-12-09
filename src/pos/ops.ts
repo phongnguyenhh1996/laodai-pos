@@ -44,8 +44,6 @@ const REJECT_MESSAGES: Partial<Record<RejectReason, string>> = {
   total_mismatch: 'Giá món vừa được chủ thay đổi. Kiểm tra lại đơn.',
   product_inactive: 'Có món vừa ngừng bán. Kiểm tra lại đơn.',
   topping_inactive: 'Có topping vừa ngừng bán. Kiểm tra lại đơn.',
-  point_not_allowed: 'Điểm bán không còn thuộc tablet này.',
-  point_inactive: 'Điểm bán đã ngừng.',
   ...SHIP_MESSAGES,
   cash_short: 'Khách đưa chưa đủ tiền',
   customer_required: 'Cần tên khách',
@@ -317,14 +315,13 @@ export class Pos {
   /** Sửa đơn đang mở: gửi lại toàn bộ đơn (phần không đổi lấy từ đơn đang có). */
   async updateOrder(
     orderId: string,
-    changes: Partial<Pick<OrderDraft, 'point_id' | 'dine_type' | 'label' | 'table_no' | 'address' | 'customer' | 'ship_fee' | 'ship_mode' | 'ship_payout' | 'items'>>,
+    changes: Partial<Pick<OrderDraft, 'dine_type' | 'label' | 'table_no' | 'address' | 'customer' | 'ship_fee' | 'ship_mode' | 'ship_payout' | 'items'>>,
   ): Promise<Order> {
     this.shift();
     const before = this.openOrder(orderId);
     // Không đổi khách ⇒ gửi lại khách đang có (server ghi đúng khách trong payload, bỏ khách nếu không phải đơn ship).
     const keep = (k: keyof typeof changes) => changes[k] === undefined;
     const fields = normalized({
-      point_id: changes.point_id ?? before.point_id,
       dine_type: changes.dine_type ?? before.dine_type,
       label: keep('label') ? before.label : changes.label,
       table_no: keep('table_no') ? before.table_no : changes.table_no,
@@ -421,20 +418,21 @@ export class Pos {
   // ---------------------------------------------------------------- hết món
 
   /**
-   * Báo một món / topping hết (hoặc bán lại) trong ngày ở một điểm bán. Mọi máy thấy ngay qua Realtime;
+   * Báo một món / topping hết (hoặc bán lại) trong ngày ở quầy này. Mọi máy cùng quầy thấy ngay qua Realtime;
    * sang ngày mới thì tự bán lại. Cần ca đang mở (nhật ký ghi tên nhân viên).
    */
-  async setSoldOut(input: { point_id: string; item_kind: 'product' | 'topping'; item_id: string; sold_out: boolean }): Promise<void> {
+  async setSoldOut(input: { item_kind: 'product' | 'topping'; item_id: string; sold_out: boolean }): Promise<void> {
     const shift = this.shift();
-    const intent = `${input.point_id}:${input.item_kind}:${input.item_id}:${input.sold_out}`;
+    const intent = `${input.item_kind}:${input.item_id}:${input.sold_out}`;
     await this.send('set_sold_out', intent, () => ({ entity_id: input.item_id, payload: { ...input, shift_id: shift.id } }));
     const tz = this.store.getSnapshot().catalog?.config.timezone;
     const day = businessDate(new Date(), tz);
-    const same = (r: SoldOut) => r.point_id === input.point_id && r.item_kind === input.item_kind && r.item_id === input.item_id;
+    const same = (r: SoldOut) => r.item_kind === input.item_kind && r.item_id === input.item_id;
     this.store.patchCatalog((c) => {
       const rest = (c.sold_out ?? []).filter((r) => !same(r));
-      const { point_id, item_kind, item_id } = input;
-      return { ...c, sold_out: input.sold_out ? [...rest, { point_id, item_kind, item_id, day, at: new Date().toISOString() }] : rest };
+      const { item_kind, item_id } = input;
+      const row = { tablet_profile_id: c.profile.id, item_kind, item_id, day, at: new Date().toISOString() };
+      return { ...c, sold_out: input.sold_out ? [...rest, row] : rest };
     });
     void this.store.refreshCatalog();
   }

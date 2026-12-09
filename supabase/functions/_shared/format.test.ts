@@ -64,7 +64,7 @@ const samples: Notification[] = [
     payload: {
       ...base, date: '2026-11-18',
       revenue: { total: 3_350_000, cash: 2_100_000, transfer: 1_150_000, debt: 100_000 },
-      by_point: [{ point_name: 'Xôi A', total: 1_200_000 }, { point_name: 'Xôi B', total: 1_000_000 }, { point_name: 'Cơm gà', total: 1_150_000 }],
+      by_profile: [{ profile_name: 'Xôi A', total: 1_200_000 }, { profile_name: 'Xôi B', total: 1_000_000 }, { profile_name: 'Cơm gà', total: 1_150_000 }],
       debt_collected: 50_000,
       deleted: { count: 3, served: 1 },
       shifts: [

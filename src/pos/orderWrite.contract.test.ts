@@ -10,12 +10,11 @@ async function world(): Promise<OrderWriteWorld> {
   const backend = server.device();
   const shift_id = crypto.randomUUID();
   await backend.push({ op_id: crypto.randomUUID(), kind: 'open_shift', entity_id: shift_id, payload: { shift_id, staff_id: 's1' } });
-  const tables = { product: server.catalog.products, topping: server.catalog.toppings, point: server.catalog.points };
+  const tables = { product: server.catalog.products, topping: server.catalog.toppings };
   return {
     backend,
     profileId: CATALOG.profile.id,
     shift: server.openState().shift!,
-    points: { main: 'xoi-a', otherMenu: 'com', forbidden: 'xoi-b' },
     product: XOI_GA,
     topping: TRUNG,
     otherMenuProduct: COM_GA,

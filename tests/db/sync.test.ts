@@ -27,9 +27,9 @@ describe('sync_push', () => {
     await sim.update(o.id, [kept], { dine_type: 'delivery', address: '12 Lê Lợi' });
     await sim.update(o.id, [kept], { dine_type: 'delivery', address: '14 Lê Lợi' });
     const ns = await sql(`select payload from notifications where kind = 'delivery_order' order by performed_at`);
-    expect(ns.map((n) => [n.payload.updated, n.payload.order.address, n.payload.point_name])).toEqual([
-      [false, '12 Lê Lợi', 'Xôi A'],
-      [true, '14 Lê Lợi', 'Xôi A'],
+    expect(ns.map((n) => [n.payload.updated, n.payload.order.address, 'point_name' in n.payload])).toEqual([
+      [false, '12 Lê Lợi', false],
+      [true, '14 Lê Lợi', false],
     ]);
     expect(ns[0].payload).toMatchObject({ staff_name: 'Lan', order: { label: 'Chị Hoa', items: [{ qty: 2 }] } });
 
@@ -185,10 +185,11 @@ describe('sync_push', () => {
   });
 
   it('từ chối nghiệp vụ: ghi nhật ký + báo chủ, không chặn hàng đợi', async () => {
-    const o = sim.createOrderOp([item('xoiGa')], { point_id: SEED.points.xoiB });
-    expect(await push(tab, o.op)).toEqual({ status: 'rejected', reason: 'point_not_allowed' });
+    // Món của menu khác (Cơm gà) ⇒ quầy A (menu Xôi) không bán được.
+    const o = sim.createOrderOp([item('comGa')]);
+    expect(await push(tab, o.op)).toEqual({ status: 'rejected', reason: 'bad_product' });
     const [log] = await sql(`select action, reason from audit_log where action = 'sync_rejected'`);
-    expect(log).toEqual({ action: 'sync_rejected', reason: 'point_not_allowed' });
+    expect(log).toEqual({ action: 'sync_rejected', reason: 'bad_product' });
     expect(await sql(`select 1 from notifications where kind = 'sync_rejected'`)).toHaveLength(1);
     // dữ liệu rác cũng bị từ chối thay vì làm lỗi RPC (op thô: cố tình sai)
     const junk = op('pay_order', o.id, { order_id: 'not-a-uuid' });

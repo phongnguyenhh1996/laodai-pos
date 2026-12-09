@@ -19,17 +19,15 @@ export interface OrderWriteWorld {
   backend: PosBackend;
   profileId: string;
   shift: TabletShift;
-  /** Điểm bán của quầy (menu M), điểm của quầy menu khác, điểm không thuộc quầy. */
-  points: { main: string; otherMenu: string; forbidden: string };
-  /** Món / topping thuộc menu M (đang bán), và thuộc menu khác. */
+  /** Món / topping thuộc menu M của quầy (đang bán), và thuộc menu khác. */
   product: ContractEntry;
   topping: ContractEntry;
   otherMenuProduct: ContractEntry;
   otherMenuTopping: ContractEntry;
   /** Khách có sẵn trong danh sách. */
   customer: string;
-  /** Chủ tắt bán món / topping / điểm bán. */
-  deactivate(kind: 'product' | 'topping' | 'point', id: string): Promise<void>;
+  /** Chủ tắt bán món / topping. */
+  deactivate(kind: 'product' | 'topping', id: string): Promise<void>;
 }
 
 export interface OrderWriteCase {
@@ -72,7 +70,6 @@ function createOp(w: OrderWriteWorld, a: CreateArgs = {}): WireOp {
   const ship_fee = o.ship_fee ?? 0;
   const order = {
     id: uuid(),
-    point_id: w.points.main,
     label: null,
     table_no: null,
     address: null,
@@ -95,7 +92,6 @@ function updateOp(w: OrderWriteWorld, orderId: string, u: UpdateOver = {}): Wire
   const ship_fee = u.ship_fee ?? 0;
   const payload = {
     order_id: orderId,
-    point_id: w.points.main,
     address: null,
     customer: null,
     label: null,
@@ -242,18 +238,11 @@ export const ORDER_WRITE_CASES: OrderWriteCase[] = [
     },
   },
   {
-    name: 'point_not_allowed: điểm bán không thuộc quầy (tạo và sửa)',
+    name: 'client cũ còn gửi point_id (ADR 0009): bỏ qua, menu theo quầy',
     async run(w) {
-      await expectReject(w, createOp(w, { order: { point_id: w.points.forbidden } }), 'point_not_allowed');
-      const o = await created(w);
-      await expectReject(w, updateOp(w, o.id, { point_id: w.points.forbidden }), 'point_not_allowed');
-    },
-  },
-  {
-    name: 'point_inactive: tạo đơn ở điểm bán đã tắt',
-    async run(w) {
-      await w.deactivate('point', w.points.main);
-      await expectReject(w, createOp(w), 'point_inactive');
+      const legacy = { point_id: uuid() } as OrderOver;
+      const o = await created(w, { order: legacy });
+      expect(await push(w, updateOp(w, o.id, legacy as UpdateOver))).toMatchObject({ status: 'ok' });
     },
   },
 

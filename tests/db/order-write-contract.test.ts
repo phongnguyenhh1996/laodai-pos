@@ -6,7 +6,7 @@ import { createSupabaseBackend } from '@/pos';
 import { resetDb, sql, tabletClient } from '../support/db';
 import { SEED } from '../support/seed-ids';
 
-const TABLES = { product: 'products', topping: 'toppings', point: 'points' } as const;
+const TABLES = { product: 'products', topping: 'toppings' } as const;
 let client: SupabaseClient | null = null;
 
 async function world(): Promise<OrderWriteWorld> {
@@ -20,7 +20,6 @@ async function world(): Promise<OrderWriteWorld> {
     backend,
     profileId: SEED.tablets.A,
     shift: shift!,
-    points: { main: SEED.points.xoiA, otherMenu: SEED.points.com, forbidden: SEED.points.xoiB },
     product: { id: SEED.products.xoiGa, price: SEED.prices.xoiGa },
     topping: { id: SEED.toppings.trung, price: SEED.prices.trung },
     otherMenuProduct: { id: SEED.products.comGa, price: SEED.prices.comGa },

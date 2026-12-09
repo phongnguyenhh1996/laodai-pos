@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PosNetworkError, createSupabaseBackend, loadOpenStateFrom, parsePushResult, parseShipDefaults } from './backend';
 
 const ORDER = {
-  id: 'o1', device_seq: 1, tablet_profile_id: 'tab-a', point_id: 'p', code: 'ABC', label: null, table_no: null,
+  id: 'o1', device_seq: 1, tablet_profile_id: 'tab-a', code: 'ABC', label: null, table_no: null,
   dine_type: 'takeaway', status: 'open', opened_shift_id: 's', paid_shift_id: null, created_at: 't', served_at: null,
   paid_at: null, deleted_at: null, delete_reason: null, total: 1, payment_method: null, cash_given: null, customer_id: null,
   owner_edited: false, recalculated_at: 'extra',

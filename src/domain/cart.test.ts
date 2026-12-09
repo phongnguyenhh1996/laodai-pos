@@ -195,7 +195,6 @@ describe('cart', () => {
     expect(draftChanged({ ...d, label: 'Bàn 3' }, saved)).toBe(true);
     expect(draftChanged({ ...d, label: 'Bàn 3' }, { ...saved, label: 'Bàn 3' })).toBe(false);
     expect(draftChanged({ ...d, dine_type: 'dinein' }, saved)).toBe(true);
-    expect(draftChanged({ ...d, point_id: 'xoi-b' }, saved)).toBe(true);
     expect(draftChanged({ ...d, items: stepLineQty(items, 'l1', 1) }, saved)).toBe(true);
     expect(draftChanged({ ...d, items: [] }, saved)).toBe(true);
     expect(draftChanged({ ...d, items: [{ ...items[0], id: 'khac' }] }, saved)).toBe(true);

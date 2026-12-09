@@ -76,7 +76,7 @@ export function setEditDelay(ms: number): void {
 }
 
 function sameHeader(a: Order, b: Order): boolean {
-  return a.dine_type === b.dine_type && a.label === b.label && a.table_no === b.table_no && a.point_id === b.point_id;
+  return a.dine_type === b.dine_type && a.label === b.label && a.table_no === b.table_no;
 }
 
 function flushEdit(orderId: string): void {

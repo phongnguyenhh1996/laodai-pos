@@ -160,7 +160,7 @@ describe('tạo đơn & thanh toán', () => {
     expect(tid('order-total')).toHaveTextContent('25.000');
     await createOrder();
     const [o] = server.openOrders();
-    expect(o).toMatchObject({ point_id: 'xoi-a', dine_type: 'takeaway', total: 25_000 });
+    expect(o).toMatchObject({ dine_type: 'takeaway', total: 25_000 });
     expect(o.items[0]).toMatchObject({ product_id: XOI_GA.id, qty: 1, toppings_snap: [] });
   });
 
@@ -488,7 +488,7 @@ describe('tạo đơn & thanh toán', () => {
     expect(screen.queryByTestId(`menu-product-${COM_GA.id}`)).not.toBeInTheDocument();
     addXoiFull();
     await createOrder();
-    expect(server.openOrders().map((o) => [o.point_id, o.dine_type])).toEqual([['xoi-a', 'takeaway']]);
+    expect(server.openOrders().map((o) => o.dine_type)).toEqual(['takeaway']);
   });
 
   it('C13: nhân viên không có ô nào để sửa giá hay giảm giá', async () => {

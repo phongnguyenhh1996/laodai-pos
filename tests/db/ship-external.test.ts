@@ -124,7 +124,7 @@ describe('đối soát: trả shipper là tiền mặt từ két', () => {
     const dash = await owner.rpc('owner_dashboard');
     expect(dash.error).toBeNull();
     expect(dash.data.revenue.ship).toEqual(ship);
-    expect(dash.data.by_point.find((p: { point_id: string }) => p.point_id === SEED.points.xoiA).ship).toEqual(ship);
+    expect(dash.data.by_profile.find((p: { profile_id: string }) => p.profile_id === SEED.tablets.A).ship).toEqual(ship);
 
     const list = await owner.rpc('owner_orders', { p_date: day });
     expect(list.data.find((r: { id: string }) => r.id === a.id)).toMatchObject({ ship_mode: 'external', ship_fee: 5000, ship_payout: 10000 });

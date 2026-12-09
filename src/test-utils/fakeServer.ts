@@ -166,11 +166,10 @@ export class FakeServer {
 
   // ---------------------------------------------------------------- ghi đơn (như SQL)
 
-  /** Menu của điểm bán; điểm không thuộc quầy ⇒ `point_not_allowed`. Điểm không tồn tại ⇒ không có menu (mọi món `bad_product`). */
-  private pointMenu(profileId: string, pointId: string): string | undefined {
+  /** Menu của quầy (ADR 0009). Quầy lạ ⇒ không có menu (mọi món `bad_product`). */
+  private profileMenu(profileId: string): string | undefined {
     const prof = this.catalog.profile;
-    if (prof.id !== profileId || !prof.point_ids.includes(pointId)) throw new Reject('point_not_allowed');
-    return this.catalog.points.find((x) => x.id === pointId)?.menu_id;
+    return prof.id === profileId ? prof.menu_id : undefined;
   }
 
   /**
@@ -371,8 +370,7 @@ export class FakeServer {
         if (!s) throw new Reject('bad_shift');
         if (this.order(o.id)) throw new Reject('order_exists');
         if (s.status !== 'open') throw new Reject('shift_not_open');
-        const menu = this.pointMenu(profileId, o.point_id);
-        if (!this.catalog.points.some((x) => x.id === o.point_id && x.active)) throw new Reject('point_inactive');
+        const menu = this.profileMenu(profileId);
         const w = this.writeOrder(o.id, menu, { ...o, customer, items }, o.total);
         const mine = this.orders.filter((x) => x.tablet_profile_id === profileId);
         const { customer: _c, ...fields } = w.order;
@@ -403,8 +401,7 @@ export class FakeServer {
       case 'update_order': {
         const u = op.payload;
         const o = open(u.order_id);
-        // Như `op_update_order`: điểm bán phải thuộc quầy, nhưng không kiểm điểm còn mở bán.
-        const menu = this.pointMenu(profileId, u.point_id);
+        const menu = this.profileMenu(o.tablet_profile_id);
         const w = this.writeOrder(o.id, menu, u, u.total);
         const { customer: _c, ...fields } = w.order;
         Object.assign(o, { ...fields, customer_id: w.customer_id, items: w.items, total: u.total });
@@ -476,13 +473,12 @@ export class FakeServer {
       }
       case 'set_sold_out': {
         shift();
-        const point = p.point_id as string;
-        if (!this.catalog.profile.point_ids.includes(point)) throw new Reject('point_not_allowed');
         const kind = p.item_kind as 'product' | 'topping';
         const day = businessDate(new Date(), this.catalog.config.timezone);
-        const same = (r: SoldOut) => r.point_id === point && r.item_kind === kind && r.item_id === p.item_id && r.day === day;
+        const same = (r: SoldOut) => r.tablet_profile_id === profileId && r.item_kind === kind && r.item_id === p.item_id && r.day === day;
         const rest = (this.catalog.sold_out ?? []).filter((r) => !same(r));
-        this.catalog.sold_out = p.sold_out ? [...rest, { point_id: point, item_kind: kind, item_id: p.item_id as string, day, at: now }] : rest;
+        const row: SoldOut = { tablet_profile_id: profileId, item_kind: kind, item_id: p.item_id as string, day, at: now };
+        this.catalog.sold_out = p.sold_out ? [...rest, row] : rest;
         return { catalog: true };
       }
     }

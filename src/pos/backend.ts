@@ -58,7 +58,6 @@ function normalizeOrder(o: Order): Order {
     id: o.id,
     device_seq: o.device_seq,
     tablet_profile_id: o.tablet_profile_id,
-    point_id: o.point_id,
     code: o.code,
     label: o.label,
     table_no: o.table_no,
@@ -115,7 +114,7 @@ type RawItem = OrderItem & { sort: number; removed_at: string | null };
 type RawOrder = Omit<Order, 'items'> & { order_items: RawItem[] };
 
 const ORDER_COLUMNS =
-  'id,device_seq,tablet_profile_id,point_id,code,label,table_no,dine_type,address,status,opened_shift_id,paid_shift_id,' +
+  'id,device_seq,tablet_profile_id,code,label,table_no,dine_type,address,status,opened_shift_id,paid_shift_id,' +
   'created_at,served_at,paid_at,deleted_at,delete_reason,ship_fee,ship_mode,ship_payout,total,payment_method,cash_given,customer_id,owner_edited,' +
   'order_items(id,product_id,name_snap,unit_price_snap,qty,toppings_snap,sort,removed_at)';
 

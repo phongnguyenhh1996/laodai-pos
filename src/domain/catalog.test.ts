@@ -17,7 +17,7 @@ const XOI_B = point({ id: 'xoi-b', name: 'Xôi B', sort: 2 });
 const COM = point({ id: 'com', name: 'Cơm gà', menu_id: COM_MENU, default_dine_type: 'dinein', sort: 3 });
 const POINTS = [COM, XOI_B, XOI_A];
 const PROFILE: TabletProfile = {
-  id: 'tab-a', name: 'Tablet A', point_ids: ['xoi-a', 'com'], default_boxes: 200, default_plates: 60, default_cans: 0, default_float: 500_000, count_items: ['cash', 'boxes', 'plates'],
+  id: 'tab-a', name: 'Tablet A', point_ids: ['xoi-a', 'com'], menu_id: XOI_MENU, default_dine_type: 'takeaway', default_boxes: 200, default_plates: 60, default_cans: 0, default_float: 500_000, count_items: ['cash', 'boxes', 'plates'],
 };
 
 const err = (fn: () => void) => {
@@ -185,16 +185,16 @@ describe('kiểm tra dữ liệu chủ nhập', () => {
 
 describe('soldOutAt (hết món)', () => {
   const rows = [
-    { point_id: 'xoi-a', item_kind: 'product' as const, item_id: XOI_GA.id, day: '2026-11-20', at: '' },
-    { point_id: 'xoi-a', item_kind: 'topping' as const, item_id: CHA.id, day: '2026-11-20', at: '' },
-    { point_id: 'xoi-b', item_kind: 'topping' as const, item_id: TRUNG.id, day: '2026-11-20', at: '' },
-    { point_id: 'xoi-a', item_kind: 'topping' as const, item_id: TRUNG.id, day: '2026-11-19', at: '' },
+    { tablet_profile_id: 'tab-a', item_kind: 'product' as const, item_id: XOI_GA.id, day: '2026-11-20', at: '' },
+    { tablet_profile_id: 'tab-a', item_kind: 'topping' as const, item_id: CHA.id, day: '2026-11-20', at: '' },
+    { tablet_profile_id: 'tab-b', item_kind: 'topping' as const, item_id: TRUNG.id, day: '2026-11-20', at: '' },
+    { tablet_profile_id: 'tab-a', item_kind: 'topping' as const, item_id: TRUNG.id, day: '2026-11-19', at: '' },
   ];
-  it('chỉ tính điểm bán + ngày đang xét; combo hết khi món chính hoặc một topping hết', () => {
-    const s = soldOutAt(rows, 'xoi-a', '2026-11-20');
+  it('chỉ tính quầy + ngày đang xét; combo hết khi món chính hoặc một topping hết', () => {
+    const s = soldOutAt(rows, 'tab-a', '2026-11-20');
     expect(s.product(XOI_GA.id)).toBe(true);
     expect(s.topping(CHA.id)).toBe(true);
-    expect(s.topping(TRUNG.id)).toBe(false); // hôm qua / điểm khác
+    expect(s.topping(TRUNG.id)).toBe(false); // hôm qua / quầy khác
     expect(s.combo(COMBO_XOI_FULL)).toBe(true);
     expect(s.combo({ product_id: 'khac', topping_ids: [TRUNG.id] })).toBe(false);
     expect(s.combo({ product_id: 'khac', topping_ids: [CHA.id] })).toBe(true);
