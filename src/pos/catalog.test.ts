@@ -5,15 +5,11 @@ import type { TabletProfile } from '@/domain/types';
 import { CatalogFetchError, createSupabaseCatalogSource, type CatalogData } from './catalog';
 
 const PROFILE: TabletProfile = {
-  id: 'tab-a', name: 'Tablet A', point_ids: ['xoi-a', 'com'], menu_id: 'menu-xoi', default_dine_type: 'takeaway', default_boxes: 200, default_plates: 60, default_cans: 0, default_float: 500_000, count_items: ['cash', 'boxes', 'plates'],
+  id: 'tab-a', name: 'Tablet A', menu_id: 'menu-xoi', default_dine_type: 'takeaway', default_boxes: 200, default_plates: 60, default_cans: 0, default_float: 500_000, count_items: ['cash', 'boxes', 'plates'],
 };
 const data = (over: Partial<CatalogData> = {}): CatalogData => ({
   profile: PROFILE,
   menus: [{ id: XOI_MENU, name: 'Xôi' }],
-  points: [
-    { id: 'xoi-a', name: 'Xôi A', menu_id: XOI_MENU, active: true, default_dine_type: 'takeaway', sort: 1 },
-    { id: 'com', name: 'Cơm gà', menu_id: 'menu-com', active: true, default_dine_type: 'dinein', sort: 2 },
-  ],
   products: PRODUCTS,
   toppings: TOPPINGS,
   combos: COMBOS,
@@ -66,7 +62,6 @@ describe('createSupabaseCatalogSource', () => {
   const tables = () => ({
     tablet_profiles: ok([d.profile]),
     menus: ok(d.menus),
-    points: ok(d.points),
     products: ok(d.products),
     product_tags: ok([{ product_id: d.products[0].id, tag_id: 't-hot' }]),
     toppings: ok(d.toppings),
@@ -76,15 +71,12 @@ describe('createSupabaseCatalogSource', () => {
   });
 
   it('đọc đủ các bảng danh mục + hồ sơ của chính tablet + cấu hình', async () => {
-    const { point_ids: _p, ...row } = d.profile;
-    const { client, calls } = fakeClient({ ...tables(), tablet_profiles: ok([row]) }, ok(d.config));
+    const { client, calls } = fakeClient(tables(), ok(d.config));
     const products = d.products.map((p, i) => ({ ...p, tag_ids: i === 0 ? ['t-hot'] : [] }));
-    // Chuyển tiếp (ADR 0009): không đọc bảng `points`; điểm bán ảo = quầy, trỏ menu của quầy.
-    const point = { id: 'tab-a', name: 'Tablet A', menu_id: 'menu-xoi', active: true, default_dine_type: 'takeaway', sort: 0 };
-    expect(await createSupabaseCatalogSource(client)('tab-a')).toEqual({
-      ...d, profile: { ...row, point_ids: ['tab-a'] }, points: [point], products, sold_out: [], sales: [],
-    });
+    expect(await createSupabaseCatalogSource(client)('tab-a')).toEqual({ ...d, products, sold_out: [], sales: [] });
+    // ADR 0009: quầy trỏ thẳng một menu + loại đơn mặc định; không còn bảng `points`.
     expect(calls.some((c) => c.table === 'points')).toBe(false);
+    expect(calls.find((c) => c.table === 'tablet_profiles')?.cols).toMatch(/\bmenu_id,default_dine_type\b/);
     expect(calls.find((c) => c.table === 'tablet_profiles')?.eq).toEqual(['id', 'tab-a']);
     expect(client.rpc).toHaveBeenCalledWith('tablet_config');
   });
@@ -120,7 +112,7 @@ describe('createSupabaseCatalogSource', () => {
   });
 
   it('món hết hôm nay (sold_out_today); lỗi ⇒ báo lỗi', async () => {
-    const rows = [{ point_id: 'xoi-a', item_kind: 'product', item_id: 'xoi-ga', day: '2026-11-20', at: '2026-11-20T01:00:00Z' }];
+    const rows = [{ tablet_profile_id: 'tab-a', item_kind: 'product', item_id: 'xoi-ga', day: '2026-11-20', at: '2026-11-20T01:00:00Z' }];
     const { client } = fakeClient(tables(), ok(d.config), ok([]), ok(rows));
     expect((await createSupabaseCatalogSource(client)('tab-a')).sold_out).toEqual(rows);
     const bad = fakeClient(tables(), ok(d.config), ok([]), { data: null, error: { message: 'boom' } });

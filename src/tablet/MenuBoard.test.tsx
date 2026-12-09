@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // Thực đơn dạng dòng (docs/plans/menu-dang-dong.md): dòng món có ảnh 44 / icon, nhóm = tag món, chip giá tự sinh;
-// không còn tab điểm bán, combo, badge tag.
+// không có tab, combo, badge tag.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { COMBO_XOI_FULL, TRUNG, XOI_GA, XOI_XEO, product } from '@/domain/fixtures';
+import { COMBO_XOI_FULL, TRUNG, XOI_GA, XOI_MENU, XOI_XEO, product } from '@/domain/fixtures';
 import type { SoldOutSet } from '@/domain/catalog';
 import type { Tag } from '@/domain/types';
 import { productImageSrc } from '@/lib/supabase';
@@ -19,7 +19,6 @@ function renderBoard(props: { soldOut?: SoldOutSet; qty?: number; catalog?: type
   render(
     <MenuBoard
       catalog={props.catalog ?? catalog}
-      pointId="xoi-a"
       onProduct={(p) => props.onProduct?.(p.id)}
       soldOut={props.soldOut}
       marking={props.marking}
@@ -33,12 +32,12 @@ const img = (testId: string) => screen.queryByTestId(`${testId}-image`) as HTMLI
 const shownProducts = () => screen.queryAllByTestId(/^menu-product-/).filter((e) => e.tagName === 'BUTTON' && !/-(minus|plus)$/.test(e.dataset.testid!)).map((e) => e.dataset.testid!.replace('menu-product-', ''));
 
 describe('dòng món', () => {
-  it('không còn tab điểm bán, combo; tiêu đề "Thực đơn (N món)"', () => {
+  it('không có tab, combo; tiêu đề "Thực đơn (N món)"', () => {
     renderBoard();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByTestId(`menu-combo-${COMBO_XOI_FULL.id}`)).toBeNull();
     expect(tid('menu-board')).toHaveTextContent('Thực đơn(2 món)');
-    expect(tid('menu-panel')).toHaveAttribute('data-point', 'xoi-a');
+    expect(tid('menu-panel')).toHaveAttribute('data-menu', XOI_MENU);
   });
 
   it('ảnh món: ẩn khi đang tải, hiện khi tải xong; URL công khai, cho phép CORS để service worker cache', () => {
@@ -80,7 +79,7 @@ describe('dòng món', () => {
   });
 
   it('món trong giỏ: − số + bên phải; thêm lần đầu / bớt về 0 không dựng lại dòng và ảnh', () => {
-    const board = (qty: number) => <MenuBoard catalog={catalog} pointId="xoi-a" onProduct={noop} cartQty={(id) => (id === XOI_GA.id ? qty : 0)} onStepProduct={noop} />;
+    const board = (qty: number) => <MenuBoard catalog={catalog} onProduct={noop} cartQty={(id) => (id === XOI_GA.id ? qty : 0)} onStepProduct={noop} />;
     const { rerender } = render(board(0));
     const id = `menu-product-${XOI_GA.id}`;
     const row = tid(id);

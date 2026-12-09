@@ -9,7 +9,6 @@ const CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ][0-9]{2}$/;
 interface DbOrder {
   id: string;
   code: string;
-  point_id: string;
   dine_type: string;
   status: string;
   total: number;
@@ -39,6 +38,14 @@ function comboOrder(item: SetItemKey, label?: string) {
     });
     cy.get(tid('order-label')).type(label);
   }
+  cy.createOrderAndDeselect();
+  cy.newOrder();
+}
+
+/** Đơn một món (bấm món thêm thẳng, không topping), lưu vào hàng đợi (giỏ về đơn mới trống). */
+function productOrder(product: keyof typeof SEED.products) {
+  cy.newOrder();
+  cy.get(tid(`menu-product-${SEED.products[product]}`)).click();
   cy.createOrderAndDeselect();
   cy.newOrder();
 }
@@ -77,7 +84,7 @@ describe('C. Bán hàng', () => {
       cy.waitLive();
       serverOrders().then((os) => {
         expect(os).to.have.length(1);
-        expect(os[0]).to.include({ status: 'paid', payment_method: 'cash', total: 31_000, cash_given: 31_000, point_id: SEED.points.xoiA });
+        expect(os[0]).to.include({ status: 'paid', payment_method: 'cash', total: 31_000, cash_given: 31_000 });
         expect(os[0].items).to.have.length(1);
         expect(os[0].items[0]).to.include({ product_id: SEED.products.xoiGa, qty: 1, unit_price_snap: 25_000 });
         expect(os[0].items[0].toppings.map((t) => t.id)).to.deep.eq([SEED.toppings.trung]);
@@ -85,49 +92,46 @@ describe('C. Bán hàng', () => {
     });
   }
 
-  it('C11: món + 2 topping, mang về: tổng tiền đúng; Tại chỗ / Mang về mặc định đúng theo điểm bán', () => {
+  it('C11: Tại chỗ / Mang về mặc định theo quầy; chủ đổi loại đơn mặc định ⇒ đơn mới chưa có món theo ngay', () => {
     cy.openShift('Lan');
     cy.newOrder();
-    cy.get(tid('menu-panel')).should('have.attr', 'data-point', SEED.points.xoiA);
-    cy.get(tid('order-dine-takeaway')).should('have.attr', 'aria-pressed', 'true'); // Xôi = Mang về
+    cy.get(tid('menu-panel')).should('have.attr', 'data-menu', SEED.menus.xoi);
+    cy.get(tid('order-dine-takeaway')).should('have.attr', 'aria-pressed', 'true'); // quầy A = Mang về
     cy.get(tid(`menu-product-${SEED.products.xoiXeo}`)).click();
-    cy.get(tid(`topping-option-${SEED.toppings.cha}`)).click();
-    cy.get(tid(`topping-option-${SEED.toppings.ruoc}`)).click();
-    cy.get(tid('topping-add')).should('contain.text', '28.000').click(); // 15.000 + 8.000 + 5.000
-    cy.get(tid('order-total')).should('have.text', '28.000');
+    cy.get(tid('order-total')).should('have.text', '15.000');
 
     cy.createOrderAndDeselect();
 
     cy.newOrder();
-    cy.setTabletPoints('A', ['com']); // quầy chỉ còn điểm Cơm gà
-    cy.get(tid('order-dine-dinein')).should('have.attr', 'aria-pressed', 'true'); // Cơm gà = Tại chỗ
+    cy.setTabletMenu('A', 'com', 'dinein'); // chủ đổi quầy A sang Cơm gà, Tại chỗ
+    cy.get(tid('order-dine-dinein')).should('have.attr', 'aria-pressed', 'true');
 
     cy.waitLive();
     serverOrders().then((os) => {
       expect(os).to.have.length(1);
-      expect(os[0]).to.include({ dine_type: 'takeaway', total: 28_000, status: 'open' });
-      expect(os[0].items[0].toppings.map((t) => t.id).sort()).to.deep.eq([SEED.toppings.cha, SEED.toppings.ruoc].sort());
+      expect(os[0]).to.include({ dine_type: 'takeaway', total: 15_000, status: 'open' });
     });
   });
 
-  it('C12: không còn tab điểm bán: quầy nhiều điểm bán bán theo điểm đầu tiên; chủ đổi điểm bán của quầy ⇒ đơn mới gắn đúng điểm bán', () => {
+  it('C12: quầy bán đúng một menu (ADR 0009): không tab, không món menu khác; chủ đổi menu của quầy ⇒ đơn mới theo menu mới', () => {
     cy.openShift('Lan');
     cy.get('[role=tab]').should('not.exist');
-    cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('not.exist'); // quầy A có Xôi A + Cơm gà: chỉ bán Xôi A
+    cy.get(tid(`menu-product-${SEED.products.comGa}`)).should('not.exist'); // quầy A bán menu Xôi
     cy.get('[data-testid^=menu-combo-]').should('not.exist');
-    comboOrder('xoiGaTrung');
-    cy.setTabletPoints('A', ['com']);
-    comboOrder('comGaCanh');
-    cy.setTabletPoints('A', ['xoiA', 'com']);
-    comboOrder('xoiXeoChaRuoc');
+    productOrder('xoiGa');
+    cy.setTabletMenu('A', 'com', 'dinein');
+    cy.get(tid(`menu-product-${SEED.products.xoiGa}`)).should('not.exist');
+    productOrder('comGa');
+    cy.setTabletMenu('A', 'xoi', 'takeaway');
+    productOrder('xoiXeo');
     cards().should('have.length', 3);
 
     cy.waitLive();
     serverOrders().then((os) => {
-      expect(os.map((o) => [o.point_id, o.dine_type, o.total])).to.deep.eq([
-        [SEED.points.xoiA, 'takeaway', 31_000],
-        [SEED.points.com, 'dinein', 40_000],
-        [SEED.points.xoiA, 'takeaway', 28_000],
+      expect(os.map((o) => [o.items[0].product_id, o.dine_type, o.total])).to.deep.eq([
+        [SEED.products.xoiGa, 'takeaway', 25_000],
+        [SEED.products.comGa, 'dinein', 35_000],
+        [SEED.products.xoiXeo, 'takeaway', 15_000],
       ]);
     });
   });

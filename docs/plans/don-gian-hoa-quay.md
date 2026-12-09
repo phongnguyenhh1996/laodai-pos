@@ -61,20 +61,24 @@ Thứ tự deploy: **sao lưu bằng tay → migration → frontend** (frontend 
 tổng kết ngày `by_profile[]` + `profile_count`; nhật ký hết món `after.tablet_name` thay `point_name`; `print_doc` bỏ `point_name`.
 
 **Chuyển tiếp ticket 3 / 4 phải dọn** (để màn tablet + cài đặt chạy được với DB mới trong lúc chờ):
-- `src/pos/catalog.ts` `profilePoint`: điểm bán ảo trùng id quầy; `CartDraft.point_id`, `tabletPoints`, `Point` vẫn còn.
+- ~~`src/pos/catalog.ts` `profilePoint`, `CartDraft.point_id`, `tabletPoints`~~: xong ở ticket 3. `Point`, `checkPoint` còn cho màn cài đặt.
+- `OwnerProfile` (`owner/settings/api.ts`) = quầy + `point_ids` ảo; `checkTabletProfile` còn nhận `point_ids`. Ticket 4 bỏ.
 - `src/owner/settings/api.ts` `menuPoints`: mỗi menu thành một điểm bán ảo; `saveSetting` bỏ `point_ids`, từ chối bảng `points`.
 - Còn đọc `points` / `point_name` và hỏng khi chạy (chưa có test bắt): `owner/orders/api.ts`, `owner/log/api.ts`, `owner/shifts/api.ts`,
   `OwnerHome` / `ReportPage` / `OrderPages` (khóa JSON cũ), `print/layout.ts` (dòng điểm bán), `format.ts` (đuôi điểm bán, ≥ 2 quầy).
 - Cypress: task đổi `db:tabletPoints` → `db:tabletMenu`, `db:profilePoints` → `db:profileMenu`, `sim:sell` bỏ `point`;
-  spec `c-sales`, `e-fraud`, `g-owner`, `h-summary`, `k-sold-out`, `support/commands.ts` chưa sửa.
+  `c-sales` (C11, C12), `k-sold-out`, `support/commands.ts` (`setTabletMenu`) xong ở ticket 3; `e-fraud`, `g-owner`, `h-summary` chưa sửa.
 - Sao lưu cũ (trước migration) không khôi phục được vào DB mới (thiếu bảng `points`): khôi phục vào DB ở migration trước.
 
 ## Ticket 3 — Tablet bán hàng — cửa hai chiều
 
-- [ ] Danh mục tablet ([catalog.ts](../../src/pos/catalog.ts)): thực đơn = menu của quầy; loại đơn mặc định của quầy.
-- [ ] Hết món theo quầy.
-- [ ] Bỏ mọi chỗ đọc `points` / `point_ids` / `point_id` trong `src/pos`, `src/tablet`.
-- [ ] Test unit + Cypress `c-sales`, `k-sold-out`.
+- [x] Danh mục tablet ([catalog.ts](../../src/pos/catalog.ts)): thực đơn = menu của quầy; loại đơn mặc định của quầy
+      (chủ đổi mặc định ⇒ đơn mới chưa có món, chưa tự chọn thì theo ngay: `withDefaultDineType`).
+- [x] Hết món theo quầy.
+- [x] Bỏ mọi chỗ đọc `points` / `point_ids` / `point_id` trong `src/pos`, `src/tablet` (`TabletProfile.point_ids`, `tabletPoints`,
+      `switchPoint`, `CartDraft.point_id`, `OrderDraft.point_id`, `data-point` → `data-menu`).
+- [x] Test unit + Cypress `c-sales` C11 / C12, `k-sold-out` xanh. Các ca khác của `c-sales` đỏ vì bảng chọn topping đã bỏ
+      (commit b6021ed, "Cypress chưa sửa"), không liên quan điểm bán.
 
 ## Ticket 4 — Màn chủ, in, Telegram — cửa hai chiều
 

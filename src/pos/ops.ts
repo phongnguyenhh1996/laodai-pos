@@ -52,7 +52,7 @@ const REJECT_MESSAGES: Partial<Record<RejectReason, string>> = {
   empty_items: 'Đơn chưa có món',
   bad_qty: 'Số lượng món không hợp lệ.',
   bad_dine_type: 'Loại đơn không hợp lệ.',
-  bad_item: 'Món này không còn trong menu của điểm bán.',
+  bad_item: 'Món này không còn trong menu của quầy.',
   bad_expense_amount: 'Số tiền chi phải lớn hơn 0.',
   bad_expense_note: 'Cần ghi chú (tối đa 80 ký tự).',
   expense_not_voidable: 'Không hủy được khoản này (chủ ghi, hoặc ca đã đóng).',
@@ -85,7 +85,6 @@ export type OrderCustomer = OrderCustomerInput;
 export interface OrderDraft {
   /** Id đơn do màn đơn giữ cố định: bấm lại sau lỗi mạng không tạo đơn thứ hai. */
   id?: string;
-  point_id: string;
   dine_type: DineType;
   label?: string | null;
   table_no?: string | null;

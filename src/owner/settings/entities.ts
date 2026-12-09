@@ -7,8 +7,8 @@ import {
 import { formatVnd } from '@/domain/money';
 import { formatDate, formatPhone, parseBirthday, parseIdNumber, parsePhone, type StaffDetails } from '@/domain/payroll';
 import { comboPrice } from '@/domain/pricing';
-import { COUNT_ITEMS, DEFAULT_COUNT_ITEMS, type Combo, type CountItem, type PointDineType, type Menu, type Point, type Product, type Staff, type TabletProfile, type Topping } from '@/domain/types';
-import type { OwnerCatalog, SettingsTable } from './api';
+import { COUNT_ITEMS, DEFAULT_COUNT_ITEMS, type Combo, type CountItem, type PointDineType, type Menu, type Point, type Product, type Staff, type Topping } from '@/domain/types';
+import type { OwnerCatalog, OwnerProfile, SettingsTable } from './api';
 
 export type FormValue = string | boolean | string[];
 export type Form = Record<string, FormValue>;
@@ -392,7 +392,7 @@ const profiles: EntityDef = {
   noun: 'quầy',
   rows: (c) => c.profiles,
   summary: (r, c) => {
-    const p = r as TabletProfile;
+    const p = r as OwnerProfile;
     const names = c.points.filter((x) => p.point_ids.includes(x.id)).map((x) => x.name);
     const counts = p.count_items ?? DEFAULT_COUNT_ITEMS;
     const start = [
@@ -453,7 +453,7 @@ const profiles: EntityDef = {
     { key: 'auto_print_bill', label: 'Tự in bill khi thanh toán xong', kind: 'bool' },
   ],
   toForm: (r) => {
-    const p = r as TabletProfile | null;
+    const p = r as OwnerProfile | null;
     return {
       name: p?.name ?? '',
       point_ids: p?.point_ids ?? [],
@@ -468,7 +468,7 @@ const profiles: EntityDef = {
     };
   },
   fromForm: (f, c, selfId) => {
-    const v: Omit<TabletProfile, 'id'> = {
+    const v: Omit<OwnerProfile, 'id'> = {
       name: str(f, 'name').trim(),
       // Giữ thứ tự điểm bán như trong danh mục
       point_ids: c.points.filter((p) => list(f, 'point_ids').includes(p.id)).map((p) => p.id),

@@ -4,12 +4,12 @@ import {
   addCombo,
   addLine,
   addProduct,
-  canSwitchPoint,
   draftChanged,
   draftProblem,
   draftShip,
   setShipMode,
   toggleShipPayout,
+  withDefaultDineType,
   withShipDefaults,
   draftTotal,
   itemsSummary,
@@ -24,17 +24,15 @@ import {
   lastLineOf,
   type DraftCustomer,
   stepLineQty,
-  switchPoint,
   toggleShipFee,
 } from './cart';
 import { CANH, CHA, COMBOS, COMBO_XOI_FULL, COM_GA, COM_MENU, DUA, PRODUCTS, TOPPINGS, TRUNG, XOI_CU, XOI_GA, XOI_MENU, XOI_XEO } from './fixtures';
 import { PricingError } from './pricing';
-import type { DineType, Point } from './types';
+import type { DineType, TabletProfile } from './types';
 
-const XOI_A: Point = { id: 'xoi-a', name: 'Xôi A', menu_id: XOI_MENU, active: true, default_dine_type: 'takeaway', sort: 1 };
-const XOI_B: Point = { id: 'xoi-b', name: 'Xôi B', menu_id: XOI_MENU, active: true, default_dine_type: 'takeaway', sort: 2 };
-const COM: Point = { id: 'com', name: 'Cơm gà', menu_id: COM_MENU, active: true, default_dine_type: 'dinein', sort: 3 };
-const POINTS = [XOI_A, XOI_B, COM];
+type Quay = Pick<TabletProfile, 'menu_id' | 'default_dine_type'>;
+const XOI_A: Quay = { menu_id: XOI_MENU, default_dine_type: 'takeaway' };
+const COM: Quay = { menu_id: COM_MENU, default_dine_type: 'dinein' };
 
 describe('cart', () => {
   it('thêm món theo số phần: một dòng qty n, trùng dòng ⇒ cộng vào', () => {
@@ -66,8 +64,9 @@ describe('cart', () => {
     expect(() => stepProductQty(items, XOI_GA.id, 1)).toThrow(CartError);
   });
 
-  it('đơn mới theo mặc định Tại chỗ / Mang về của điểm bán', () => {
-    expect(newDraft(XOI_A)).toMatchObject({ point_id: 'xoi-a', dine_type: 'takeaway', items: [], label: '' });
+  it('đơn mới theo loại đơn mặc định của quầy', () => {
+    expect(newDraft(XOI_A)).toMatchObject({ dine_type: 'takeaway', dine_type_touched: false, items: [], label: '' });
+    expect(newDraft(XOI_A)).not.toHaveProperty('point_id');
     expect(newDraft(COM).dine_type).toBe('dinein');
   });
 
@@ -155,27 +154,17 @@ describe('cart', () => {
     expect(b[0].qty).toBe(2);
   });
 
-  it('đổi điểm bán: đơn rỗng đổi tự do; đã có món thì chỉ sang điểm cùng menu', () => {
+  it('chủ đổi loại đơn mặc định của quầy: đơn mới chưa có món, chưa tự chọn ⇒ theo mặc định mới', () => {
     const empty = newDraft(XOI_A);
-    expect(canSwitchPoint(empty, POINTS, COM)).toBe(true);
-    const toCom = switchPoint(empty, POINTS, COM);
-    expect(toCom).toMatchObject({ point_id: 'com', dine_type: 'dinein' }); // theo mặc định Cơm gà
-
+    expect(withDefaultDineType(empty, COM).dine_type).toBe('dinein');
+    expect(withDefaultDineType(empty, XOI_A)).toBe(empty); // không đổi ⇒ giữ nguyên object
+    // Đã có món ⇒ giữ
     const withXoi = { ...empty, items: addProduct([], 'l1', XOI_GA, [], XOI_MENU) };
-    expect(canSwitchPoint(withXoi, POINTS, COM)).toBe(false);
-    expect(() => switchPoint(withXoi, POINTS, COM)).toThrow(CartError);
-    expect(canSwitchPoint(withXoi, POINTS, XOI_B)).toBe(true);
-    expect(switchPoint(withXoi, POINTS, XOI_B).point_id).toBe('xoi-b');
-    // Điểm hiện tại không còn trong danh mục ⇒ không đoán menu
-    expect(canSwitchPoint({ ...withXoi, point_id: 'mat-tich' }, POINTS, XOI_B)).toBe(false);
-  });
-
-  it('đã tự chọn Tại chỗ / Mang về thì đổi điểm bán không ghi đè', () => {
-    const d = setDineType(newDraft(XOI_A), 'dinein');
-    expect(d.dine_type_touched).toBe(true);
-    expect(switchPoint(d, POINTS, XOI_B).dine_type).toBe('dinein');
-    const d2 = setDineType(newDraft(COM), 'takeaway');
-    expect(switchPoint(d2, POINTS, XOI_A).dine_type).toBe('takeaway');
+    expect(withDefaultDineType(withXoi, COM).dine_type).toBe('takeaway');
+    // Nhân viên đã tự bấm ⇒ giữ
+    const touched = setDineType(newDraft(COM), 'takeaway');
+    expect(touched.dine_type_touched).toBe(true);
+    expect(withDefaultDineType(touched, COM).dine_type).toBe('takeaway');
   });
 
   it('tóm tắt món', () => {
@@ -188,7 +177,7 @@ describe('cart', () => {
 
   it('draftChanged: chỉ khi khác đơn đã lưu', () => {
     const items = addProduct([], 'l1', XOI_GA, [TRUNG], XOI_MENU);
-    const saved = { point_id: 'xoi-a', dine_type: 'takeaway' as DineType, label: null, address: null, items };
+    const saved = { dine_type: 'takeaway' as DineType, label: null, address: null, items };
     const d = { ...newDraft(XOI_A), items };
     expect(draftChanged(d, saved)).toBe(false);
     expect(draftChanged({ ...d, label: '  ' }, saved)).toBe(false);
@@ -212,7 +201,7 @@ describe('cart', () => {
     // Chưa có món ⇒ chưa lưu được.
     expect(draftProblem({ ...d, items: [] })).toBe('empty_items');
 
-    const saved = { point_id: 'xoi-a', dine_type: 'delivery' as DineType, label: null, address: '12 Lê Lợi', items };
+    const saved = { dine_type: 'delivery' as DineType, label: null, address: '12 Lê Lợi', items };
     expect(draftChanged({ ...ship, address: '12 Lê Lợi ' }, saved)).toBe(false);
     expect(draftChanged({ ...ship, address: '14 Lê Lợi' }, saved)).toBe(true);
     expect(draftChanged({ ...d, address: '12 Lê Lợi' }, saved)).toBe(true);
@@ -232,7 +221,7 @@ describe('cart', () => {
     expect(setDineType(a, 'takeaway').ship_fee).toBe(0);
     expect(setDineType(a, 'delivery').ship_fee).toBe(10_000);
 
-    const saved = { point_id: 'xoi-a', dine_type: 'delivery' as DineType, label: null, address: null, items, ship_fee: 10_000 };
+    const saved = { dine_type: 'delivery' as DineType, label: null, address: null, items, ship_fee: 10_000 };
     expect(draftChanged(a, saved)).toBe(false);
     expect(draftChanged(toggleShipFee(a, 20_000), saved)).toBe(true);
     // Đơn ship cũ (chưa có cột phí) mở lại, không chọn phí ⇒ không bị coi là đã sửa.
@@ -265,7 +254,7 @@ describe('cart', () => {
     expect(draftShip({ ...paid, dine_type: 'dinein' })).toEqual({ ship_mode: 'shop', ship_fee: 0, ship_payout: 0 });
     expect(draftProblem({ ...ext, dine_type: 'takeaway' })).toBeNull();
 
-    const saved = { point_id: 'xoi-a', dine_type: 'delivery' as DineType, label: null, address: '12 Lê Lợi', items, ship_fee: 5_000, ship_mode: 'external' as const, ship_payout: 10_000 };
+    const saved = { dine_type: 'delivery' as DineType, label: null, address: '12 Lê Lợi', items, ship_fee: 5_000, ship_mode: 'external' as const, ship_payout: 10_000 };
     expect(draftChanged(paid, saved)).toBe(false);
     expect(draftChanged(toggleShipPayout(paid, 15_000), saved)).toBe(true);
     expect(draftChanged(setShipMode(paid, 'shop'), saved)).toBe(true);
@@ -298,7 +287,7 @@ describe('cart', () => {
     expect(setCustomer({ ...a, address: '7 Pasteur' }, tu).address).toBe('7 Pasteur'); // tự gõ ⇒ giữ
     expect(setCustomer(a, null)).toMatchObject({ customer: null, address: '20 Lê Lợi' });
 
-    const saved = { point_id: 'xoi-a', dine_type: 'delivery' as DineType, label: null, address: '20 Lê Lợi', customer_id: 'c-hoa', items: [] };
+    const saved = { dine_type: 'delivery' as DineType, label: null, address: '20 Lê Lợi', customer_id: 'c-hoa', items: [] };
     expect(draftChanged(a, saved)).toBe(false);
     expect(draftChanged({ ...a, customer: tu }, saved)).toBe(true);
     expect(draftChanged({ ...a, customer: null }, saved)).toBe(true);

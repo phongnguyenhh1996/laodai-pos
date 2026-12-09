@@ -206,7 +206,7 @@ export const ORDER_WRITE_CASES: OrderWriteCase[] = [
     },
   },
 
-  // ------------------------------------------------------------ ca / đơn / điểm bán
+  // ------------------------------------------------------------ ca / đơn / quầy
   {
     name: 'bad_shift: ca không phải của quầy',
     run: (w) => expectReject(w, createOp(w, { order: { opened_shift_id: uuid() } }), 'bad_shift'),

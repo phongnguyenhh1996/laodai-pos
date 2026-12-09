@@ -43,7 +43,6 @@ export interface Point {
 export interface TabletProfile {
   id: string;
   name: string;
-  point_ids: string[];
   /** Menu quầy bán (ADR 0009). */
   menu_id: string;
   /** Mặc định Tại chỗ / Mang về khi tạo đơn ở quầy này. */

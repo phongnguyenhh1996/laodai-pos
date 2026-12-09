@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { App } from '@/app/App';
-import { CHA, COMBO_XOI_FULL, COM_GA, TRUNG, XOI_GA, XOI_XEO } from '@/domain/fixtures';
+import { CHA, COMBO_XOI_FULL, COM_GA, TRUNG, XOI_GA, XOI_MENU, XOI_XEO } from '@/domain/fixtures';
 import { dayTime } from '@/domain/time';
 import { Pos, TabletStore } from '@/pos';
 import { CATALOG, activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
@@ -480,11 +480,11 @@ describe('tạo đơn & thanh toán', () => {
     await cartIsNew();
   });
 
-  it('C12: không còn tab điểm bán: màn bán dùng điểm bán đầu tiên của quầy, không hiện món của điểm bán khác', async () => {
+  it('C12: quầy bán đúng một menu (ADR 0009): không có tab, không hiện món của menu khác, loại đơn theo mặc định của quầy', async () => {
     await startShift();
     await newOrder();
     expect(screen.queryByRole('tab')).toBeNull();
-    expect(tid('order-screen')).toHaveAttribute('data-point', 'xoi-a');
+    expect(tid('order-screen')).toHaveAttribute('data-menu', XOI_MENU);
     expect(screen.queryByTestId(`menu-product-${COM_GA.id}`)).not.toBeInTheDocument();
     addXoiFull();
     await createOrder();
@@ -1208,7 +1208,7 @@ describe('nhiều máy cùng hồ sơ tablet (realtime)', () => {
     addXoiFull();
     await createOrder();
     const b = await otherDevice();
-    const theirs = await b.pos.createOrder({ point_id: 'xoi-a', dine_type: 'takeaway', label: 'máy B', items: [combo()] });
+    const theirs = await b.pos.createOrder({ dine_type: 'takeaway', label: 'máy B', items: [combo()] });
     expect(await screen.findByTestId(`queue-card-${theirs.id}`)).toBeInTheDocument();
     const [x, y] = server.openOrders();
     expect([x.device_seq, y.device_seq]).toEqual([1, 2]);

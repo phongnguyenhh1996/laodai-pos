@@ -56,8 +56,8 @@ declare global {
       payExact(): Chainable<null>;
       /** Thêm một món + topping vào giỏ (bấm dòng món → chọn topping → Thêm). */
       addSet(key: SetItemKey): Chainable<null>;
-      /** Đổi điểm bán của quầy (như chủ sửa quầy) rồi chờ thực đơn đơn mới chuyển sang điểm bán đầu tiên. */
-      setTabletPoints(tablet: TabletKey, points: Array<keyof typeof SEED.points>): Chainable<null>;
+      /** Đổi menu (+ loại đơn mặc định) của quầy (như chủ sửa quầy) rồi chờ thực đơn chuyển sang menu mới. */
+      setTabletMenu(tablet: TabletKey, menu: keyof typeof SEED.menus, dine?: 'dinein' | 'takeaway'): Chainable<null>;
       /** Tablet đang kết nối realtime với server (chỉ báo "Đã kết nối"). Mọi thao tác đã hiện trên màn đều đã nằm trên server. */
       waitLive(): Chainable<null>;
     }
@@ -159,9 +159,9 @@ Cypress.Commands.add('addSet', (key: SetItemKey) => {
   return cy.wrap(null, { log: false });
 });
 
-Cypress.Commands.add('setTabletPoints', (tablet: TabletKey, points: Array<keyof typeof SEED.points>) => {
-  cy.task('db:tabletPoints', { tablet, points });
-  cy.get('[data-testid=menu-panel]', { timeout: 15_000 }).should('have.attr', 'data-point', SEED.points[points[0]]);
+Cypress.Commands.add('setTabletMenu', (tablet: TabletKey, menu: keyof typeof SEED.menus, dine?: 'dinein' | 'takeaway') => {
+  cy.task('db:tabletMenu', { tablet, menu, dine });
+  cy.get('[data-testid=menu-panel]', { timeout: 15_000 }).should('have.attr', 'data-menu', SEED.menus[menu]);
   return cy.wrap(null, { log: false });
 });
 

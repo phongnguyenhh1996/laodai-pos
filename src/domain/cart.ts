@@ -1,9 +1,9 @@
-// Giỏ hàng của màn tạo / sửa đơn trên tablet: thêm combo / món + topping, đổi số lượng, đổi điểm bán.
+// Giỏ hàng của màn tạo / sửa đơn trên tablet: thêm combo / món + topping, đổi số lượng.
 // Hàm thuần, không đụng IndexedDB: màn đơn giữ bản nháp, chỉ ghi xuống khi bấm Lưu / Đã ra món / Thanh toán.
 import { normalizeOrderWrite, orderAddress, shipFields, MAX_LEN } from './orderWrite';
 import type { RejectReason, ShipFields } from './orderWrite';
 import { assertQty, buildComboItem, buildItem, orderTotal } from './pricing';
-import type { Combo, Customer, DineType, Money, OrderItem, Point, Product, ShipDefaults, ShipMode, Topping } from './types';
+import type { Combo, Customer, DineType, Money, OrderItem, Product, ShipDefaults, ShipMode, TabletProfile, Topping } from './types';
 
 /** Khách của đơn ship: có trong danh sách khách, hoặc khách mới (server tạo cùng lúc lưu đơn). */
 export interface DraftCustomer {
@@ -16,9 +16,8 @@ export interface DraftCustomer {
 }
 
 export interface CartDraft {
-  point_id: string;
   dine_type: DineType;
-  /** Nhân viên đã tự bấm Tại chỗ / Mang về ⇒ đổi điểm bán không ghi đè lựa chọn đó. */
+  /** Nhân viên đã tự bấm Tại chỗ / Mang về ⇒ chủ đổi loại đơn mặc định của quầy không ghi đè lựa chọn đó. */
   dine_type_touched: boolean;
   label: string;
   /** Địa chỉ giao: chỉ dùng (và bắt buộc) khi đơn ship. */
@@ -41,11 +40,10 @@ export class CartError extends Error {}
 /**
  * Đơn mới. `ship` = mặc định theo ca (đơn ship gần nhất của ca); chưa có ⇒ Quán ship, chưa chọn phí.
  */
-export function newDraft(point: Pick<Point, 'id' | 'default_dine_type'>, ship: ShipDefaults | null = null): CartDraft {
+export function newDraft(profile: Pick<TabletProfile, 'default_dine_type'>, ship: ShipDefaults | null = null): CartDraft {
   return withShipDefaults(
     {
-      point_id: point.id,
-      dine_type: point.default_dine_type,
+      dine_type: profile.default_dine_type,
       dine_type_touched: false,
       label: '',
       address: '',
@@ -94,7 +92,7 @@ export function addProduct(
   /** Số phần (bảng topping cho chọn trước khi thêm). Trùng dòng đã có ⇒ cộng vào dòng đó. */
   qty = 1,
 ): OrderItem[] {
-  if (product.menu_id !== menuId) throw new CartError(`Món "${product.name}" không thuộc menu của điểm bán`);
+  if (product.menu_id !== menuId) throw new CartError(`Món "${product.name}" không thuộc menu của quầy`);
   return addLine(items, buildItem(newId, product, toppings, qty));
 }
 
@@ -106,7 +104,7 @@ export function addCombo(
   toppings: Topping[],
   menuId: string,
 ): OrderItem[] {
-  if (combo.menu_id !== menuId) throw new CartError(`Combo "${combo.name}" không thuộc menu của điểm bán`);
+  if (combo.menu_id !== menuId) throw new CartError(`Combo "${combo.name}" không thuộc menu của quầy`);
   return addLine(items, buildComboItem(newId, combo, products, toppings, 1));
 }
 
@@ -136,7 +134,7 @@ export function replaceWithProduct(
   toppings: Topping[],
   menuId: string,
 ): OrderItem[] {
-  if (product.menu_id !== menuId) throw new CartError(`Món "${product.name}" không thuộc menu của điểm bán`);
+  if (product.menu_id !== menuId) throw new CartError(`Món "${product.name}" không thuộc menu của quầy`);
   return replaceLine(items, lineId, buildItem(newId, product, toppings, 1));
 }
 
@@ -149,7 +147,7 @@ export function replaceWithCombo(
   toppings: Topping[],
   menuId: string,
 ): OrderItem[] {
-  if (combo.menu_id !== menuId) throw new CartError(`Combo "${combo.name}" không thuộc menu của điểm bán`);
+  if (combo.menu_id !== menuId) throw new CartError(`Combo "${combo.name}" không thuộc menu của quầy`);
   return replaceLine(items, lineId, buildComboItem(newId, combo, products, toppings, 1));
 }
 
@@ -206,23 +204,12 @@ export function toggleShipPayout(draft: CartDraft, payout: Money): CartDraft {
 }
 
 /**
- * Đổi điểm bán của đơn. Đơn đã có món thì chỉ đổi được sang điểm cùng menu
- * (món Xôi không thể nằm trong đơn Cơm gà; server cũng từ chối).
- * Chưa tự chọn Tại chỗ / Mang về ⇒ theo mặc định của điểm mới.
+ * Chủ đổi loại đơn mặc định của quầy (danh mục mới đồng bộ về): đơn mới chưa có món, nhân viên chưa tự bấm
+ * Tại chỗ / Mang về ⇒ theo mặc định mới. Không thì giữ nguyên.
  */
-export function canSwitchPoint(draft: Pick<CartDraft, 'items' | 'point_id'>, points: readonly Point[], to: Point): boolean {
-  if (draft.items.length === 0) return true;
-  const from = points.find((p) => p.id === draft.point_id);
-  return !!from && from.menu_id === to.menu_id;
-}
-
-export function switchPoint(draft: CartDraft, points: readonly Point[], to: Point): CartDraft {
-  if (!canSwitchPoint(draft, points, to)) throw new CartError('Đơn đã có món của menu khác');
-  return {
-    ...draft,
-    point_id: to.id,
-    dine_type: draft.dine_type_touched ? draft.dine_type : to.default_dine_type,
-  };
+export function withDefaultDineType(draft: CartDraft, profile: Pick<TabletProfile, 'default_dine_type'>): CartDraft {
+  if (draft.dine_type_touched || draft.items.length > 0 || draft.dine_type === profile.default_dine_type) return draft;
+  return { ...draft, dine_type: profile.default_dine_type };
 }
 
 /**

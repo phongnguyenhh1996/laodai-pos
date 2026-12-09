@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
 import { ArrowLeftRight, Bike, ChefHat, ChevronDown, ChevronUp, Check, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { v7 as uuidv7 } from 'uuid';
 import {
@@ -13,14 +13,14 @@ import {
   setDineType,
   stepLineQty,
   stepProductQty,
-  switchPoint,
   toDraftCustomer,
+  withDefaultDineType,
   withShipDefaults,
   type CartDraft,
   type DraftCustomer,
 } from '@/domain/cart';
 import { DELETE_REASON_LABELS } from '@/domain/audit';
-import { soldOutAt, tabletPoints } from '@/domain/catalog';
+import { soldOutAt } from '@/domain/catalog';
 import { formatVnd } from '@/domain/money';
 import { shipProblem } from '@/domain/orderWrite';
 import { lineTotal, orderTotal } from '@/domain/pricing';
@@ -65,9 +65,9 @@ const AUTOSAVE_MS = 800;
 type Dialog = { kind: 'delete' } | { kind: 'discard'; go: () => void } | null;
 
 /** Giỏ xong việc với đơn đang sửa ⇒ về đơn mới trống. */
-/** Vị trí cuộn thực đơn của một điểm bán. */
+/** Vị trí cuộn thực đơn của một menu. */
 export interface MenuScroll {
-  point: string;
+  menu: string;
   top: number;
 }
 
@@ -108,7 +108,7 @@ export function OrderEditor({
   onClose: () => void;
   /** Ẩn thẻ của đơn vừa tạo đang thu tiền ngay (null = hiện lại). */
   hideCard: (id: string | null) => void;
-  /** Vị trí cuộn thực đơn, giữ qua các lần giỏ dựng lại (đổi đơn): cùng điểm bán ⇒ cuộn về chỗ cũ. */
+  /** Vị trí cuộn thực đơn, giữ qua các lần giỏ dựng lại (đổi đơn): cùng menu ⇒ cuộn về chỗ cũ. */
   menuScroll?: MutableRefObject<MenuScroll | null>;
 }) {
   const { catalog, orders } = useTablet();
@@ -168,7 +168,6 @@ export function OrderEditor({
     const x = draftRef.current!;
     const s = savedRef.current;
     const fields = {
-      point_id: x.point_id,
       dine_type: x.dine_type,
       label: x.label,
       address: x.address,
@@ -241,13 +240,12 @@ export function OrderEditor({
     [leaveRef],
   );
 
-  const points = useMemo(() => (catalog ? tabletPoints(catalog.profile, catalog.points) : []), [catalog]);
   const book = useDebtBook();
 
   /** Bản mới nhất của đơn đang sửa trên server (cập nhật realtime). */
   const remote = (saved ?? orderId) ? (orders.find((o) => o.id === (saved?.id ?? orderId)) ?? null) : null;
 
-  // Nạp đơn (sửa) hoặc dựng bản nháp mới ở điểm bán gần nhất.
+  // Nạp đơn (sửa) hoặc dựng bản nháp mới theo loại đơn mặc định của quầy.
   useEffect(() => {
     if (orderId) {
       if (!remote) {
@@ -256,11 +254,11 @@ export function OrderEditor({
         return void onDone({});
       }
       adopt(remote);
-    } else if (!draft && points.length > 0) {
-      setDraft(newDraft(points[0], pos.cachedShipDefaults()));
+    } else if (!draft && catalog) {
+      setDraft(newDraft(catalog.profile, pos.cachedShipDefaults()));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderId, points.length]);
+  }, [orderId, !!catalog]);
 
   // Đơn mới: kiểu ship / phí / trả shipper mặc định theo đơn ship gần nhất của ca (hỏi server, mọi máy cùng quầy giống nhau).
   // Đến muộn thì chỉ áp khi đơn chưa lưu và nhân viên chưa tự bấm.
@@ -293,14 +291,13 @@ export function OrderEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remote, busy]);
 
-  /** Bản nháp đầu tiên: đơn đang chọn (đã có trên máy), hoặc đơn mới ở điểm bán gần nhất; chưa có danh mục / đơn ⇒ null (màn chờ). */
+  /** Bản nháp đầu tiên: đơn đang chọn (đã có trên máy), hoặc đơn mới theo mặc định của quầy; chưa có danh mục / đơn ⇒ null (màn chờ). */
   function initialDraft(): CartDraft | null {
     if (orderId) {
       const o = orders.find((x) => x.id === orderId);
       return o ? draftOf(o, null) : null;
     }
-    const ps = catalog ? tabletPoints(catalog.profile, catalog.points) : [];
-    return ps.length > 0 ? newDraft(ps[0], pos.cachedShipDefaults()) : null;
+    return catalog ? newDraft(catalog.profile, pos.cachedShipDefaults()) : null;
   }
 
   function adopt(o: Order) {
@@ -311,7 +308,6 @@ export function OrderEditor({
 
   function draftOf(o: Order, currentCustomer: DraftCustomer | null): CartDraft {
     return {
-      point_id: (catalog ? tabletPoints(catalog.profile, catalog.points)[0]?.id : undefined) ?? '',
       dine_type: o.dine_type,
       dine_type_touched: true,
       label: o.label ?? '',
@@ -334,14 +330,15 @@ export function OrderEditor({
     return { id: o.customer_id, name: 'Khách', description: null, phone: null, address: null, is_new: false };
   }
 
-  // Màn bán dùng điểm bán đầu tiên của quầy (không có tab điểm bán). Chủ đổi điểm bán của quầy (danh mục mới đồng bộ về)
-  // ⇒ đơn mới chưa có món chuyển sang điểm đầu tiên mới. Đơn đã lưu giữ điểm bán của nó.
-  const pointStale = !!draft && !saved && draft.items.length === 0 && points.length > 0 && draft.point_id !== points[0].id;
+  // Chủ đổi loại đơn mặc định của quầy (danh mục mới đồng bộ về) ⇒ đơn mới chưa có món, chưa tự chọn thì theo mặc định mới.
+  const defaultDine = catalog?.profile.default_dine_type;
   useEffect(() => {
-    if (pointStale && draft) setDraft(switchPoint(draft, points, points[0]));
-  }, [pointStale, draft, points]);
+    if (!defaultDine || savedRef.current) return;
+    setDraft((prev) => (prev ? withDefaultDineType(prev, { default_dine_type: defaultDine }) : prev));
+  }, [defaultDine]);
 
-  // Thực đơn vừa hiện (giỏ mới dựng lại) ⇒ cuộn về chỗ cũ nếu cùng điểm bán.
+  const menuId = catalog?.profile.menu_id ?? '';
+  // Thực đơn vừa hiện (giỏ mới dựng lại) ⇒ cuộn về chỗ cũ nếu cùng menu.
   const menuEl = useRef<HTMLDivElement | null>(null);
   const menuRestored = useRef(false);
   useLayoutEffect(() => {
@@ -349,7 +346,7 @@ export function OrderEditor({
     if (!el || menuRestored.current) return;
     menuRestored.current = true;
     const m = menuScroll?.current;
-    if (m && m.point === draftRef.current?.point_id) el.scrollTop = m.top;
+    if (m && m.menu === menuId) el.scrollTop = m.top;
   });
 
   const cell = 'min-h-0 md:col-start-1 md:row-start-2';
@@ -359,15 +356,6 @@ export function OrderEditor({
         <Splash />
       </div>
     );
-  if (points.length === 0) {
-    return (
-      <div className={`${cell} p-6`}>
-        <p data-testid="menu-no-points" className="text-ink-subtle">
-          Quầy này chưa có điểm bán nào. Nhờ chủ chọn điểm bán trong Cài đặt.
-        </p>
-      </div>
-    );
-  }
   if (!draft)
     return (
       <div className={cell}>
@@ -377,8 +365,6 @@ export function OrderEditor({
 
   const cat = catalog;
   const d = draft;
-  const point = cat.points.find((p) => p.id === d.point_id);
-  const menuId = point?.menu_id ?? '';
   const total = draftTotal(d);
   const dirty = saved ? draftChanged(d, saved) : d.items.length > 0 || d.label.trim() !== '' || d.address.trim() !== '' || d.customer !== null;
   const empty = d.items.length === 0;
@@ -717,12 +703,12 @@ export function OrderEditor({
   // bấm món là thấy ngay số món / tổng tiền, không phải cuộn xuống mới tạo đơn được.
   // Tablet (md+), theo Figma: hàng đợi + thực đơn ở cột giữa, cột giỏ trắng bên phải (đầu đơn ở đầu cột).
   return (
-    <div data-testid="order-screen" data-point={d.point_id} data-order={saved?.id} className="contents">
+    <div data-testid="order-screen" data-menu={menuId} data-order={saved?.id} className="contents">
       <div
         ref={menuEl}
         data-testid="menu-scroll"
         onScroll={(e) => {
-          if (menuScroll) menuScroll.current = { point: d.point_id, top: e.currentTarget.scrollTop };
+          if (menuScroll) menuScroll.current = { menu: menuId, top: e.currentTarget.scrollTop };
         }}
         className={`${sheetFull ? 'hidden' : 'flex'} row-start-2 min-h-0 flex-col gap-3 overflow-y-auto px-4 py-3 md:col-start-1 md:flex md:p-5`}
       >
@@ -744,7 +730,6 @@ export function OrderEditor({
         )}
         <MenuBoard
           catalog={cat}
-          pointId={d.point_id}
           onProduct={onProduct}
           cartQty={cartQty}
           onStepProduct={(p, delta) => edit((x) => ({ ...x, items: stepProductQty(x.items, p.id, delta) }))}

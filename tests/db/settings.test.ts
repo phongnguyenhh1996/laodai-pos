@@ -131,7 +131,7 @@ describe('tablet nhận cài đặt qua danh mục', () => {
     let c = await syncCatalog();
     await t.pos.openShift({ staff_id: SEED.staff.Lan });
     const open = await t.pos.createOrder({
-      point_id: SEED.tablets.A, dine_type: 'takeaway', items: [buildItem('a0000000-0000-7000-8000-000000000001', product(c, SEED.products.xoiGa), [])],
+      dine_type: 'takeaway', items: [buildItem('a0000000-0000-7000-8000-000000000001', product(c, SEED.products.xoiGa), [])],
     });
 
     // Chủ đổi giá Xôi gà 25.000 → 28.000
@@ -150,7 +150,7 @@ describe('tablet nhận cài đặt qua danh mục', () => {
     await t.pos.updateOrder(open.id, { items: [setItemQty(live.items[0], 2)] });
     // Đơn mới dựng từ danh mục mới ⇒ giá mới
     const fresh = await t.pos.createOrder({
-      point_id: SEED.tablets.A, dine_type: 'takeaway', items: [buildItem('a0000000-0000-7000-8000-000000000002', product(c, SEED.products.xoiGa), [])],
+      dine_type: 'takeaway', items: [buildItem('a0000000-0000-7000-8000-000000000002', product(c, SEED.products.xoiGa), [])],
     });
     expect(fresh.total).toBe(28000);
 

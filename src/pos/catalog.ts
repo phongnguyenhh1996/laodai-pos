@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MenuSale, SoldOut } from '@/domain/catalog';
 import { withTagIds, type ProductTag } from '@/domain/tags';
-import type { Combo, Customer, Menu, Money, Point, Product, Staff, TabletProfile, Tag, Topping } from '@/domain/types';
+import type { Combo, Customer, Menu, Money, Product, Staff, TabletProfile, Tag, Topping } from '@/domain/types';
 
 /**
- * Danh mục của tablet: menu, món, topping, combo, điểm bán, nhân viên, hồ sơ tablet, ngưỡng màu chờ,
+ * Danh mục của tablet: menu, món, topping, combo, nhân viên, hồ sơ quầy (menu + loại đơn mặc định), ngưỡng màu chờ,
  * khách nợ + dư nợ. Tải bằng phiên vai trò `tablet` (RLS chỉ cho đọc đúng những thứ này), giữ trong bộ nhớ;
  * chủ đổi cài đặt ⇒ server báo qua Realtime (`live_pulse`) và tablet tải lại ngay.
  */
@@ -18,7 +18,6 @@ export interface TabletConfig {
 export interface CatalogData {
   profile: TabletProfile;
   menus: Menu[];
-  points: Point[];
   products: Product[];
   toppings: Topping[];
   combos: Combo[];
@@ -29,7 +28,7 @@ export interface CatalogData {
   /** Danh sách khách (gợi ý khi ghi nợ / thu nợ / chọn khách đơn ship) và dư nợ theo khách gốc. */
   customers: Customer[];
   balances: Record<string, Money>;
-  /** Món / topping báo hết hôm nay ở các điểm bán của quầy (thiếu ⇒ không có gì hết). */
+  /** Món / topping báo hết hôm nay ở quầy (thiếu ⇒ không có gì hết). */
   sold_out?: SoldOut[];
   /** Số bán 30 ngày gần nhất để xếp bảng chọn (thiếu ⇒ theo thứ tự chủ nhập). */
   sales?: MenuSale[];
@@ -59,14 +58,6 @@ const COLUMNS = {
 const PROFILE_COLUMNS =
   'id,name,menu_id,default_dine_type,default_boxes,default_plates,default_cans,default_float,count_items,auto_print_kitchen,auto_reprint_kitchen_on_edit,auto_print_bill';
 
-/**
- * Chuyển tiếp (ADR 0009): bảng `points` đã bỏ, quầy trỏ thẳng menu. Màn tablet còn đọc "điểm bán" ⇒ dựng
- * một điểm bán ảo trùng id quầy. Ticket 3 của docs/plans/don-gian-hoa-quay.md bỏ hẳn `points` / `point_ids`.
- */
-function profilePoint(p: TabletProfile): Point {
-  return { id: p.id, name: p.name, menu_id: p.menu_id, active: true, default_dine_type: p.default_dine_type, sort: 0 };
-}
-
 export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSource {
   return async (profileId) => {
     const table = async <T>(name: keyof typeof COLUMNS): Promise<T[]> => {
@@ -78,9 +69,9 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       const { data, error } = await client.from('tablet_profiles').select(PROFILE_COLUMNS).eq('id', profileId);
       if (error) throw new CatalogFetchError(`Không tải được thông tin quầy: ${error.message}`);
       // RLS: phiên không phải tablet của hồ sơ này (hết phiên, anon) ⇒ 0 dòng. Không được lưu danh mục rỗng.
-      const p = (data as Array<Omit<TabletProfile, 'point_ids'>> | null)?.[0];
+      const p = (data as TabletProfile[] | null)?.[0];
       if (!p) throw new CatalogFetchError('Không đọc được thông tin quầy (phiên của máy không hợp lệ)');
-      return { ...p, point_ids: [p.id] };
+      return p;
     };
     const configQuery = async (): Promise<TabletConfig> => {
       const { data, error } = await client.rpc('tablet_config');
@@ -118,6 +109,6 @@ export function createSupabaseCatalogSource(client: SupabaseClient): CatalogSour
       soldOutQuery(),
       salesQuery(),
     ]);
-    return { profile, config, menus, points: [profilePoint(profile)], products: withTagIds(products, productTags), toppings, combos, tags, staff, customers, balances, sold_out, sales };
+    return { profile, config, menus, products: withTagIds(products, productTags), toppings, combos, tags, staff, customers, balances, sold_out, sales };
   };
 }

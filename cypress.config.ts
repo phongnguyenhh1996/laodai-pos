@@ -230,9 +230,13 @@ export default defineConfig({
           );
           return null;
         },
-        /** Đổi menu của quầy (như chủ sửa quầy ở Cài đặt). */
-        'db:tabletMenu': async ({ tablet, menu }: { tablet: TabletKey; menu: keyof typeof SEED.menus }) => {
-          await sql('update tablet_profiles set menu_id = $2 where id = $1', [SEED.tablets[tablet], SEED.menus[menu]]);
+        /** Đổi menu (và loại đơn mặc định nếu có) của quầy, như chủ sửa quầy ở Cài đặt. */
+        'db:tabletMenu': async ({ tablet, menu, dine }: { tablet: TabletKey; menu: keyof typeof SEED.menus; dine?: 'dinein' | 'takeaway' }) => {
+          await sql('update tablet_profiles set menu_id = $2, default_dine_type = coalesce($3, default_dine_type) where id = $1', [
+            SEED.tablets[tablet],
+            SEED.menus[menu],
+            dine ?? null,
+          ]);
           return null;
         },
         /** Lùi giờ tạo các lệnh đang chờ (giả lập 2 phút trôi qua mà không máy nào nhận). */

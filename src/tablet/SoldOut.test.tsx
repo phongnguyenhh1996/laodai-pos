@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Hết món (SPEC mục 4.8): nhân viên báo món / topping hết trong ngày ở điểm bán đang chọn; món hết bị làm mờ,
+// Hết món (SPEC mục 4.8): nhân viên báo món / topping hết trong ngày ở quầy; món hết bị làm mờ,
 // bấm lại trong chế độ đánh dấu để bán lại. Sang ngày khác thì tự bán lại.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

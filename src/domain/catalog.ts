@@ -24,12 +24,6 @@ export function sortCatalog<T extends Sortable>(rows: readonly T[]): T[] {
   return [...rows].sort(bySortName);
 }
 
-/** Tab điểm bán trên tablet: chỉ điểm thuộc hồ sơ tablet và còn hoạt động. */
-export function tabletPoints(profile: Pick<TabletProfile, 'point_ids'>, points: readonly Point[]): Point[] {
-  const allowed = new Set(profile.point_ids);
-  return sortCatalog(points.filter((p) => allowed.has(p.id) && p.active));
-}
-
 /** Danh sách chọn tên khi mở ca. */
 export function activeStaff(staff: readonly Staff[]): Staff[] {
   return sortCatalog(staff.filter((s) => s.active));
@@ -197,7 +191,8 @@ export function checkPoint(
 }
 
 export function checkTabletProfile(
-  p: Omit<TabletProfile, 'id'>,
+  // Chuyển tiếp (ADR 0009): form quầy còn chọn điểm bán đến ticket 4 của docs/plans/don-gian-hoa-quay.md.
+  p: Omit<TabletProfile, 'id'> & { point_ids: string[] },
   ctx: { points: readonly Point[]; profiles: readonly TabletProfile[] },
   selfId: string | null = null,
 ): void {

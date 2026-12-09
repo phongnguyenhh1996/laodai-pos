@@ -19,7 +19,7 @@ const line = (id = 'l1', qty = 1): OrderItem => ({
   toppings_snap: [TRUNG, CHA].map((t) => ({ id: t.id, name: t.name, price: t.price, extra_box: t.extra_box_takeaway })),
 });
 // Mỗi đơn một id dòng (server từ chối id dòng của đơn khác: `item_id_conflict`).
-const draft = (over = {}) => ({ point_id: 'xoi-a', dine_type: 'takeaway' as const, items: [line(crypto.randomUUID())], ...over });
+const draft = (over = {}) => ({ dine_type: 'takeaway' as const, items: [line(crypto.randomUUID())], ...over });
 
 let server: FakeServer;
 let backend: PosBackend;

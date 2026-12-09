@@ -16,7 +16,7 @@ import {
 } from '@/lib/auth';
 import { OWNER_PIN_KEY, ownerPinDeclined, readActivation, writeActivation } from '@/pos';
 import { OWNER_IDLE_MS } from '@/owner/OwnerGate';
-import { COM_GA, PRODUCTS, XOI_GA } from '@/domain/fixtures';
+import { COM_GA, COM_MENU, PRODUCTS, XOI_GA, XOI_MENU } from '@/domain/fixtures';
 import { storeSession } from '@/test-utils/auth';
 import { ACT, CATALOG, activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
 
@@ -76,7 +76,7 @@ describe('cổng tablet', () => {
     expect(tabletStore.started).toBe(true);
   });
 
-  it('danh mục từ server: chỉ nhân viên còn làm, thực đơn theo điểm bán đầu tiên của hồ sơ tablet; chủ đổi ⇒ cập nhật ngay', async () => {
+  it('danh mục từ server: chỉ nhân viên còn làm, thực đơn = menu của quầy; chủ đổi ⇒ cập nhật ngay', async () => {
     activateDevice();
     go('/');
     expect(await screen.findByTestId('staff-s1')).toBeInTheDocument();
@@ -85,21 +85,24 @@ describe('cổng tablet', () => {
     fireEvent.click(screen.getByTestId('staff-s1'));
     fireEvent.click(screen.getByTestId('open-shift'));
     await screen.findByTestId('menu-board');
-    // Hồ sơ A: Xôi A + Cơm gà ⇒ màn bán dùng điểm bán đầu tiên (Xôi A), không có tab điểm bán, không combo
+    // Quầy A bán menu Xôi, mặc định Mang về: không có tab, không combo
     expect(screen.queryByRole('tab')).toBeNull();
-    expect(screen.getByTestId('menu-panel')).toHaveAttribute('data-point', 'xoi-a');
+    expect(screen.getByTestId('menu-panel')).toHaveAttribute('data-menu', XOI_MENU);
+    expect(screen.getByTestId('order-dine-takeaway')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId(`menu-product-${XOI_GA.id}-price`)).toHaveTextContent('25.000');
     expect(screen.queryByTestId(`menu-product-${COM_GA.id}`)).not.toBeInTheDocument();
     expect(screen.queryByTestId(/^menu-combo-/)).not.toBeInTheDocument();
 
-    // Chủ bỏ Xôi A khỏi tablet A, đổi giá: server báo qua realtime ⇒ màn hình cập nhật ngay (đơn mới chưa có món chuyển sang Cơm gà)
+    // Chủ đổi quầy A sang menu Cơm gà, mặc định Tại chỗ, đổi giá: server báo qua realtime ⇒ màn hình cập nhật ngay
+    // (đơn mới chưa có món theo loại đơn mặc định mới)
     server.catalog = {
       ...CATALOG,
-      profile: { ...CATALOG.profile, point_ids: ['com'] },
+      profile: { ...CATALOG.profile, menu_id: COM_MENU, default_dine_type: 'dinein' },
       products: PRODUCTS.map((p) => (p.id === COM_GA.id ? { ...p, price: 38_000 } : p)),
     };
     act(() => server.pulse('catalog'));
-    await waitFor(() => expect(screen.getByTestId('menu-panel')).toHaveAttribute('data-point', 'com'));
+    await waitFor(() => expect(screen.getByTestId('menu-panel')).toHaveAttribute('data-menu', COM_MENU));
+    await waitFor(() => expect(screen.getByTestId('order-dine-dinein')).toHaveAttribute('aria-pressed', 'true'));
     expect(screen.getByTestId(`menu-product-${COM_GA.id}-price`)).toHaveTextContent('38.000');
     expect(screen.queryByTestId(`menu-product-${XOI_GA.id}`)).not.toBeInTheDocument();
   });
@@ -115,15 +118,6 @@ describe('cổng tablet', () => {
     act(() => server.pulse('catalog'));
     await waitFor(() => expect(screen.getByTestId('tablet-name')).toHaveTextContent('Quầy cổng trường'));
     expect(readActivation()?.tablet_name).toBe('Quầy cổng trường');
-  });
-
-  it('hồ sơ không còn điểm bán nào: báo nhờ chủ cài đặt', async () => {
-    server.catalog = { ...CATALOG, profile: { ...CATALOG.profile, point_ids: [] } };
-    activateDevice();
-    go('/');
-    fireEvent.click(await screen.findByTestId('staff-s1'));
-    fireEvent.click(screen.getByTestId('open-shift'));
-    expect(await screen.findByTestId('menu-no-points')).toBeInTheDocument();
   });
 
   it('chưa tải được danh mục (lỗi): báo cần mạng', async () => {

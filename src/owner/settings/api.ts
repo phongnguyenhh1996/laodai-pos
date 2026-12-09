@@ -4,6 +4,9 @@ import type { StaffDetails } from '@/domain/payroll';
 import { withTagIds, type ProductTag, type TagsPlan } from '@/domain/tags';
 import type { Combo, Menu, Point, Product, Staff, TabletProfile, Tag, Topping } from '@/domain/types';
 
+/** Chuyển tiếp (ADR 0009): form quầy còn chọn "điểm bán" (= menu) đến ticket 4 của docs/plans/don-gian-hoa-quay.md. */
+export type OwnerProfile = TabletProfile & { point_ids: string[] };
+
 /** Toàn bộ danh mục cho màn Cài đặt (dữ liệu nhỏ: tải hết một lần, tải lại sau mỗi lần lưu). */
 export interface OwnerCatalog {
   menus: Menu[];
@@ -16,7 +19,7 @@ export interface OwnerCatalog {
   staff: Staff[];
   /** SĐT, CCCD, sinh nhật, lương ngày (chỉ chủ đọc được). Nhân viên chưa có dòng = chưa nhập. */
   staffDetails: StaffDetails[];
-  profiles: TabletProfile[];
+  profiles: OwnerProfile[];
 }
 
 export type SettingsTable = 'menus' | 'points' | 'products' | 'toppings' | 'combos' | 'tags' | 'staff' | 'tablet_profiles';
@@ -58,7 +61,7 @@ export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCat
     rows<Combo>(client, 'combos'),
     rows<Tag>(client, 'tags'),
     rows<Staff>(client, 'staff'),
-    rows<Omit<TabletProfile, 'point_ids'>>(client, 'tablet_profiles'),
+    rows<TabletProfile>(client, 'tablet_profiles'),
     loadStaffDetails(client),
   ]);
   const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'vi');

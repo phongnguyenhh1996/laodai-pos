@@ -208,7 +208,6 @@ export function QueueStrip({
               leaving={exit}
               entering={!exit && entering.has(card.order.id)}
               selected={!exit && card.order.id === selectedId}
-              pointName={null}
               onClick={(e) => {
                 stop(e);
                 if (card.order.id === selectedId) onDeselect();
@@ -227,7 +226,6 @@ function Card({
   leaving,
   entering,
   selected,
-  pointName,
   onClick,
 }: {
   card: QueueCard;
@@ -236,7 +234,6 @@ function Card({
   /** Đơn vừa vào hàng đợi: chạy hiệu ứng xuất hiện (một lần). */
   entering?: boolean;
   selected: boolean;
-  pointName: string | null;
   onClick: (e: MouseEvent) => void;
 }) {
   const o = card.order;
@@ -309,7 +306,6 @@ function Card({
             {qty} món
           </span>
           {o.dine_type !== 'delivery' && ` • ${label}`}
-          {pointName && ` • ${pointName}`}
         </span>
         <ShipBadge order={o} tid={tid} />
       </span>

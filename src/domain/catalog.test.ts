@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CatalogError, activeStaff, checkCombo, checkMenu, checkPoint, checkProduct, checkStaff, checkTabletProfile,
-  checkTopping, menuBoard, parseCountInput, salesRank, soldOutAt, sortCatalog, tabletPoints, type MenuSale,
+  checkTopping, menuBoard, parseCountInput, salesRank, soldOutAt, sortCatalog, type MenuSale,
 } from './catalog';
 import {
   CANH, CHA, COMBOS, COMBO_XOI_FULL, COM_GA, COM_MENU, PATE_CU, PRODUCTS, TOPPINGS, TRUNG, XOI_GA, XOI_MENU,
@@ -16,7 +16,7 @@ const XOI_A = point({ id: 'xoi-a', name: 'Xôi A', sort: 1 });
 const XOI_B = point({ id: 'xoi-b', name: 'Xôi B', sort: 2 });
 const COM = point({ id: 'com', name: 'Cơm gà', menu_id: COM_MENU, default_dine_type: 'dinein', sort: 3 });
 const POINTS = [COM, XOI_B, XOI_A];
-const PROFILE: TabletProfile = {
+const PROFILE: TabletProfile & { point_ids: string[] } = {
   id: 'tab-a', name: 'Tablet A', point_ids: ['xoi-a', 'com'], menu_id: XOI_MENU, default_dine_type: 'takeaway', default_boxes: 200, default_plates: 60, default_cans: 0, default_float: 500_000, count_items: ['cash', 'boxes', 'plates'],
 };
 
@@ -39,14 +39,6 @@ describe('nhập số', () => {
 });
 
 describe('tablet dựng bảng chọn từ danh mục', () => {
-  it('tab điểm bán: chỉ điểm của hồ sơ, còn hoạt động, theo thứ tự', () => {
-    expect(tabletPoints(PROFILE, POINTS).map((p) => p.id)).toEqual(['xoi-a', 'com']);
-    // Chủ bỏ Cơm gà khỏi tablet A ⇒ tab Cơm gà biến mất
-    expect(tabletPoints({ point_ids: ['xoi-a'] }, POINTS).map((p) => p.id)).toEqual(['xoi-a']);
-    // Điểm ngừng hoạt động cũng ẩn
-    expect(tabletPoints(PROFILE, [XOI_A, { ...COM, active: false }]).map((p) => p.id)).toEqual(['xoi-a']);
-  });
-
   it('nhân viên: chỉ người còn làm, theo thứ tự rồi theo tên', () => {
     const staff: Staff[] = [
       { id: '3', name: 'Hùng', active: true, sort: 2 },

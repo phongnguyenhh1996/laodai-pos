@@ -3,7 +3,7 @@ import { Ban, Check, CircleAlert, LayoutGrid, Minus, Plus, Soup } from 'lucide-r
 import { AreaTitle } from '@/app/kit';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { isImageLoaded, markImageLoaded } from '@/app/loadedImages';
-import { menuBoard, salesRank, tabletPoints, type SoldOutSet } from '@/domain/catalog';
+import { menuBoard, salesRank, type SoldOutSet } from '@/domain/catalog';
 import { filterMenu, menuGroups, priceChipLabel, type MenuFilter } from '@/domain/menuFilter';
 import { formatVnd } from '@/domain/money';
 import type { Money, Product, Topping } from '@/domain/types';
@@ -11,12 +11,12 @@ import type { Catalog } from '@/pos';
 import { productImageSrc } from '@/lib/supabase';
 
 /**
- * Thực đơn dạng dòng (docs/plans/menu-dang-dong.md, Figma MD1–MD7 / MDP1–MDP6) của điểm bán đầu tiên của quầy
- * (không còn tab điểm bán, không hiện combo). Cột nhóm = tag món (tablet: cột dọc; điện thoại: hàng chip cuộn ngang),
+ * Thực đơn dạng dòng (docs/plans/menu-dang-dong.md, Figma MD1–MD7 / MDP1–MDP6): menu của quầy
+ * (mỗi quầy đúng một menu, ADR 0009; không hiện combo). Cột nhóm = tag món (tablet: cột dọc; điện thoại: hàng chip cuộn ngang),
  * hàng chip giá tự sinh từ giá các món trong nhóm. Bấm món ⇒ thêm thẳng vào giỏ (không chọn topping).
  *
  * Hết món (mục 4.8): món đang hết bị làm mờ, không bấm được. Nút "Báo hết món" bật chế độ đánh dấu:
- * bấm món / topping (dòng topping ở nhóm "Tất cả") để báo hết hoặc bán lại (theo điểm bán, chỉ trong hôm nay).
+ * bấm món / topping (dòng topping ở nhóm "Tất cả") để báo hết hoặc bán lại (theo quầy, chỉ trong hôm nay).
  */
 const NOTHING_SOLD_OUT: SoldOutSet = { product: () => false, topping: () => false, combo: () => false };
 
@@ -32,7 +32,6 @@ export interface SoldOutMarking {
 
 export function MenuBoard({
   catalog,
-  pointId,
   onProduct,
   soldOut = NOTHING_SOLD_OUT,
   marking,
@@ -40,7 +39,6 @@ export function MenuBoard({
   onStepProduct,
 }: {
   catalog: Catalog;
-  pointId: string;
   onProduct: (p: Product) => void;
   soldOut?: SoldOutSet;
   marking?: SoldOutMarking;
@@ -51,18 +49,8 @@ export function MenuBoard({
 }) {
   const isPhone = !useIsTablet();
   const [filter, setFilter] = useState<MenuFilter>({ groupId: null, price: null });
-  const points = tabletPoints(catalog.profile, catalog.points);
-  const point = points.find((p) => p.id === pointId);
-
-  if (points.length === 0) {
-    return (
-      <p data-testid="menu-no-points" className="text-ink-subtle">
-        Quầy này chưa có điểm bán nào. Nhờ chủ chọn điểm bán trong Cài đặt.
-      </p>
-    );
-  }
-
-  const board = point ? menuBoard(point.menu_id, catalog.products, catalog.toppings, catalog.combos, catalog.sales) : null;
+  const menuId = catalog.profile.menu_id;
+  const board = menuBoard(menuId, catalog.products, catalog.toppings, catalog.combos, catalog.sales);
   const products = board?.products ?? [];
   const groups = menuGroups(products, catalog.tags, salesRank(catalog.sales, 'product'));
   const shown = filterMenu(products, groups, filter);
@@ -103,8 +91,8 @@ export function MenuBoard({
     </div>
   );
 
-  const list = board && point && (
-    <div role="tabpanel" data-testid="menu-panel" data-point={point.id} className="overflow-hidden rounded-2xl border border-line bg-white">
+  const list = (
+    <div role="tabpanel" data-testid="menu-panel" data-menu={menuId} className="overflow-hidden rounded-2xl border border-line bg-white">
       <ListHeader testId="menu-list-title" title={shown.price === null ? groupName : `${groupName} · ${priceChipLabel(shown.price)}`} count={`${shown.products.length} món`} />
       {shown.products.map((p, i) => (
         <Fragment key={p.id}>
@@ -151,7 +139,7 @@ export function MenuBoard({
     <section data-testid="menu-board" className="flex flex-col gap-3">
       <AreaTitle title="Thực đơn" count={`${products.length} món`} right={markingToggle} />
 
-      {board && point && marking?.active && (
+      {marking?.active && (
         <p data-testid="soldout-banner" role="status" className="flex items-center gap-2 rounded-xl border border-warning-line bg-warning-soft px-3.5 py-3 text-sm font-medium leading-[18px] text-warning-strong">
           <Ban aria-hidden className="h-[18px] w-[18px] shrink-0" />
           <span>

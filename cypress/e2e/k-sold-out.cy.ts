@@ -1,24 +1,24 @@
 import { SEED } from '../../tests/support/seed-ids';
 
-// K. Hết món (SPEC 4.8), chạy thật với Supabase: báo hết theo điểm bán, khóa món / topping trên giao diện,
+// K. Hết món (SPEC 4.8), chạy thật với Supabase: báo hết theo quầy, khóa món / topping trên giao diện,
 // máy khác cùng quầy báo hết thì máy này thấy ngay (live_pulse), nhật ký "Hết món", không báo Telegram.
 
 const tid = (id: string) => `[data-testid=${id}]`;
 const P = SEED.products;
 const T = SEED.toppings;
-const xoiA = SEED.points.xoiA;
+const quayA = SEED.tablets.A;
 
 describe('K. Hết món', () => {
   beforeEach(() => {
     cy.resetAll();
   });
 
-  it('báo hết món + topping ở Xôi A ⇒ khóa món, topping; máy khác báo hết ⇒ thấy ngay; bán lại; nhật ký có, Telegram không', () => {
+  it('báo hết món + topping ở quầy A ⇒ khóa món, topping; máy khác báo hết ⇒ thấy ngay; bán lại; nhật ký có, Telegram không', () => {
     cy.activateTablet('A');
     cy.openShift('Lan');
     cy.waitLive();
     cy.newOrder();
-    cy.get(tid('menu-panel')).should('have.attr', 'data-point', xoiA);
+    cy.get(tid('menu-panel')).should('have.attr', 'data-menu', SEED.menus.xoi);
 
     // Chế độ đánh dấu: bấm món / topping = báo hết, không thêm vào giỏ
     cy.get(tid('soldout-toggle')).click();
@@ -31,20 +31,16 @@ describe('K. Hết món', () => {
     cy.get(tid('soldout-toggle')).click(); // Xong
     cy.get(tid('soldout-banner')).should('not.exist');
 
-    // Món hết: không bấm được, nhãn "Hết"; topping hết không chọn được trong bảng topping
+    // Món hết: không bấm được, nhãn "Hết"
     cy.get(tid(`menu-product-${P.xoiGa}`)).should('be.disabled');
     cy.get(tid(`menu-product-${P.xoiGa}-soldout`)).should('have.text', 'Hết');
-    cy.get(tid(`menu-product-${P.xoiXeo}`)).click();
-    cy.get(tid(`topping-option-${T.trung}`)).should('be.disabled').and('contain.text', 'Hết');
-    cy.get(tid(`topping-option-${T.cha}`)).should('be.enabled');
-    cy.get(tid('topping-cancel')).click();
 
-    // Server ghi theo điểm bán: quầy B (Xôi B, cùng menu) vẫn bán
-    cy.task('db:soldOutToday', 'A').should('deep.equal', [`${xoiA}:product:${P.xoiGa}`, `${xoiA}:topping:${T.trung}`].sort());
+    // Server ghi theo quầy: quầy B (cùng menu Xôi) vẫn bán
+    cy.task('db:soldOutToday', 'A').should('deep.equal', [`${quayA}:product:${P.xoiGa}`, `${quayA}:topping:${T.trung}`].sort());
     cy.task('db:soldOutToday', 'B').should('deep.equal', []);
 
     // Máy khác cùng quầy báo hết xôi xéo ⇒ máy này khóa ngay, không cần tải lại
-    cy.task('sim:soldOut', { tablet: 'A', point: 'xoiA', kind: 'product', item: 'xoiXeo', soldOut: true });
+    cy.task('sim:soldOut', { tablet: 'A', kind: 'product', item: 'xoiXeo', soldOut: true });
     cy.get(tid(`menu-product-${P.xoiXeo}`), { timeout: 10_000 }).should('be.disabled');
 
     // Bán lại xôi gà: món mở lại, trứng vẫn hết
@@ -53,7 +49,7 @@ describe('K. Hết món', () => {
     cy.get(tid(`menu-product-${P.xoiGa}`)).should('not.have.attr', 'data-sold-out');
     cy.get(tid('soldout-toggle')).click();
     cy.get(tid(`menu-product-${P.xoiGa}`)).should('be.enabled');
-    cy.task('db:soldOutToday', 'A').should('deep.equal', [`${xoiA}:product:${P.xoiXeo}`, `${xoiA}:topping:${T.trung}`].sort());
+    cy.task('db:soldOutToday', 'A').should('deep.equal', [`${quayA}:product:${P.xoiXeo}`, `${quayA}:topping:${T.trung}`].sort());
 
     // Tải lại app: vẫn đúng (đọc lại từ server)
     cy.reload();
