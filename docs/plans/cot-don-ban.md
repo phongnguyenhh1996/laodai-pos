@@ -21,7 +21,7 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 
 ### Tablet (≥ 768px)
 
-- [ ] **Bỏ sidebar 240px. Thêm thanh tab trên cùng**, gồm:
+- [x] **Bỏ sidebar 240px. Thêm thanh tab trên cùng**, gồm:
   - tên quầy, nhân viên, ca đang mở;
   - các tab Bán hàng / Thu nợ / Chi tiền / Đóng ca;
   - Chế độ chủ, máy in, trạng thái kết nối.
@@ -155,9 +155,9 @@ Thứ tự deploy: **migration trước, frontend sau**. Frontend cũ không đ�
 
 ## Ticket 3 — Thanh tab trên cùng thay sidebar (tablet) — cửa hai chiều
 
-- [ ] [TabletHome.tsx](../../src/tablet/TabletHome.tsx): sidebar ⇒ thanh trên cùng. Giữ `data-testid` của các mục menu.
-- [ ] Các màn Thu nợ / Chi tiền / Đóng ca chạy đúng dưới thanh mới. Màn thanh toán vẫn toàn màn hình.
-- [ ] Sửa test và Cypress đang dựa vào sidebar.
+- [x] [TabletHome.tsx](../../src/tablet/TabletHome.tsx): sidebar ⇒ thanh trên cùng. Giữ `data-testid` của các mục menu.
+- [x] Các màn Thu nợ / Chi tiền / Đóng ca chạy đúng dưới thanh mới. Màn thanh toán vẫn toàn màn hình.
+- [x] Sửa test và Cypress đang dựa vào sidebar.
 
 ## Ticket 4 — Cột đơn + bàn bên trái, chip điện thoại — cửa hai chiều
 

@@ -21,7 +21,7 @@ export function SalesScreen() {
   /** Giỏ dựng lại mỗi lần đổi đơn; thực đơn vẫn cuộn đúng chỗ cũ. */
   const menuScroll = useRef<MenuScroll | null>(null);
 
-  // Luật rời đơn của giỏ đang mở; menu (sidebar / ☰) cũng gọi qua đây trước khi sang màn khác.
+  // Luật rời đơn của giỏ đang mở; menu (thanh tab / ☰) cũng gọi qua đây trước khi sang màn khác.
   const leaveRef = useRef<LeaveGuard | null>(null);
   const navGuard = useContext(LeaveGuardContext);
   useEffect(() => {

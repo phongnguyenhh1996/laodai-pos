@@ -26,7 +26,7 @@ export function useTablet(): TabletCtx {
 
 /**
  * Rời đơn đang sửa trong giỏ (mục 4.2): gọi `go` khi được rời (đã tự lưu, đã bấm "Bỏ thay đổi", hoặc không có gì để giữ).
- * Màn Bán hàng đặt hàm này; menu (sidebar / ☰) gọi trước khi sang màn khác.
+ * Màn Bán hàng đặt hàm này; menu (thanh tab / ☰) gọi trước khi sang màn khác.
  */
 export type LeaveGuard = (go: () => void) => void;
 

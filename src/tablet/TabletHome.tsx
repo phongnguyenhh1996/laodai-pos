@@ -10,7 +10,7 @@ import { Splash } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { SheetHandle, iconBtn } from '@/app/kit';
 import { hhmm } from '@/domain/time';
-import type { Activation, TabletShift } from '@/pos';
+import type { Activation, ConnState, TabletShift } from '@/pos';
 import { CloseShiftScreen } from './CloseShiftScreen';
 import { DebtScreen } from './DebtScreen';
 import { ExpenseScreen } from './ExpenseScreen';
@@ -26,11 +26,11 @@ import { LeaveGuardContext, TabletContext, useLeave, type LeaveGuard, type Table
  * Mọi thao tác ghi thẳng lên server; mất kết nối thì không lưu được (báo rõ trên màn hình).
  *
  * Khung theo Figma "Makaryo":
- * - Tablet (md+): sidebar trắng bên trái (tên quầy, ca đang mở, menu Bán hàng / Thu nợ / Chi tiền / Đóng ca, chế độ chủ, kết nối).
- *   Màn Bán hàng có sidebar; chỉ màn thanh toán chiếm trọn màn hình.
+ * - Tablet (md+): thanh tab trắng trên cùng (Figma CD1): tên quầy, tab Bán hàng / Thu nợ / Chi tiền / Đóng ca, ca đang mở, kết nối, máy in, chế độ chủ.
+ *   Mọi màn đều nằm dưới thanh này; chỉ màn thanh toán chiếm trọn màn hình.
  * - Điện thoại: chỉ màn Bán hàng có header một dòng, menu phụ (Thu nợ · Chi tiền · Đóng ca · Chế độ chủ) trong nút ☰; màn khác tự có header riêng.
  * Trạng thái máy in là icon nhỏ cạnh chỉ báo kết nối; sự kiện một lần (đã thu, in lỗi…) là toast.
- * Mỗi phần tử có data-testid chỉ có một bản trong DOM, đổi vị trí theo cỡ màn bằng CSS.
+ * Tablet và điện thoại dựng header riêng (chọn bằng `useIsTablet`), nên mỗi data-testid chỉ có một bản trong DOM.
  */
 export function TabletHome({ activation }: { activation: Activation }) {
   const snap = useSyncExternalStore(tabletStore.subscribe, tabletStore.getSnapshot);
@@ -54,7 +54,7 @@ export function TabletHome({ activation }: { activation: Activation }) {
   );
 
   const onQueue = pathname === '/';
-  /** Thanh toán: toàn màn hình, không sidebar. */
+  /** Thanh toán: toàn màn hình, không có thanh trên. */
   const fullScreen = pathname.startsWith('/order');
   const shift = ctx?.shift ?? null;
   /** Điện thoại có ca: Chế độ chủ nằm trong ☰ (thay thanh đáy cũ). */
@@ -64,72 +64,46 @@ export function TabletHome({ activation }: { activation: Activation }) {
   return (
     <LeaveGuardContext.Provider value={leaveGuard}>
       <ToastHost extra={<PrintErrorToast canReprint={(id) => !!orders?.some((o) => o.id === id)} />}>
-        <div data-testid="tablet-home" className="flex h-full flex-col bg-canvas md:flex-row">
-          <aside
-            className={`${onQueue || !ctx ? 'flex' : 'hidden'} ${fullScreen ? 'md:hidden' : 'md:flex'} shrink-0 items-center gap-2 border-b border-line bg-white px-4 py-2.5 md:w-60 md:flex-col md:items-stretch md:gap-5 md:overflow-y-auto md:border-b-0 md:border-r md:px-4 md:pb-4 md:pt-5`}
-          >
-            <div className="order-1 flex min-w-0 items-center gap-2.5 md:order-none">
-              <span aria-hidden className="icon-tile h-9 w-9 bg-brand text-white md:h-10 md:w-10 md:rounded-xl">
-                <Store className="h-[18px] w-[18px] md:h-[22px] md:w-[22px]" />
-              </span>
-              <h1 className="min-w-0 truncate text-[17px] font-bold leading-[22px] text-[#111] md:text-[19px] md:leading-6" data-testid="tablet-name">
-                {tabletName}
-              </h1>
-            </div>
-
-            {shift && (
-              <div
-                data-testid="shift-staff"
-                className="order-2 flex min-w-0 shrink items-center rounded-md bg-[#ffeee7] px-2 py-[3px] text-xs font-semibold leading-[15px] text-[#c2380a] md:order-none md:flex-col md:items-stretch md:gap-2 md:rounded-[14px] md:border md:border-line md:bg-white md:p-3 md:text-sm md:font-medium md:text-[#111]"
-              >
-                <span className="hidden text-xs font-normal leading-[15px] text-[#888] md:block">Ca đang mở</span>
-                {/* Điện thoại (Figma BHP1): huy hiệu tên nhân viên bo 6 cạnh tên quầy. */}
-                <span className="flex min-w-0 items-center gap-1 md:gap-2.5">
-                  <UserRound aria-hidden className="h-3 w-3 shrink-0 md:hidden" />
-                  {/* Tablet: avatar chữ cái đầu tên (Figma BH1). */}
-                  <span aria-hidden className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ffeee7] text-[15px] font-bold text-[#c2380a] md:flex">
-                    {initial(shift.staff_name)}
+        <div data-testid="tablet-home" className="flex h-full flex-col bg-canvas">
+          {fullScreen ? null : isTablet ? (
+            <TopBar tabletName={tabletName} shift={shift} conn={snap.conn} printer={!!ctx} />
+          ) : (
+            (onQueue || !ctx) && (
+              <header className="flex shrink-0 items-center gap-2 border-b border-line bg-white px-4 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span aria-hidden className="icon-tile h-9 w-9 bg-brand text-white">
+                    <Store className="h-[18px] w-[18px]" />
                   </span>
-                  <span className="flex min-w-0 flex-col md:gap-px">
-                    <span className="truncate md:text-[15px] md:font-bold md:leading-[19px]">
+                  <h1 className="min-w-0 truncate text-[17px] font-bold leading-[22px] text-[#111]" data-testid="tablet-name" title={`v${APP_VERSION.split('-')[0]}`}>
+                    {tabletName}
+                  </h1>
+                </div>
+                {/* Figma BHP1: huy hiệu tên nhân viên bo 6 cạnh tên quầy. */}
+                {shift && (
+                  <span
+                    data-testid="shift-staff"
+                    className="flex min-w-0 shrink items-center gap-1 rounded-md bg-[#ffeee7] px-2 py-[3px] text-xs font-semibold leading-[15px] text-[#c2380a]"
+                  >
+                    <UserRound aria-hidden className="h-3 w-3 shrink-0" />
+                    <span className="truncate">
                       <span className="sr-only">Ca của </span>
                       {shift.staff_name}
                     </span>
-                    <span className="hidden truncate text-xs font-normal leading-[15px] text-[#888] md:block">từ {hhmm(shift.opened_at)}</span>
                   </span>
+                )}
+                <span className="ml-auto">
+                  <ConnectionBadge state={snap.conn} />
                 </span>
-              </div>
-            )}
-
-            {shift && isTablet && <SideNav />}
-
-            <div className="hidden flex-1 md:block" />
-
-            {!phoneMenu && (
-              <GuardedLink
-                to="/owner"
-                className="btn btn-secondary order-4 min-h-[44px] min-w-[44px] shrink-0 px-2.5 md:order-none md:min-h-[50px] md:w-full md:justify-start md:gap-2.5 md:rounded-xl md:px-2.5 md:py-2 md:text-sm md:font-medium md:text-[#6d6d6d] md:shadow-none"
-                data-testid="open-owner-mode"
-                aria-label="Chế độ chủ"
-              >
-                <KeyRound aria-hidden className="h-5 w-5 md:hidden" />
-                <span aria-hidden className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#f1f1f1] text-[#6d6d6d] md:flex">
-                  <KeyRound className="h-4 w-4" />
-                </span>
-                <span className="hidden md:inline">Chế độ chủ</span>
-              </GuardedLink>
-            )}
-
-            <div className="order-3 ml-auto flex items-center gap-2 md:order-none md:-mt-2 md:ml-0">
-              <ConnectionBadge state={snap.conn} />
-              <span className="hidden text-xs leading-[15px] text-[#888] md:inline" data-testid="app-version" title="Phiên bản app">
-                v{APP_VERSION.split('-')[0]}
-              </span>
-            </div>
-
-            {ctx && !isTablet && <PrinterButton className="order-4" />}
-            {phoneMenu && <PhoneMenu shift={shift} tabletName={tabletName} />}
-          </aside>
+                {!phoneMenu && (
+                  <GuardedLink to="/owner" className="btn btn-secondary min-h-[44px] min-w-[44px] shrink-0 px-2.5" data-testid="open-owner-mode" aria-label="Chế độ chủ">
+                    <KeyRound aria-hidden className="h-5 w-5" />
+                  </GuardedLink>
+                )}
+                {ctx && <PrinterButton />}
+                {phoneMenu && <PhoneMenu shift={shift} tabletName={tabletName} />}
+              </header>
+            )
+          )}
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {ctx && snap.conn === 'offline' && (
@@ -163,10 +137,10 @@ export function TabletHome({ activation }: { activation: Activation }) {
   );
 }
 
-/** Chữ cái đầu tên nhân viên (avatar sidebar tablet). */
+/** Chữ cái đầu tên nhân viên (avatar trên thanh tab tablet, bảng ☰ điện thoại). */
 const initial = (name: string) => name.trim().charAt(0).toLocaleUpperCase('vi') || '?';
 
-/** Các mục menu bán hàng (sidebar tablet, bảng ☰ điện thoại). */
+/** Các mục menu bán hàng (thanh tab tablet, bảng ☰ điện thoại). */
 const NAV: ReadonlyArray<{ to: string; icon: LucideIcon; label: string; testId: string; end?: boolean }> = [
   { to: '/', icon: ShoppingBag, label: 'Bán hàng', testId: 'nav-sales', end: true },
   { to: '/debt', icon: HandCoins, label: 'Thu nợ', testId: 'open-debt' },
@@ -201,17 +175,82 @@ function GuardedLink({ to, className, children, ...rest }: { to: string; classNa
   );
 }
 
-/** Menu chính trong sidebar tablet (dòng menu Makaryo: đang mở = nền cam, chữ trắng). */
-function SideNav() {
+/**
+ * Thanh tab trên cùng của tablet (Figma CD1, thay sidebar cũ): logo + tên quầy, các tab Bán hàng / Thu nợ / Chi tiền / Đóng ca
+ * (chỉ khi có ca), bên phải là ca đang mở, kết nối, máy in, Chế độ chủ. Màn thanh toán không có thanh này.
+ */
+function TopBar({ tabletName, shift, conn, printer }: { tabletName: string; shift: TabletShift | null; conn: ConnState; printer: boolean }) {
   return (
-    <nav aria-label="Menu bán hàng" className="flex flex-col gap-1">
-      {NAV.map((n) => (
-        <NavItem key={n.to} {...n} />
-      ))}
-    </nav>
+    <header className="flex h-16 shrink-0 items-center gap-2 border-b border-line bg-white px-4">
+      <span aria-hidden className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-brand text-white">
+        <Store className="h-5 w-5" />
+      </span>
+      <h1 className="ml-1 min-w-0 max-w-[180px] truncate text-[17px] font-bold leading-[22px] text-[#111]" data-testid="tablet-name" title={`v${APP_VERSION.split('-')[0]}`}>
+        {tabletName}
+      </h1>
+
+      {shift && (
+        <nav aria-label="Menu bán hàng" className="ml-6 flex shrink-0 items-center gap-1 rounded-[13px] bg-[#f1f1f1] p-1">
+          {NAV.map((n) => (
+            <TopTab key={n.to} {...n} />
+          ))}
+        </nav>
+      )}
+
+      <div className="ml-auto flex min-w-0 items-center">
+        {shift && (
+          <span data-testid="shift-staff" className="mr-3.5 flex min-w-0 items-center gap-2" title={`Ca của ${shift.staff_name}`}>
+            <span aria-hidden className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-[#ffeee7] text-[13px] font-bold text-[#c2380a]">
+              {initial(shift.staff_name)}
+            </span>
+            <span className="truncate text-[13px] font-medium leading-4 text-[#111]">
+              <span className="sr-only">Ca của </span>
+              {shift.staff_name} · từ {hhmm(shift.opened_at)}
+            </span>
+          </span>
+        )}
+        <ConnectionBadge state={conn} />
+        {printer && <PrinterButton className="ml-2.5" />}
+        <GuardedLink
+          to="/owner"
+          className="btn btn-secondary ml-2 min-h-[40px] shrink-0 gap-2 rounded-xl px-3.5 py-0 text-sm font-medium text-[#111] shadow-none"
+          data-testid="open-owner-mode"
+          aria-label="Chế độ chủ"
+        >
+          <KeyRound aria-hidden className="h-[18px] w-[18px]" />
+          Chế độ chủ
+        </GuardedLink>
+      </div>
+    </header>
   );
 }
 
+/** Một tab của thanh trên (tab đang mở: nền cam, chữ trắng; còn lại chữ xám trên nền xám của khay). */
+function TopTab({ to, end, icon: Icon, testId, label }: (typeof NAV)[number]) {
+  const onClick = useGuardedClick(to);
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      data-testid={testId}
+      onClick={onClick}
+      className={({ isActive }) =>
+        `flex h-9 items-center gap-2 rounded-[10px] px-4 text-sm leading-[18px] transition-colors duration-fast ${
+          isActive ? 'bg-brand font-semibold text-white hover:bg-brand-strong' : 'font-medium text-[#6d6d6d] hover:bg-white/70'
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <Icon aria-hidden className={`h-[18px] w-[18px] shrink-0 ${isActive ? 'text-white' : 'text-[#9a9a9a]'}`} />
+          {label}
+        </>
+      )}
+    </NavLink>
+  );
+}
+
+/** Một dòng trong bảng ☰ của điện thoại (Figma BHP9): ô icon 36 xám + mũi tên. */
 function NavItem({ to, end, icon: Icon, testId, label, onNavigate }: (typeof NAV)[number] & { onNavigate?: () => void }) {
   const onClick = useGuardedClick(to, onNavigate);
   return (
@@ -220,25 +259,13 @@ function NavItem({ to, end, icon: Icon, testId, label, onNavigate }: (typeof NAV
       end={end}
       data-testid={testId}
       onClick={onClick}
-      className={({ isActive }) =>
-        `flex min-h-[62px] items-center gap-3 rounded-[14px] border border-line bg-white px-[15px] text-[15px] font-semibold leading-[19px] text-[#111] hover:bg-[#f8f8f8] md:min-h-[44px] md:rounded-xl md:border-0 md:px-3.5 ${
-          isActive ? 'md:bg-brand md:text-white md:hover:bg-brand-strong' : 'md:bg-transparent md:font-medium md:text-[#6d6d6d] md:hover:bg-[#f8f8f8]'
-        }`
-      }
+      className="flex min-h-[62px] items-center gap-3 rounded-[14px] border border-line bg-white px-[15px] text-[15px] font-semibold leading-[19px] text-[#111] hover:bg-[#f8f8f8]"
     >
-      {({ isActive }) => (
-        <>
-          {/* Điện thoại (menu ☰, Figma BHP9): ô icon 36 xám + mũi tên; tablet (sidebar, Figma BH1): icon trần 20. */}
-          <span
-            aria-hidden
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#f1f1f1] text-[#6d6d6d] md:h-5 md:w-5 md:rounded-none md:bg-transparent ${isActive ? 'md:text-white' : 'md:text-[#9a9a9a]'}`}
-          >
-            <Icon className="h-[18px] w-[18px] md:h-5 md:w-5" />
-          </span>
-          <span className="min-w-0 flex-1 truncate">{label}</span>
-          <ChevronRight aria-hidden className="h-[18px] w-[18px] shrink-0 text-[#9a9a9a] md:hidden" />
-        </>
-      )}
+      <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#f1f1f1] text-[#6d6d6d]">
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <ChevronRight aria-hidden className="h-[18px] w-[18px] shrink-0 text-[#9a9a9a]" />
     </NavLink>
   );
 }
@@ -252,7 +279,7 @@ function PhoneMenu({ shift, tabletName }: { shift: TabletShift; tabletName: stri
   const close = () => setOpen(false);
   return (
     <>
-      <button type="button" className={iconBtn('order-5 h-10 w-10')} aria-label="Menu" aria-expanded={open} onClick={() => setOpen(true)} data-testid="open-menu">
+      <button type="button" className={iconBtn('h-10 w-10')} aria-label="Menu" aria-expanded={open} onClick={() => setOpen(true)} data-testid="open-menu">
         <MenuIcon aria-hidden className="h-[18px] w-[18px]" />
       </button>
       {open && (

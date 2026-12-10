@@ -8,7 +8,6 @@ import { useNow } from '@/app/useLive';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { AreaTitle, Badge, Segmented, TONE, type Tone } from '@/app/kit';
 import { useTablet } from './parts';
-import { PrinterButton } from './PrinterStatus';
 import { ENTER_MS, EXIT_MS, canAnimate, playEnter, playExit, useFlip } from './useQueueMotion';
 
 const DEFAULT_WAIT = { wait_yellow_min: 5, wait_red_min: 10 };
@@ -176,17 +175,8 @@ export function QueueStrip({
   return (
     <section data-testid="queue-screen" aria-label="Hàng đợi" onClick={onDeselect} className="flex min-w-0 shrink-0 flex-col gap-2.5 py-3 pl-4 md:gap-3 md:px-5 md:pb-1 md:pt-4">
       {isTablet ? (
-        // Tablet (Figma BH1): tiêu đề + số đơn bên trái; lọc + máy in bên phải (điện thoại: máy in trên header).
-        <AreaTitle
-          title="Đơn đang mở"
-          count={`${counts.all} đơn`}
-          right={
-            <div className="flex shrink-0 items-center gap-2">
-              {filters}
-              <PrinterButton />
-            </div>
-          }
-        />
+        // Tablet (Figma BH1): tiêu đề + số đơn bên trái; lọc bên phải (máy in nằm trên thanh tab trên cùng).
+        <AreaTitle title="Đơn đang mở" count={`${counts.all} đơn`} right={filters} />
       ) : (
         <div className="flex overflow-x-auto">{filters}</div>
       )}
