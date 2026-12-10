@@ -57,7 +57,7 @@ Dựng đúng như `buildRequest` / `toOrder` trong `demo/voice-order/index.html
 
 | Trường hợp | Xử lý | Đọc to |
 |---|---|---|
-| `goi_k` từ **0,3** đến dưới **0,5** | Bỏ dòng đó, lưu các dòng còn lại | "Không rõ món X" |
+| `goi_k` từ **0,3** đến dưới **0,5** | Bỏ dòng đó, lưu các dòng còn lại | — (không đọc) |
 | Không ra được món nào | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
 | Món / topping đang **hết món** | Bỏ dòng đó (topping hết thì bỏ topping), lưu phần còn lại | "Đã hết món X" |
 | Không nói loại đơn | Loại đơn mặc định của quầy | — |

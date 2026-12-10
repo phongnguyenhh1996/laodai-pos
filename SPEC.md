@@ -251,7 +251,7 @@ Chốt ngày 2026-12-10 (ADR 0011). Kế hoạch: [`docs/plans/goi-mon-giong-noi
 
 | Trường hợp | Xử lý | Đọc to |
 |---|---|---|
-| Một món không chắc (xác suất "có gọi" từ 0,3 đến dưới 0,5) | Bỏ dòng đó, lưu các dòng còn lại | "Không rõ món X" |
+| Một món không chắc (xác suất "có gọi" từ 0,3 đến dưới 0,5) | Bỏ dòng đó, lưu các dòng còn lại | — (không đọc) |
 | Gọi cùng một món hai lần với topping khác nhau | Gộp thành một dòng (một món một dòng); nhân viên sửa tay | — |
 | Không ra được món nào | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
 | Món / topping đang **hết món** | Bỏ dòng đó (topping hết thì chỉ bỏ topping), lưu phần còn lại | "Đã hết món X" |

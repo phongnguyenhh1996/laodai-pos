@@ -7,7 +7,7 @@
 export const MAX_QTY = 10;
 /** `goi_k` ≥ ngưỡng ⇒ khách gọi món đó. */
 export const ITEM_YES = 0.5;
-/** `goi_k` từ ngưỡng này đến dưới `ITEM_YES` ⇒ không rõ: bỏ dòng, báo "Không rõ món X". Dưới ⇒ không gọi. */
+/** `goi_k` từ ngưỡng này đến dưới `ITEM_YES` ⇒ không rõ: bỏ dòng (tablet không đọc). Dưới ⇒ không gọi. */
 export const ITEM_UNSURE = 0.3;
 /** Topping lấy khi `noul` ≥ ngưỡng. */
 export const TOPPING_NOUL_MIN = 0.5;
