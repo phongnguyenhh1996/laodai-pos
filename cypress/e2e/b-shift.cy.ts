@@ -149,7 +149,7 @@ describe('B. Ca', () => {
     cy.openPay();
     cy.get(tid('cash-quick-50000')).click();
     cy.get(tid('pay-confirm')).click();
-    cy.get(tid('queue-empty')).should('be.visible');
+    cy.get('[data-order-id]').should('not.exist'); // hàng đợi không còn đơn
     cy.waitLive();
 
     cy.task<DbShift[]>('db:shifts', 'A').then(([lan, mai]) => {

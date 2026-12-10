@@ -66,7 +66,7 @@ describe('E. Kịch bản gian lận', () => {
       cy.get('[data-testid^=queue-card-]').click();
       cy.get(tid('order-delete')).click();
       cy.get(tid('delete-reason-customer_left')).click();
-      cy.get(tid('queue-empty')).should('be.visible');
+      cy.get('[data-order-id]').should('not.exist'); // hàng đợi không còn đơn
       cy.waitLive();
 
       // Telegram ngay khi xóa: nội dung đơn + trạng thái lúc xóa + link mở thẳng chi tiết đơn

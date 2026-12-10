@@ -177,7 +177,7 @@ describe('C. Bán hàng', () => {
     productOrder('xoiXeo', 'hai');
     productOrder('xoiGa', 'ba');
     cy.task('db:ageOrders', { một: 2, hai: 1, ba: 0 });
-    cards('serve').first().find('[data-testid^=queue-wait-]').should('have.text', '2′');
+    cards('serve').first().should('have.attr', 'data-wait', '2'); // tablet: ô không hiện đồng hồ, phút chờ nằm ở data-wait
     cy.then(() => cy.clock(Date.now(), ['Date'])); // giờ lúc lệnh chạy (không phải lúc xếp lệnh)
     // (giờ = t0 + 2 phút)
     cards('serve').should('have.length', 3);
@@ -190,7 +190,7 @@ describe('C. Bán hàng', () => {
     cards('serve').should(($c) => expect([...$c].map((c) => c.dataset.color)).to.deep.eq(['yellow', 'normal', 'normal']));
     cy.tick(5 * 60_000); // t0 + 10
     cards('serve').should(($c) => expect([...$c].map((c) => c.dataset.color)).to.deep.eq(['red', 'yellow', 'yellow']));
-    cards('serve').first().find('[data-testid^=queue-wait-]').should('have.text', '10′');
+    cards('serve').first().should('have.attr', 'data-wait', '10');
 
     // Chọn đơn "một", Đã ra món trong giỏ ⇒ xuống nhóm Chờ thanh toán (sau các đơn chờ ra món), hết màu chờ; giỏ về đơn mới
     cards('serve').first().click().should('have.attr', 'aria-pressed', 'true');
@@ -200,16 +200,11 @@ describe('C. Bán hàng', () => {
     cards('pay').should('have.length', 1).first().should('have.attr', 'data-color', 'none').find('[data-testid^=queue-label-]').should('have.text', 'một');
     cards().should(($c) => expect([...$c].map((c) => c.dataset.group)).to.deep.eq(['serve', 'serve', 'pay']));
 
-    // Chip lọc kèm số đếm: mỗi chip chỉ hiện nhóm của nó, mỗi nhóm cũ nhất trước
-    cy.get(tid('queue-count-all')).should('have.text', '3');
-    cy.get(tid('queue-count-serve')).should('have.text', '2');
-    cy.get(tid('queue-count-pay')).should('have.text', '1');
-    cy.get(tid('queue-filter-serve')).click();
-    cards().should(($c) => expect([...$c].map((c) => c.querySelector('[data-testid^=queue-label-]')?.textContent)).to.deep.eq(['hai', 'ba']));
-    cy.get(tid('queue-filter-pay')).click();
-    cards().should(($c) => expect([...$c].map((c) => c.querySelector('[data-testid^=queue-label-]')?.textContent)).to.deep.eq(['một']));
-    cy.get(tid('queue-filter-all')).click();
-    cards().should('have.length', 3);
+    // Cột đơn: số đơn theo mục (cả 3 đơn là Mang về)
+    cy.get(tid('queue-count-takeaway')).should('have.text', '3');
+    cy.get(tid('queue-count-dinein')).should('have.text', '0');
+    cy.get(tid('queue-count-delivery')).should('have.text', '0');
+    cards().should(($c) => expect([...$c].map((c) => c.querySelector('[data-testid^=queue-label-]')?.textContent)).to.deep.eq(['hai', 'ba', 'một']));
     cy.clock().invoke('restore');
 
     cy.waitLive();
@@ -265,7 +260,7 @@ describe('C. Bán hàng', () => {
       cy.get(tid(`queue-card-${id}`)).click();
       cy.openPay('transfer');
       cy.get(tid('pay-transfer-confirm')).click();
-      cy.get(tid('queue-empty')).should('be.visible');
+      cy.get('[data-order-id]').should('not.exist'); // hàng đợi không còn đơn
       cy.get(tid(`queue-card-${id}`)).should('not.exist');
 
       // Vào thẳng đường dẫn của đơn đã thanh toán (cũ và mới): chỉ về màn Bán hàng với đơn mới trống
@@ -389,7 +384,7 @@ describe('C. Bán hàng', () => {
 
     cy.createOrderAndDeselect();
     cy.newOrder();
-    cards().first().find('[data-testid^=queue-ship-fee-]').should('have.text', '+15k ship');
+    cards().should('have.length', 1);
 
     cy.waitLive();
     serverOrders().then((os) => {
@@ -475,7 +470,7 @@ describe('C. Bán hàng', () => {
     cy.get(tid('ship-sheet-done')).click();
     cy.createOrderAndDeselect();
     cy.newOrder();
-    cards().should('have.length', 1).and('contain.text', 'Ship ngoài · trả 10k');
+    cards().should('have.length', 1).and('contain.text', 'Ship');
     cards().should(($c) => expect($c[0].getBoundingClientRect().right).to.be.at.most(360));
     // Dải thẻ (cuộn ngang theo thiết kế) không rộng hơn màn khi chỉ có một thẻ; cả trang không cuộn ngang.
     cy.get(tid('queue-cards')).should(($r) => expect($r[0].scrollWidth, 'dải thẻ').to.be.at.most($r[0].clientWidth));
@@ -507,12 +502,16 @@ describe('C. Bán hàng', () => {
           cy.newOrder();
           cy.location('search').should('eq', '');
 
-          // Vùng trống của dải (góc dưới bên phải, sau các thẻ) ⇒ bỏ chọn; bấm chip chỉ lọc
+          // Vùng trống của dải / cột (góc dưới bên phải, sau các thẻ) ⇒ bỏ chọn; bấm chip (điện thoại) chỉ lọc
           card().click().should('have.attr', 'aria-pressed', 'true');
-          cy.get(tid('queue-filter-serve')).click();
-          card().should('have.attr', 'aria-pressed', 'true');
-          cy.get(tid('queue-filter-all')).click();
-          cy.get(tid('queue-screen')).click('bottomRight');
+          if (vp.w < 768) {
+            cy.get(tid('queue-filter-takeaway')).click();
+            card().should('have.attr', 'aria-pressed', 'true');
+            cy.get(tid('queue-filter-all')).click();
+          }
+          // Tablet: vùng trống cuối cột "Bàn & đơn" (cách mép vài px: góc thẻ bo tròn).
+          if (vp.w < 768) cy.get(tid('queue-screen')).click('bottomRight');
+          else cy.get(tid('queue-cards')).then(($c) => cy.wrap($c).click($c[0].clientWidth - 12, $c[0].clientHeight - 12));
           card().should('have.attr', 'aria-pressed', 'false');
           cy.newOrder();
 
@@ -613,7 +612,7 @@ describe('C. Bán hàng', () => {
       cy.get(tid('pay-debt-confirm')).click();
       cy.get(tid('toast')).should('contain.text', 'Đã ghi nợ 25.000 – Tú');
       cy.newOrder();
-      cy.get(tid('queue-empty')).should('be.visible');
+      cy.get('[data-order-id]').should('not.exist'); // hàng đợi không còn đơn
 
       cy.waitLive();
       serverOrders().then((os) => {

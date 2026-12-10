@@ -343,7 +343,6 @@ describe('tạo đơn & thanh toán', () => {
     await createOrder();
     const [o] = server.openOrders();
     expect(o).toMatchObject({ ship_fee: 5_000, total: 20_000 });
-    expect(tid(`queue-ship-fee-${o.id}`)).toHaveTextContent('+5k ship');
 
     click(`queue-card-${o.id}`);
     expect(await screen.findByTestId('order-ship-summary-mode')).toHaveTextContent('Quán ship · phí 5k');
@@ -425,7 +424,7 @@ describe('tạo đơn & thanh toán', () => {
     await createOrder();
     const create = server.ops.find((op) => op.kind === 'create_order')!;
     expect(create.payload).toMatchObject({ order: { ship_mode: 'external', ship_payout: 10_000, ship_fee: 5_000, total: 20_000 } });
-    expect(tid(`queue-ship-external-${create.entity_id}`)).toHaveTextContent('Ship ngoài · trả 10k');
+    expect(tid(`queue-dine-${create.entity_id}`)).toHaveTextContent('Ship');
   });
 
   it('mặc định theo ca: đơn ship thứ hai lấy Shipper ngoài + phụ thu + trả shipper của đơn ship gần nhất (kể cả đã thanh toán); đổi sang Mang về ⇒ shop / 0', async () => {
@@ -671,6 +670,76 @@ describe('đổi đơn: thực đơn không nháy', () => {
 });
 
 describe('hàng đợi', () => {
+  describe('cột "Bàn & đơn" (tablet)', () => {
+    const TABLES = ['1', '2', '3'].map((name, i) => ({ id: `t${name}`, tablet_profile_id: 'tab-a', name, sort: i + 1, active: true }));
+    let restore: () => void;
+    beforeEach(() => {
+      useFakeServer({ ...CATALOG, tables: TABLES });
+      restore = asTablet();
+    });
+    afterEach(() => restore());
+
+    it('3 mục kèm số đơn; mục rỗng ghi "Chưa có đơn"; Tại chỗ luôn có lưới bàn', async () => {
+      await startShift();
+      for (const kind of ['takeaway', 'dinein', 'delivery']) expect(tid(`queue-section-${kind}`)).toBeInTheDocument();
+      expect(tid('queue-count-takeaway')).toHaveTextContent('0');
+      expect(tid('queue-section-empty-takeaway')).toHaveTextContent('Chưa có đơn');
+      expect(screen.queryByTestId('queue-section-empty-dinein')).toBeNull();
+      expect(['1', '2', '3'].map((n) => tid(`table-cell-${n}`).dataset.group)).toEqual(['empty', 'empty', 'empty']);
+      expect(tid('table-cell-1')).toHaveTextContent('trống');
+
+      addProduct(XOI_GA.id);
+      await createOrder();
+      const [o] = server.openOrders();
+      expect(tid('queue-count-takeaway')).toHaveTextContent('1');
+      expect(tid(`queue-card-${o.id}`)).toHaveTextContent(`${o.code}1 · 25k`);
+    });
+
+    it('bấm ô bàn trống ⇒ đơn mới Tại chỗ ở bàn đó; tạo xong ô bàn có đơn; bấm lại ô ⇒ bỏ chọn', async () => {
+      await startShift();
+      click('table-cell-2');
+      expect(tid('table-cell-2')).toHaveAttribute('aria-pressed', 'true');
+      expect(tid('order-dine-dinein')).toHaveAttribute('aria-pressed', 'true');
+      expect(tid('order-table')).toHaveTextContent('Bàn 2');
+      // bấm lại ô trống đang chọn ⇒ về đơn mới thường (Mang về theo quầy)
+      click('table-cell-2');
+      expect(tid('table-cell-2')).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.queryByTestId('order-table')).toBeNull();
+
+      click('table-cell-2');
+      addProduct(XOI_GA.id);
+      click('order-save');
+      await waitFor(() => expect(server.openOrders()).toHaveLength(1));
+      const [o] = server.openOrders();
+      expect(o).toMatchObject({ dine_type: 'dinein', table_no: '2' });
+      await waitFor(() => expect(tid('table-cell-2')).toHaveAttribute('data-group', 'serve'));
+      expect(tid('table-cell-2')).toHaveAttribute('data-order-id', o.id);
+      expect(tid('table-cell-2')).toHaveAttribute('aria-pressed', 'true'); // đơn vừa tạo là đơn đang chọn
+      expect(tid('queue-count-dinein')).toHaveTextContent('1');
+
+      click('table-cell-2'); // bấm lại ô đang chọn ⇒ bỏ chọn
+      await cartIsNew();
+      click('table-cell-2'); // ô có đơn ⇒ mở đơn đó
+      expect(await screen.findByTestId('order-code')).toHaveTextContent(o.code);
+      click('order-deselect');
+      await cartIsNew();
+    });
+
+    it('thu gọn mục: thanh xám kèm tóm tắt, máy nhớ sau khi tải lại', async () => {
+      await startShift();
+      addProduct(XOI_GA.id);
+      await createOrder();
+      click('queue-section-toggle-takeaway');
+      expect(tid('queue-section-takeaway')).toHaveAttribute('data-open', 'false');
+      expect(tid('queue-summary-takeaway')).toHaveTextContent('1 đơn · 1 chờ ra món');
+      expect(cards()).toHaveLength(0);
+      expect(JSON.parse(localStorage.getItem('laodai.queue.collapsed')!)).toEqual(['takeaway']);
+      click('queue-section-toggle-takeaway');
+      expect(cards()).toHaveLength(1);
+      expect(JSON.parse(localStorage.getItem('laodai.queue.collapsed')!)).toEqual([]);
+    });
+  });
+
   it('C14/C15: 3 đơn, cũ nhất ở trên; vàng ≥ 5 phút, đỏ ≥ 10 phút; Đã ra món ⇒ xuống nhóm Chờ thanh toán; chip lọc', async () => {
     const t0 = Date.parse('2026-11-18T00:00:00.000Z');
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
@@ -687,8 +756,9 @@ describe('hàng đợi', () => {
     const serveCards = () => cards().filter((c) => c.dataset.group === 'serve');
     expect(serveCards().map((c) => within(c).getByTestId(/^queue-label-/).textContent)).toEqual(['một', 'hai', 'ba']);
     expect(tid('queue-count-all')).toHaveTextContent('3');
-    expect(tid('queue-count-serve')).toHaveTextContent('3');
-    expect(tid('queue-count-pay')).toHaveTextContent('0');
+    expect(tid('queue-count-takeaway')).toHaveTextContent('3');
+    expect(tid('queue-count-dinein')).toHaveTextContent('0');
+    expect(tid('queue-count-delivery')).toHaveTextContent('0');
     for (const c of serveCards()) expect(within(c).getByTestId(/^queue-code-/).textContent).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ][0-9]{2}$/);
     expect(serveCards().map((c) => c.dataset.color)).toEqual(['normal', 'normal', 'normal']);
 
@@ -713,9 +783,12 @@ describe('hàng đợi', () => {
     expect(cards().map((c) => c.dataset.group)).toEqual(['serve', 'serve', 'pay']);
     expect(server.order(firstId)?.served_at).not.toBeNull();
 
-    // Chip lọc: Chờ thanh toán chỉ còn đơn đã ra món
-    click('queue-filter-pay');
-    expect(cards().map((c) => c.dataset.testid)).toEqual([`queue-card-${firstId}`]);
+    // Chip lọc theo loại đơn: Mang về giữ thứ tự (chờ ra món trước); Tại chỗ không có đơn
+    click('queue-filter-takeaway');
+    expect(cards().map((c) => c.dataset.group)).toEqual(['serve', 'serve', 'pay']);
+    click('queue-filter-dinein');
+    expect(cards()).toHaveLength(0);
+    expect(tid('queue-empty')).toBeInTheDocument();
     click('queue-filter-all');
 
     // Thanh toán đơn hai ⇒ thẻ rời hàng đợi
@@ -743,7 +816,7 @@ describe('hàng đợi', () => {
 
     click(`queue-card-${o.id}`);
     await waitFor(() => expect(selected()).toBe(true));
-    click('queue-filter-serve'); // bấm chip chỉ lọc
+    click('queue-filter-takeaway'); // bấm chip chỉ lọc
     expect(selected()).toBe(true);
     addProduct(XOI_XEO.id); // bấm thực đơn: vẫn sửa đơn đó
     expect(selected()).toBe(true);

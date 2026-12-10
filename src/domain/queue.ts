@@ -1,4 +1,5 @@
-import type { Order, Settings } from './types';
+import { DINE_LABELS, type DineType, type DiningTable, type Order, type Settings } from './types';
+import { sortCatalog } from './catalog';
 import { minutesBetween } from './time';
 
 export type WaitColor = 'none' | 'normal' | 'yellow' | 'red';
@@ -54,20 +55,68 @@ export function buildQueue(
   return { serve: serveCards, pay: payCards };
 }
 
-/** Chip lọc của hàng đợi trên màn Bán hàng. */
-export type QueueFilter = 'all' | QueueGroup;
+/** Mục của cột đơn (tablet) / chip lọc (điện thoại): theo loại đơn, thứ tự hiển thị. */
+export const QUEUE_SECTIONS: readonly DineType[] = ['takeaway', 'dinein', 'delivery'];
 
-/**
- * Thẻ hiện trong dải đơn theo chip đang chọn: "Tất cả" ⇒ chờ ra món trước, chờ thanh toán sau
- * (mỗi nhóm cũ nhất trước); chip nhóm ⇒ chỉ nhóm đó.
- */
-export function queueStrip<T>(serve: T[], pay: T[], filter: QueueFilter): T[] {
-  if (filter === 'serve') return serve;
-  if (filter === 'pay') return pay;
-  return [...serve, ...pay];
+/** Chip lọc của dải đơn trên điện thoại: Tất cả / Mang về / Tại chỗ / Ship. */
+export type QueueFilter = 'all' | DineType;
+
+/** Toàn bộ hàng đợi theo thứ tự hiển thị: chờ ra món trước, chờ thanh toán sau, mỗi nhóm cũ nhất trước. */
+export function queueCards(view: QueueView): QueueCard[] {
+  return [...view.serve, ...view.pay];
 }
 
-/** Số đơn trên mỗi chip lọc. */
+/**
+ * Thẻ thuộc một chip / mục, giữ nguyên thứ tự đưa vào. Nhận cả thẻ mở rộng (vd. thẻ đang rời hàng đợi của UI).
+ */
+export function filterQueue<T extends QueueCard>(cards: readonly T[], filter: QueueFilter): T[] {
+  return filter === 'all' ? [...cards] : cards.filter((c) => c.order.dine_type === filter);
+}
+
+/** Số đơn trên mỗi chip / mục. */
 export function queueCounts(view: QueueView): Record<QueueFilter, number> {
-  return { all: view.serve.length + view.pay.length, serve: view.serve.length, pay: view.pay.length };
+  const all = queueCards(view);
+  const counts: Record<QueueFilter, number> = { all: all.length, takeaway: 0, dinein: 0, delivery: 0 };
+  for (const c of all) counts[c.order.dine_type] += 1;
+  return counts;
+}
+
+/** Tóm tắt của mục đang thu gọn: "3 đơn · 2 chờ ra món" (không có đơn chờ ra món ⇒ chỉ "3 đơn"). */
+export function sectionSummary(cards: readonly QueueCard[]): string {
+  const serve = cards.filter((c) => c.group === 'serve').length;
+  return serve > 0 ? `${cards.length} đơn · ${serve} chờ ra món` : `${cards.length} đơn`;
+}
+
+/** Ô bàn của cột đơn: bàn + đơn đang mở ở bàn đó (null = bàn trống). */
+export interface TableCell<T extends QueueCard = QueueCard> {
+  table: DiningTable;
+  card: T | null;
+}
+
+/**
+ * Lưới bàn của mục Tại chỗ (ADR 0010): bàn đang dùng theo thứ tự chủ đặt, ghép đơn theo **tên** (`table_no` ↔ `tables.name`).
+ * Một bàn có nhiều đơn ⇒ ô lấy đơn cũ nhất. Đơn Tại chỗ không khớp ô nào (không bàn, bàn đã đổi tên / ẩn, đơn thứ hai cùng bàn)
+ * nằm ở `extra`, giữ thứ tự đưa vào, để vẫn mở được.
+ */
+export function tableCells<T extends QueueCard>(tables: readonly DiningTable[], cards: readonly T[]): { cells: TableCell<T>[]; extra: T[] } {
+  const used = new Set<T>();
+  const cells = sortCatalog(tables.filter((t) => t.active)).map((table): TableCell<T> => {
+    const matches = cards.filter((c) => c.order.dine_type === 'dinein' && !used.has(c) && tableName(c.order) === table.name);
+    const card = matches.reduce<T | null>((a, c) => (!a || byCreated(c.order, a.order) < 0 ? c : a), null);
+    if (card) used.add(card);
+    return { table, card };
+  });
+  return { cells, extra: cards.filter((c) => c.order.dine_type === 'dinein' && !used.has(c)) };
+}
+
+function tableName(o: Pick<Order, 'table_no'>): string | null {
+  return o.table_no?.trim() || null;
+}
+
+/** Nhãn của thẻ đơn trên điện thoại / phiếu: "Bàn 3 · nhãn", "Bàn 3", "nhãn", hoặc tên loại đơn. */
+export function orderTag(o: Pick<Order, 'table_no' | 'label' | 'dine_type'>): string {
+  const table = o.dine_type === 'dinein' ? tableName(o) : null;
+  const label = o.label?.trim() || null;
+  if (table) return label ? `Bàn ${table} · ${label}` : `Bàn ${table}`;
+  return label ?? DINE_LABELS[o.dine_type];
 }

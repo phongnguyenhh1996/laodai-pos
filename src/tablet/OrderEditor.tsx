@@ -4,6 +4,7 @@ import { v7 as uuidv7 } from 'uuid';
 import {
   addProduct,
   draftChanged,
+  draftTable,
   draftProblem,
   draftShip,
   draftTotal,
@@ -99,8 +100,11 @@ export function OrderEditor({
   onClose,
   hideCard,
   menuScroll,
+  newTable = null,
 }: {
   orderId: string | null;
+  /** Đơn mới tạo từ ô bàn trống: Tại chỗ, gán sẵn bàn này. */
+  newTable?: string | null;
   /** Màn Bán hàng gọi trước khi đổi đơn đang chọn / sang màn khác (luật rời đơn). */
   leaveRef: MutableRefObject<LeaveGuard | null>;
   /** Lưu / ra món / thanh toán / xóa xong, hoặc đơn biến mất ⇒ về đơn mới trống. */
@@ -171,6 +175,7 @@ export function OrderEditor({
     const fields = {
       dine_type: x.dine_type,
       label: x.label,
+      table_no: draftTable(x),
       address: x.address,
       customer: x.customer,
       ship_fee: x.ship_fee,
@@ -256,7 +261,7 @@ export function OrderEditor({
       }
       adopt(remote);
     } else if (!draft && catalog) {
-      setDraft(newDraft(catalog.profile, pos.cachedShipDefaults()));
+      setDraft(newDraft(catalog.profile, pos.cachedShipDefaults(), newTable));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId, !!catalog]);
@@ -298,7 +303,7 @@ export function OrderEditor({
       const o = orders.find((x) => x.id === orderId);
       return o ? draftOf(o, null) : null;
     }
-    return catalog ? newDraft(catalog.profile, pos.cachedShipDefaults()) : null;
+    return catalog ? newDraft(catalog.profile, pos.cachedShipDefaults(), newTable) : null;
   }
 
   function adopt(o: Order) {
@@ -312,6 +317,7 @@ export function OrderEditor({
       dine_type: o.dine_type,
       dine_type_touched: true,
       label: o.label ?? '',
+      table_no: o.table_no,
       address: o.address ?? '',
       customer: customerOf(o, currentCustomer),
       ship_fee: o.ship_fee ?? 0,
@@ -350,7 +356,7 @@ export function OrderEditor({
     if (m && m.menu === menuId) el.scrollTop = m.top;
   });
 
-  const cell = 'min-h-0 md:col-start-1 md:row-start-2';
+  const cell = 'min-h-0 md:col-start-2 md:row-span-2 md:row-start-1';
   if (!catalog)
     return (
       <div className={cell}>
@@ -714,7 +720,7 @@ export function OrderEditor({
         onScroll={(e) => {
           if (menuScroll) menuScroll.current = { menu: menuId, top: e.currentTarget.scrollTop };
         }}
-        className={`${sheetFull ? 'hidden' : 'flex'} row-start-2 min-h-0 flex-col gap-3 overflow-y-auto px-4 py-3 md:col-start-1 md:flex md:p-5`}
+        className={`${sheetFull ? 'hidden' : 'flex'} row-start-2 min-h-0 flex-col gap-3 overflow-y-auto px-4 py-3 md:col-start-2 md:row-span-2 md:row-start-1 md:flex md:p-5`}
       >
         {swapLine && (
           <div
@@ -752,7 +758,7 @@ export function OrderEditor({
 
       <aside
         data-testid="cart"
-        className={`${sheetFull ? 'row-span-2 row-start-2' : 'row-start-3 max-h-[78vh]'} relative flex min-w-0 flex-col gap-2.5 rounded-t-3xl bg-white px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-2 shadow-raised md:col-start-2 md:row-span-2 md:row-start-1 md:max-h-none md:min-h-0 md:gap-0 md:rounded-none md:border-l md:border-line md:p-0 md:shadow-none`}
+        className={`${sheetFull ? 'row-span-2 row-start-2' : 'row-start-3 max-h-[78vh]'} relative flex min-w-0 flex-col gap-2.5 rounded-t-3xl bg-white px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-2 shadow-raised md:col-start-3 md:row-span-2 md:row-start-1 md:max-h-none md:min-h-0 md:gap-0 md:rounded-none md:border-l md:border-line md:p-0 md:shadow-none`}
       >
         <SheetHandle className="md:hidden" />
         {/* Đầu giỏ. Tablet (Figma BH1 / BH3): ô icon, "Đơn mới" / "Đơn #mã" + trạng thái lưu, in lại phiếu bếp, ✕ bỏ chọn.
@@ -816,9 +822,9 @@ export function OrderEditor({
               <span className="text-xs leading-[15px] text-[#888]">{empty ? 'Chưa có món' : 'Chưa lưu'}</span>
             </span>
           )}
-          {saved && (
+          {(saved || newTable) && (
             <span className="flex shrink-0 items-center gap-2">
-              <ReprintKitchenButton orderId={saved.id} code={saved.code} testId="order-reprint" className="h-9 w-9 md:h-10 md:w-10" />
+              {saved && <ReprintKitchenButton orderId={saved.id} code={saved.code} testId="order-reprint" className="h-9 w-9 md:h-10 md:w-10" />}
               <button
                 type="button"
                 className={iconBtn('h-9 w-9 md:h-10 md:w-10')}
@@ -857,6 +863,14 @@ export function OrderEditor({
                 {dineSegment}
                 {/* Mọi thông tin ship gom vào một dòng tóm tắt, bấm mở Bảng giao hàng (Figma GB1–GB3 / GBP1–GBP3). */}
                 {isShip && <ShipSummary draft={d} onOpen={() => setShipOpen(true)} />}
+                {/* Bàn của đơn Tại chỗ (chỉ xem; chọn / đổi bàn trong giỏ ở ticket 5). */}
+                {draftTable(d) && (
+                  <span className={`${cartOpen ? 'flex' : 'hidden'} shrink-0 md:flex`}>
+                    <Badge tone="orange" icon={UtensilsCrossed} testId="order-table">
+                      Bàn {draftTable(d)}
+                    </Badge>
+                  </span>
+                )}
                 <span className={`${cartOpen ? 'contents' : 'hidden'} md:contents`}>{labelField}</span>
               </div>
               {cartLines}

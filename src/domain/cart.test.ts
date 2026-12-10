@@ -5,6 +5,7 @@ import {
   addLine,
   addProduct,
   draftChanged,
+  draftTable,
   draftProblem,
   draftShip,
   setShipMode,
@@ -188,6 +189,21 @@ describe('cart', () => {
     expect(draftChanged({ ...d, items: [] }, saved)).toBe(true);
     expect(draftChanged({ ...d, items: [{ ...items[0], id: 'khac' }] }, saved)).toBe(true);
     expect(draftChanged({ ...d, items: [{ ...items[0], toppings_snap: [] }] }, saved)).toBe(true);
+  });
+
+  it('bàn: đơn mới từ ô bàn là Tại chỗ ở bàn đó; bàn chỉ gửi khi Tại chỗ; đổi bàn ⇒ có thay đổi', () => {
+    const d = newDraft(XOI_A, null, '3');
+    expect(d).toMatchObject({ dine_type: 'dinein', dine_type_touched: true, table_no: '3' });
+    expect(withDefaultDineType(d, XOI_A).dine_type).toBe('dinein'); // mặc định của quầy không ghi đè
+    expect(newDraft(XOI_A).table_no).toBeNull();
+    expect(draftTable(d)).toBe('3');
+    expect(draftTable({ dine_type: 'dinein', table_no: '  ' })).toBeNull();
+    expect(draftTable({ dine_type: 'takeaway', table_no: '3' })).toBeNull();
+    const saved = { dine_type: 'dinein' as DineType, label: null, address: null, items: [], table_no: '3' };
+    expect(draftChanged(d, saved)).toBe(false);
+    expect(draftChanged({ ...d, table_no: '4' }, saved)).toBe(true);
+    const { table_no: _, ...noTable } = d;
+    expect(draftChanged(noTable, saved)).toBe(false); // bản nháp không mang bàn ⇒ không xét bàn
   });
 
   it('đơn ship: địa chỉ không bắt buộc; địa chỉ chỉ tính khi là đơn ship', () => {

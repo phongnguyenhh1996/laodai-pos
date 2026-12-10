@@ -20,6 +20,8 @@ export interface CartDraft {
   /** Nhân viên đã tự bấm Tại chỗ / Mang về ⇒ chủ đổi loại đơn mặc định của quầy không ghi đè lựa chọn đó. */
   dine_type_touched: boolean;
   label: string;
+  /** Tên bàn (`orders.table_no`, ADR 0010): chỉ gửi đi khi đơn Tại chỗ. Thiếu = chưa có bàn. */
+  table_no?: string | null;
   /** Địa chỉ giao: chỉ dùng (và bắt buộc) khi đơn ship. */
   address: string;
   /** Khách đơn ship (tùy chọn): chọn khách ⇒ điền sẵn địa chỉ giao gần nhất của khách. */
@@ -39,13 +41,15 @@ export class CartError extends Error {}
 
 /**
  * Đơn mới. `ship` = mặc định theo ca (đơn ship gần nhất của ca); chưa có ⇒ Quán ship, chưa chọn phí.
+ * `table` = bấm ô bàn trống ⇒ đơn Tại chỗ gán sẵn bàn đó (không theo loại đơn mặc định của quầy nữa).
  */
-export function newDraft(profile: Pick<TabletProfile, 'default_dine_type'>, ship: ShipDefaults | null = null): CartDraft {
+export function newDraft(profile: Pick<TabletProfile, 'default_dine_type'>, ship: ShipDefaults | null = null, table: string | null = null): CartDraft {
   return withShipDefaults(
     {
-      dine_type: profile.default_dine_type,
-      dine_type_touched: false,
+      dine_type: table ? 'dinein' : profile.default_dine_type,
+      dine_type_touched: !!table,
       label: '',
+      table_no: table,
       address: '',
       customer: null,
       ship_fee: 0,
@@ -255,13 +259,19 @@ export function itemsSummary(items: ReadonlyArray<Pick<OrderItem, 'qty' | 'name_
   return items.map(lineSummary).join(' · ');
 }
 
+/** Bàn gửi đi: chỉ đơn Tại chỗ, bỏ khoảng trắng, rỗng ⇒ null. */
+export function draftTable(draft: Pick<CartDraft, 'dine_type' | 'table_no'>): string | null {
+  return draft.dine_type === 'dinein' ? draft.table_no?.trim().slice(0, MAX_LEN.table_no) || null : null;
+}
+
 /** Bản nháp khác với đơn đã lưu ⇒ cần ghi `update_order`. */
 export function draftChanged(
   draft: Pick<CartDraft, 'dine_type' | 'label' | 'address' | 'items'> &
-    Partial<Pick<CartDraft, 'customer' | 'ship_fee' | 'ship_mode' | 'ship_payout'>>,
+    Partial<Pick<CartDraft, 'customer' | 'ship_fee' | 'ship_mode' | 'ship_payout' | 'table_no'>>,
   saved: {
     dine_type: DineType;
     label: string | null;
+    table_no?: string | null;
     address: string | null;
     customer_id?: string | null;
     ship_fee?: Money;
@@ -278,6 +288,7 @@ export function draftChanged(
   if (ship.ship_payout !== (saved.ship_payout ?? 0)) return true;
   if ((draft.dine_type === 'delivery' ? draft.customer?.id ?? null : null) !== (saved.customer_id ?? null)) return true;
   if ((draft.label.trim().slice(0, MAX_LEN.label) || null) !== (saved.label ?? null)) return true;
+  if (draft.table_no !== undefined && draftTable(draft) !== (saved.table_no ?? null)) return true;
   if (draft.items.length !== saved.items.length) return true;
   return draft.items.some((it, i) => {
     const s = saved.items[i];

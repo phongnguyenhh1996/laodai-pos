@@ -27,17 +27,17 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
   - Chế độ chủ, máy in, trạng thái kết nối.
 
   Màn thanh toán vẫn chiếm trọn màn hình như cũ.
-- [ ] **Cột đơn bên trái** (giao diện y như ZP1–ZP6, chủ chốt 10/12):
+- [x] **Cột đơn bên trái** (giao diện y như ZP1–ZP6, chủ chốt 10/12):
   - thẻ trắng "Bàn & đơn" rộng 268px, cách mép 12px trên nền xám, cuộn dọc riêng, đứng trước cột nhóm món;
   - đầu thẻ: tiêu đề "Bàn & đơn" + chú thích màu Trống / Chờ ra món / Chờ thanh toán;
   - bỏ dải ngang "Đơn đang mở" và bộ lọc Tất cả / Chờ ra món / Chờ thanh toán;
   - thực đơn hẹp lại cho vừa (giỏ giữ nguyên 380px).
-- [ ] **Ba mục xếp chồng**, mỗi mục có tiêu đề kèm số **đơn**: **Mang về (N)**, **Tại chỗ (N)**, **Đơn ship (N)**.
+- [x] **Ba mục xếp chồng**, mỗi mục có tiêu đề kèm số **đơn**: **Mang về (N)**, **Tại chỗ (N)**, **Đơn ship (N)**.
   - Bấm tiêu đề để thu gọn / mở ra. Mục nào đang thu gọn thì máy nhớ (localStorage).
   - Mục thu gọn là thanh xám (như "Tầng 2" của ZP): tên mục bên trái, tóm tắt bên phải ("3 đơn · 2 chờ ra món").
   - Mục rỗng vẫn hiện tiêu đề "(0)" kèm một dòng xám "Chưa có đơn". Tại chỗ thì luôn hiện lưới bàn.
   - Trong mỗi mục: đơn chờ ra món trước, đơn chờ thanh toán sau, đơn cũ nhất lên trước (giống `buildQueue` hiện giờ).
-- [ ] **Ô** (một kiểu cho cả 3 mục): lưới 4 cột, ô 56×52, góc bo 10.
+- [x] **Ô** (một kiểu cho cả 3 mục): lưới 4 cột, ô 56×52, góc bo 10.
   - Dòng trên: tên bàn (Tại chỗ) hoặc mã đơn không có `#` (Mang về, Ship: `S05`, `M2T`). Dòng dưới: "số món · tổng rút gọn" (`2 · 59k`); ô trống ghi "trống".
 
   | Trạng thái | Nền | Chữ |
@@ -49,15 +49,15 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 
   - **Không** có đồng hồ chờ, nhãn, badge ship trên ô. Không có nút lọc / nút "+" như ZP.
   - Hiệu ứng vào / ra / "Đã thanh toán" của thẻ cũ áp cho ô.
-- [ ] **Bấm ô bàn**:
+- [x] **Bấm ô bàn**:
   - ô có đơn ⇒ mở đơn đó trong giỏ;
   - ô trống ⇒ giỏ thành đơn mới, Tại chỗ, gán sẵn bàn đó;
   - bấm lại ô đang chọn, hoặc ✕ trong giỏ ⇒ bỏ chọn.
-- [ ] Giữ nguyên các hành vi còn lại của hàng đợi: chọn / bỏ chọn đơn, cuộn để đơn đang chọn luôn nằm trong tầm nhìn, ẩn thẻ của đơn đang thu tiền ngay.
+- [x] Giữ nguyên các hành vi còn lại của hàng đợi: chọn / bỏ chọn đơn, cuộn để đơn đang chọn luôn nằm trong tầm nhìn, ẩn thẻ của đơn đang thu tiền ngay.
 
 ### Điện thoại
 
-- [ ] Giữ dải thẻ cuộn ngang. Chip lọc đổi thành **Tất cả / Mang về / Tại chỗ / Ship**, kèm số đếm. Không có lưới bàn.
+- [x] Giữ dải thẻ cuộn ngang. Chip lọc đổi thành **Tất cả / Mang về / Tại chỗ / Ship**, kèm số đếm. Không có lưới bàn.
 
 ### Bàn
 
@@ -161,18 +161,25 @@ Thứ tự deploy: **migration trước, frontend sau**. Frontend cũ không đ�
 
 ## Ticket 4 — Cột đơn + bàn bên trái, chip điện thoại — cửa hai chiều
 
-- [ ] Phần domain thuần (`src/domain/queue.ts`):
+- [x] Phần domain thuần (`src/domain/queue.ts`):
   - chia đơn theo loại (Mang về / Tại chỗ / Ship), giữ thứ tự cũ;
   - ghép đơn vào ô bàn theo tên (`table_no` ↔ `tables.name`);
   - chip lọc loại đơn cho điện thoại.
 
   Có unit test.
-- [ ] [QueueStrip.tsx](../../src/tablet/QueueStrip.tsx) / [SalesScreen.tsx](../../src/tablet/SalesScreen.tsx):
+- [x] [QueueStrip.tsx](../../src/tablet/QueueStrip.tsx) / [SalesScreen.tsx](../../src/tablet/SalesScreen.tsx):
   - tablet: thẻ "Bàn & đơn" 268px, 3 mục thu gọn được (localStorage), ô 56×52 cho cả bàn và đơn Mang về / Ship;
   - điện thoại: chip mới.
-- [ ] Bấm ô bàn trống ⇒ mở giỏ đơn mới với bàn đó.
-- [ ] Giữ `data-testid` `queue-*` cũ khi còn nghĩa. Thêm id cho mục (`queue-section-*`) và ô bàn (`table-cell-*`).
-- [ ] Sửa `TabletFlow.test.tsx`, Cypress `c-sales` và các spec dùng `queue-filter-*`.
+- [x] Bấm ô bàn trống ⇒ mở giỏ đơn mới với bàn đó.
+- [x] Giữ `data-testid` `queue-*` cũ khi còn nghĩa. Thêm id cho mục (`queue-section-*`) và ô bàn (`table-cell-*`).
+- [x] Sửa `TabletFlow.test.tsx`, Cypress `c-sales` và các spec dùng `queue-filter-*`.
+
+Ghi chú khi làm (10/12):
+
+- Đơn Tại chỗ không khớp ô bàn nào (không bàn, bàn đã đổi tên / ẩn, đơn thứ hai cùng bàn) hiện thành ô đơn (mã đơn) sau lưới bàn, để vẫn mở được.
+- Giỏ chỉ **hiện** "Bàn X" (chưa đổi được); nút chọn bàn, tự gán bàn, chặn khi thiếu bàn là ticket 5.
+- Ô không có đồng hồ chờ: phút chờ nằm ở `data-wait` cho test. Mã đơn ở ô bàn và nhãn chỉ có cho trình đọc màn hình.
+- Thẻ điện thoại bỏ huy hiệu ship ẩn (`queue-ship-*`), chỉ còn icon xe như trước.
 
 ## Ticket 5 — Bàn trong giỏ — cửa hai chiều
 
