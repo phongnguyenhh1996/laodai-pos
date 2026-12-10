@@ -50,6 +50,14 @@
         "--strictPort"
       ],
       "port": 5176
+    },
+    {
+      "name": "voice-order-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "demo/voice-order/server.mjs"
+      ],
+      "port": 5199
     }
   ]
 }

@@ -2,13 +2,17 @@
 // Luồng bán hàng trên tablet: mở ca → màn Bán hàng (dải đơn + thực đơn + giỏ): tạo / sửa / xóa đơn → ra món → thanh toán trong giỏ → đóng ca.
 // Chạy với server giả trong bộ nhớ (FakeServer): kiểm tra những thao tác server nhận, những gì hiện ra,
 // và nhiều máy cùng hồ sơ tablet thấy cùng một ca + hàng đợi (realtime).
+import { StrictMode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { App } from '@/app/App';
 import { CHA, COMBO_XOI_FULL, COM_GA, TRUNG, XOI_GA, XOI_MENU, XOI_XEO } from '@/domain/fixtures';
-import { dayTime } from '@/domain/time';
+import { businessDate, dayTime } from '@/domain/time';
+import { VOICE_FAILED, type VoiceOrderResult } from '@/domain/voiceOrder';
+import { setVoice, supabaseVoiceApi } from '@/lib/voice';
 import { Pos, TabletStore } from '@/pos';
+import { FakeVoice, VoiceError } from '@/voice/voice';
 import { CATALOG, activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
 
 const tid = (id: string) => screen.getByTestId(id);
@@ -1509,5 +1513,159 @@ describe('mất kết nối', () => {
     server.offline = false;
     click('load-retry');
     expect(await screen.findByTestId('open-shift-screen')).toBeInTheDocument();
+  });
+});
+
+describe('gọi món bằng giọng nói (mục 4.12)', () => {
+  let mic: FakeVoice;
+  let understand: ReturnType<typeof vi.fn<(audio: Blob) => Promise<VoiceOrderResult>>>;
+  let restoreTablet: () => void;
+  const heard = (r: Partial<VoiceOrderResult>): VoiceOrderResult => ({ text: '…', lines: [], dropped: [], dine_type: null, table: null, ...r });
+
+  beforeEach(() => {
+    restoreTablet = asTablet();
+    mic = new FakeVoice();
+    understand = vi.fn<(audio: Blob) => Promise<VoiceOrderResult>>();
+    setVoice({ device: mic, api: { understand } });
+  });
+  afterEach(() => {
+    setVoice({ device: null, api: supabaseVoiceApi });
+    restoreTablet();
+  });
+
+  /** Nhấn giữ nút mic, mic nghe thấy tiếng, rồi thả. */
+  async function speakOrder() {
+    fireEvent.pointerDown(tid('voice-mic'));
+    await waitFor(() => expect(mic.recording).toBe(true));
+    act(() => mic.emitLevel(9000));
+    expect(tid('voice-level')).toHaveAttribute('data-count', '1');
+    fireEvent.pointerUp(tid('voice-mic'));
+  }
+
+  it('StrictMode (bản dev): nút vẫn đổi sang "Đang ghi âm…" khi giữ', async () => {
+    activateDevice();
+    window.history.pushState({}, '', '/');
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    fireEvent.click(await screen.findByTestId('staff-s1'));
+    click('open-shift');
+    fireEvent.pointerDown(await screen.findByTestId('voice-mic'));
+    await waitFor(() => expect(tid('voice-mic')).toHaveAttribute('data-state', 'recording'));
+    expect(tid('voice-panel')).toBeInTheDocument();
+  });
+
+  it('không có plugin giọng nói (PWA / APK cũ) ⇒ không có nút mic', async () => {
+    setVoice({ device: null });
+    await startShift();
+    expect(screen.queryByTestId('voice-mic')).toBeNull();
+  });
+
+  it('giữ – nói – thả ⇒ tạo đơn bằng đường Tạo đơn, giỏ về đơn mới, đọc to + toast', async () => {
+    let answer!: (r: VoiceOrderResult) => void;
+    understand.mockReturnValue(new Promise((res) => (answer = res)));
+    await startShift();
+    await speakOrder();
+    expect(await screen.findByTestId('voice-busy')).toHaveTextContent('Đang hiểu…');
+    expect(tid('order-pay')).toBeDisabled();
+    expect(understand).toHaveBeenCalledWith(expect.any(Blob));
+    answer(
+      heard({
+        lines: [
+          { kind: 'product', id: XOI_GA.id, qty: 2, topping_ids: [TRUNG.id] },
+          { kind: 'product', id: XOI_XEO.id, qty: 1, topping_ids: [] },
+        ],
+      }),
+    );
+
+    await waitFor(() => expect(server.kinds).toEqual(['open_shift', 'create_order']));
+    const [o] = server.openOrders();
+    expect(o).toMatchObject({ status: 'open', dine_type: 'takeaway' });
+    expect(o.items.map((it) => [it.product_id, it.qty, it.toppings_snap.map((t) => t.id)])).toEqual([
+      [XOI_GA.id, 2, [TRUNG.id]],
+      [XOI_XEO.id, 1, []],
+    ]);
+    await cartIsNew();
+    expect(new URLSearchParams(window.location.search).get('order')).toBeNull();
+    const say = 'Đã lưu: 2 Xôi gà thêm Trứng, 1 Xôi xéo, mang về';
+    await waitFor(() => expect(mic.spoken).toEqual([say]));
+    expect(await screen.findByTestId('toast')).toHaveTextContent(say);
+    expect(screen.queryByTestId('voice-panel')).toBeNull();
+  });
+
+  it('món không chắc ⇒ lưu các dòng còn lại, đọc "Không rõ món thứ N"', async () => {
+    understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }], dropped: [{ reason: 'unclear', slot: 2 }] }));
+    await startShift();
+    await speakOrder();
+    await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về. Không rõ món thứ 2']));
+    expect(server.openOrders()).toHaveLength(1);
+    expect(server.openOrders()[0].items).toHaveLength(1);
+  });
+
+  it('món đang hết (máy vừa báo hết) ⇒ bỏ dòng; không còn món nào ⇒ không lưu', async () => {
+    useFakeServer({ ...CATALOG, sold_out: [{ tablet_profile_id: 'tab-a', item_kind: 'product', item_id: XOI_XEO.id, day: businessDate(new Date()), at: '' }] });
+    understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_XEO.id, qty: 1, topping_ids: [] }] }));
+    await startShift();
+    await speakOrder();
+    await waitFor(() => expect(mic.spoken).toEqual([`${VOICE_FAILED}. Đã hết món Xôi xéo`]));
+    expect(server.kinds).toEqual(['open_shift']);
+    expect(await screen.findByTestId('toast')).toHaveAttribute('data-tone', 'error');
+  });
+
+  it('giữ quá ngắn ⇒ báo "Giữ nút lâu hơn khi nói", không gửi, không đọc to', async () => {
+    mic.next = new VoiceError('too-short', 'Giữ nút lâu hơn khi nói');
+    await startShift();
+    fireEvent.pointerDown(tid('voice-mic'));
+    fireEvent.pointerUp(tid('voice-mic'));
+    expect(await screen.findByTestId('voice-too-short')).toHaveTextContent('Giữ nút lâu hơn khi nói');
+    expect(understand).not.toHaveBeenCalled();
+    expect(mic.spoken).toEqual([]);
+    expect(server.kinds).toEqual(['open_shift']);
+  });
+
+  it('lỗi function ⇒ không lưu, đọc câu báo lỗi', async () => {
+    understand.mockRejectedValue(new Error('jev_timeout'));
+    await startShift();
+    await speakOrder();
+    await waitFor(() => expect(mic.spoken).toEqual([VOICE_FAILED]));
+    expect(server.kinds).toEqual(['open_shift']);
+    expect(tid('voice-mic')).toHaveAttribute('data-state', 'idle');
+  });
+
+  it('chờ quá 18 giây ⇒ không lưu, đọc câu báo lỗi', async () => {
+    understand.mockReturnValue(new Promise(() => undefined));
+    await startShift();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await speakOrder();
+    await screen.findByTestId('voice-busy');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(18_000);
+    });
+    await waitFor(() => expect(mic.spoken).toEqual([VOICE_FAILED]));
+    expect(server.kinds).toEqual(['open_shift']);
+  });
+
+  it('chưa cấp quyền mic ⇒ nút "Cấp quyền mic" + dải đỏ', async () => {
+    mic.failStart = new VoiceError('permission', 'Cần quyền mic');
+    await startShift();
+    fireEvent.pointerDown(tid('voice-mic'));
+    expect(await screen.findByTestId('voice-denied')).toHaveTextContent('Chưa cấp quyền micro');
+    expect(tid('voice-mic')).toHaveAttribute('data-state', 'denied');
+    fireEvent.pointerUp(tid('voice-mic'));
+    expect(understand).not.toHaveBeenCalled();
+  });
+
+  it('đang chọn đơn có sẵn ⇒ mic mờ (chỉ icon), giữ không ghi âm', async () => {
+    await startShift();
+    addProduct(XOI_GA.id);
+    click('order-save');
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('order')).toBeTruthy());
+    await waitFor(() => expect(tid('voice-mic')).toHaveAttribute('data-state', 'off'));
+    fireEvent.pointerDown(tid('voice-mic'));
+    fireEvent.pointerUp(tid('voice-mic'));
+    expect(mic.recording).toBe(false);
+    expect(understand).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MutableRefObject } from 'react';
 import { Armchair, ArrowLeftRight, Bike, ChefHat, ChevronDown, ChevronUp, Check, CircleAlert, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { v7 as uuidv7 } from 'uuid';
 import {
@@ -29,7 +29,8 @@ import { firstFreeTable, missingTable, tableChoices, type TableChoice } from '@/
 import { lineTotal, orderTotal } from '@/domain/pricing';
 import { businessDate } from '@/domain/time';
 import { DINE_LABELS, type DeleteReason, type DineType, type Order, type Product } from '@/domain/types';
-import { pos } from '@/lib/pos';
+import { pos, tabletStore } from '@/lib/pos';
+import { VOICE_FAILED, voiceOrderDraft, type VoiceOrderResult } from '@/domain/voiceOrder';
 import { Splash, errorMessage } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { playSound } from '@/app/sound';
@@ -43,6 +44,7 @@ import type { ToastTone } from './Toast';
 import { cartPage, touchedLine } from './cartPages';
 import { CartPay, DebtSheet, type ConfirmPay, type PayMethod, type PayOrder } from './CartPay';
 import type { PaymentInput } from '@/pos';
+import { VoiceMicButton, VoiceNotice, VoicePanel, useVoiceMic, type VoiceSaved } from './VoiceMic';
 
 const DINE_TYPES: ReadonlyArray<{ id: DineType; Icon: typeof ShoppingBag }> = [
   { id: 'dinein', Icon: UtensilsCrossed },
@@ -155,6 +157,10 @@ export function OrderEditor({
   /** Bảng chọn bàn đang mở (tablet: khung ngay dưới nút bàn; điện thoại: sheet). */
   const [tableOpen, setTableOpen] = useState(false);
   const isTablet = useIsTablet();
+  const conn = useSyncExternalStore(tabletStore.subscribe, tabletStore.getSnapshot).conn;
+  /** Gọi món bằng giọng nói (mục 4.12): chỉ tạo đơn mới, cần có mạng. Kết quả đi qua `voiceResult` (bản mới nhất của giỏ). */
+  const voiceResult = useRef<(r: VoiceOrderResult) => Promise<VoiceSaved>>(async () => ({ ok: false, speech: VOICE_FAILED }));
+  const mic = useVoiceMic({ disabled: !!orderId || !!saved || conn === 'offline' || busy, onResult: (r) => voiceResult.current(r) });
   /** Trang giỏ: dòng neo (dòng nằm trên trang đang xem) và chiều cao khung dòng món đo được (null = chưa đo, vd. jsdom ⇒ hiện hết). */
   const [anchor, setAnchor] = useState(0);
   const [linesEl, setLinesEl] = useState<HTMLDivElement | null>(null);
@@ -404,7 +410,7 @@ export function OrderEditor({
   /** Shipper ngoài chưa chọn tiền trả shipper / chưa có món: chưa lưu / ra món / thanh toán được. */
   const problem = draftProblem(d);
   const noPayout = shipProblem(d) === 'bad_ship_payout';
-  const blocked = !!problem || busy;
+  const blocked = !!problem || busy || mic.phase !== 'idle';
   /** Tại chỗ chưa có bàn (hết bàn trống): chặn Tạo đơn / Thanh toán. Luật chỉ ở giỏ, server không kiểm (ADR 0010). */
   const choices = choicesNow();
   // Danh mục chưa có bàn nào (bản lưu trên máy từ trước khi có bảng `tables`) ⇒ không có gì để chọn, không chặn.
@@ -524,6 +530,45 @@ export function OrderEditor({
       setDialog(null);
       done({ toast: { text: `Đã xóa đơn ${saved.code}`, tone: 'info' } });
     });
+
+  /**
+   * Giọng nói (mục 4.12): kết quả `voice-order` ⇒ điền giỏ rồi tạo đơn ngay bằng đúng đường Tạo đơn (vào hàng đợi, tự in phiếu bếp),
+   * lưu xong giỏ về đơn mới. Không ra món / lưu lỗi ⇒ không lưu (lưu lỗi thì giỏ giữ các món vừa điền + báo lỗi như Tạo đơn).
+   */
+  voiceResult.current = async (r) => {
+    const x = draftRef.current;
+    if (!x || savedRef.current || busyRef.current) return { ok: false, speech: VOICE_FAILED };
+    const out = voiceOrderDraft(r, {
+      base: x,
+      menuId,
+      products: cat.products,
+      toppings: cat.toppings,
+      combos: cat.combos,
+      choices: choicesNow(),
+      soldOut,
+      newId: uuidv7,
+    });
+    if (!out.ok) return out;
+    if (draftProblem(out.draft)) return { ok: false, speech: VOICE_FAILED };
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    draftRef.current = out.draft;
+    setDraft(out.draft);
+    jumpTo(x.items, out.draft.items);
+    try {
+      await flush();
+      playSound('created');
+      done();
+      return { ok: true, speech: out.speech };
+    } catch (e) {
+      setError(errorMessage(e));
+      return { ok: false, speech: VOICE_FAILED };
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
 
   /**
    * Luật rời đơn (bỏ chọn, chọn thẻ khác, sang màn khác): đơn đã lưu ⇒ ghi nốt phần đang chờ tự lưu rồi đi, không hỏi.
@@ -923,6 +968,9 @@ export function OrderEditor({
               <span className="text-xs leading-[15px] text-[#888]">{empty ? 'Chưa có món' : 'Chưa lưu'}</span>
             </span>
           )}
+          {mic.available && isTablet && !paying && (
+            <VoiceMicButton mic={mic} disabled={!!orderId || !!saved || conn === 'offline' || busy} offline={conn === 'offline'} compact={!!saved || !!orderId} />
+          )}
           {(saved || newTable) && (
             <span className="flex shrink-0 items-center gap-2">
               {saved && <ReprintKitchenButton orderId={saved.id} code={saved.code} testId="order-reprint" className="h-9 w-9 md:h-10 md:w-10" />}
@@ -959,25 +1007,29 @@ export function OrderEditor({
           <>
             {/* Tablet: loại đơn + nhãn + món cuộn chung, đơn ship (nhiều hàng chọn) không đẩy phần tóm tắt ra khỏi cột (Figma BH7).
                 Điện thoại: `contents`, các phần nằm thẳng trong sheet giỏ; nhãn + dòng món chỉ hiện khi mở rộng. */}
-            <div className="contents md:flex md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto">
-              <div className="contents md:flex md:shrink-0 md:flex-col md:gap-2.5 md:px-4 md:py-3.5">
-                {dineSegment}
-                {/* Mọi thông tin ship gom vào một dòng tóm tắt, bấm mở Bảng giao hàng (Figma GB1–GB3 / GBP1–GBP3). */}
-                {isShip && <ShipSummary draft={d} onOpen={() => setShipOpen(true)} />}
-                {/* Đơn Tại chỗ: nút bàn + nhãn chung một hàng (Figma CD6 / CDP2). Hết bàn trống ⇒ nút đỏ + dòng báo (CD7). */}
-                <span className={`${cartOpen ? 'flex' : 'hidden'} shrink-0 gap-2 md:flex`}>
-                  {d.dine_type === 'dinein' && choices.length > 0 && tableButton}
-                  {labelField}
-                </span>
-                {noTable && (
-                  <span className={`${cartOpen ? 'flex' : 'hidden'} shrink-0 items-center gap-1.5 text-[13px] font-medium leading-4 text-[#b91c1c] md:flex`} data-testid="order-table-missing">
-                    <CircleAlert aria-hidden className="h-3.5 w-3.5" />
-                    Hết bàn trống · chọn bàn để tạo đơn
+            <div className="contents md:relative md:flex md:min-h-0 md:flex-1 md:flex-col">
+              <div className="contents md:flex md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto">
+                <div className="contents md:flex md:shrink-0 md:flex-col md:gap-2.5 md:px-4 md:py-3.5">
+                  {mic.available && isTablet && <VoiceNotice mic={mic} />}
+                  {dineSegment}
+                  {/* Mọi thông tin ship gom vào một dòng tóm tắt, bấm mở Bảng giao hàng (Figma GB1–GB3 / GBP1–GBP3). */}
+                  {isShip && <ShipSummary draft={d} onOpen={() => setShipOpen(true)} />}
+                  {/* Đơn Tại chỗ: nút bàn + nhãn chung một hàng (Figma CD6 / CDP2). Hết bàn trống ⇒ nút đỏ + dòng báo (CD7). */}
+                  <span className={`${cartOpen ? 'flex' : 'hidden'} shrink-0 gap-2 md:flex`}>
+                    {d.dine_type === 'dinein' && choices.length > 0 && tableButton}
+                    {labelField}
                   </span>
-                )}
-                {tableOpen && isTablet && d.dine_type === 'dinein' && tablePanel}
+                  {noTable && (
+                    <span className={`${cartOpen ? 'flex' : 'hidden'} shrink-0 items-center gap-1.5 text-[13px] font-medium leading-4 text-[#b91c1c] md:flex`} data-testid="order-table-missing">
+                      <CircleAlert aria-hidden className="h-3.5 w-3.5" />
+                      Hết bàn trống · chọn bàn để tạo đơn
+                    </span>
+                  )}
+                  {tableOpen && isTablet && d.dine_type === 'dinein' && tablePanel}
+                </div>
+                {cartLines}
               </div>
-              {cartLines}
+              {mic.available && isTablet && <VoicePanel mic={mic} />}
             </div>
             {/* Chân giỏ (Figma GT1–GT3 / GTP1–GTP3): chỉ nút. Tổng nằm trên nút Thanh toán; số món, phí ship, hình thức thanh toán chỉ hiện khi bấm Thanh toán. */}
             <div className="contents md:relative md:flex md:shrink-0 md:flex-col md:gap-2.5 md:border-t md:border-line md:bg-white md:px-4 md:pb-4 md:pt-3">

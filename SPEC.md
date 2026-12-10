@@ -14,10 +14,11 @@ POS cá nhân cho quán nhỏ: sáng 2 điểm bán xôi chạy song song, trưa
 | Dữ liệu trên máy | Không lưu dữ liệu bán hàng trên máy: đọc / ghi thẳng Supabase, cập nhật qua Realtime |
 | Backend | Supabase: Postgres + RLS, Auth, Realtime, Storage (chỉ ảnh món), Edge Functions, `pg_cron` |
 | Thông báo | Telegram bot (Edge Function), đồng thời ghi nhật ký trong app |
+| Gọi món bằng giọng nói | Chuyển giọng thành chữ: **Groq `whisper-large-v3`** (API chuẩn OpenAI, trả phí theo giây âm thanh); hiểu câu: **Jev** của TypeSafe (trả phí theo request). Cả hai chỉ gọi từ Edge Function `voice-order` (mục 4.12, ADR 0011) |
 | Hosting | Cloudflare Pages (free) |
 | Thiết bị | Tablet Android cũ (Chrome 90+), bật **ghim màn hình** |
 
-Chi phí vận hành dự kiến: 0đ/tháng (gói free).
+Chi phí vận hành dự kiến: 0đ/tháng (gói free), cộng phí Groq STT và Jev theo số lần gọi món bằng giọng nói.
 
 ### 1.1 Realtime, server là nguồn sự thật
 - Không có chế độ offline: nhiều máy có thể dùng chung một hồ sơ tablet (vd. hai tablet ở cùng điểm bán) nên ca, hàng đợi, mã đơn phải có **một bản duy nhất trên server** để không xung đột.
@@ -34,6 +35,7 @@ Chi phí vận hành dự kiến: 0đ/tháng (gói free).
   - ⇒ "Nhân viên không thấy doanh thu" được đảm bảo ở **tầng dữ liệu**, không chỉ ẩn giao diện.
 - **Chế độ chủ** (mọi thiết bị): nhập lại mật khẩu chủ, hoặc **mã PIN 6 số của riêng máy đó** (vào bằng mật khẩu trên máy chưa có PIN ⇒ hỏi cài PIN; mỗi máy một PIN, sai 5 lần liền ⇒ PIN máy đó bị xóa, phải nhập mật khẩu; chủ xem / xóa PIN từng máy ở màn "Quầy của máy này") → phiên chủ tạm thời (chỉ trong bộ nhớ, tải lại trang là mất), **tự thoát sau 2 phút** không thao tác, trở lại phiên `tablet`. Mỗi lần vào đều báo Telegram.
 - Nhân viên: **chọn tên**, không PIN.
+- **Secret dịch vụ ngoài** chỉ nằm trong secret của Edge Function (`supabase secrets set`), không bao giờ trong web hay APK: `TELEGRAM_BOT_TOKEN`, `TYPESAFE_API_KEY` (Jev), `STT_API_KEY` (Groq, mục 4.12). Edge Function `voice-order` chỉ nhận phiên vai trò `tablet` có **ca đang mở**, đọc menu theo quầy của phiên (không tin menu tablet gửi lên), file ghi âm ≤ 1 MB, chữ STT trả về cắt còn ≤ 300 ký tự, không lưu file ghi âm. Giới hạn tần suất đặt ở console TypeSafe và Groq (theo tổ chức).
 
 ---
 
@@ -235,6 +237,35 @@ Nhóm chủ tự đặt để lọc thực đơn ở màn bán ("Chiên mắm", 
 
 ---
 
+### 4.12 Gọi món bằng giọng nói
+Chốt ngày 2026-12-10 (ADR 0011). Kế hoạch: [`docs/plans/goi-mon-giong-noi.md`](docs/plans/goi-mon-giong-noi.md). Figma: frame VO1–VO6 trang Tablet.
+- **Chỉ tablet quầy chạy app Android** có plugin giọng nói. Điện thoại, PWA, trình duyệt, APK cũ: không có nút mic, luồng bấm tay như cũ.
+- **Chỉ tạo đơn mới**: điền món, combo, topping, số lượng, loại đơn, bàn. Không sửa / bớt món đơn có sẵn; không điền ship (địa chỉ, phí, kiểu ship), thanh toán, nhãn.
+- Luồng:
+  1. **Nhấn giữ** nút mic ở đầu giỏ ⇒ ghi âm ra file m4a (AAC 16 kHz mono); trong lúc giữ hiện thanh âm lượng. Giữ dưới 0,4 giây ⇒ báo "Giữ nút lâu hơn khi nói", không gửi; quá 30 giây ⇒ tự dừng.
+  2. Thả nút ⇒ tablet gửi file lên Edge Function `voice-order`; giỏ hiện **"Đang hiểu…"**.
+  3. Function đọc menu của quầy (món, combo, topping, hết món, bàn đang dùng, loại đơn mặc định), gửi file lên **Groq `whisper-large-v3`** (`language=vi`, `prompt` là tên món / combo / topping của quầy) lấy chữ, rồi gọi **Jev** một request (tối đa 6 món một câu, mỗi danh sách lựa chọn ≤ 255).
+  4. Tablet điền giỏ và **lưu ngay** bằng đúng hàm lưu đơn hiện có (`open`, vào hàng đợi, tự in phiếu bếp nếu quầy bật). Không đếm ngược, không bấm xác nhận, không có thẻ kết quả. Lưu xong giỏ về đơn mới.
+  5. **Đọc to** bằng giọng tiếng Việt của Android, vd. "Đã lưu: 2 xôi mặn, 1 cơm gà, bàn 5", kèm câu báo phần bị bỏ; cùng lúc hiện toast "Đã lưu: …".
+- Trường hợp biên:
+
+| Trường hợp | Xử lý | Đọc to |
+|---|---|---|
+| Một món không chắc (confidence < 0,6) | Bỏ dòng đó, lưu các dòng còn lại | "Không rõ món thứ N" |
+| Không ra được món nào | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
+| Món / topping đang **hết món** | Bỏ dòng đó (topping hết thì chỉ bỏ topping), lưu phần còn lại | "Đã hết món X" |
+| Không nói loại đơn | Loại đơn mặc định của quầy | — |
+| Tại chỗ, không nói bàn hoặc bàn không có | Tự gán bàn trống đầu tiên (mục 4.2); hết bàn trống ⇒ bàn đầu tiên | — |
+| Nói bàn đang có khách | Vẫn gán bàn đó | — |
+| STT trả chữ rỗng; lỗi mạng, lỗi STT / Jev; STT quá 10 giây, Jev quá 6 giây | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
+| Đơn sai | Nhân viên tự mở đơn sửa / xóa như bình thường (có nhật ký) | — |
+
+- Ngưỡng 0,6 (món) / 0,5 (topping), giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ STT 10 giây / Jev 6 giây (tablet chờ cả lượt tối đa 18 giây) là hằng số trong code.
+- **Nút mic mờ** khi: đang chọn một đơn có sẵn (chỉ còn icon), mất kết nối. Chưa mở ca thì không có giỏ nên không có mic.
+- **Quyền mic**: xin `RECORD_AUDIO` lần đầu bấm mic; bị từ chối ⇒ giỏ báo cần cấp quyền mic.
+- Đơn giọng nói **giống hệt đơn bấm tay**: không đánh dấu nguồn, không lưu câu nói, `sync_push` và hợp đồng ghi đơn không đổi.
+- File ghi âm được gửi ra ngoài (Groq chuyển giọng thành chữ), chữ và tên món gửi cho TypeSafe (Jev). Không lưu file ghi âm, không log chữ nghe được kèm thông tin nhân viên.
+
 ## 5. Đối soát cuối ca (tính ở server)
 
 **Tiền mặt**
@@ -311,7 +342,7 @@ Mỗi tin có link mở thẳng chi tiết trong app chủ.
 ### Tablet (chế độ bán hàng)
 1. **Đăng nhập**: đăng nhập chủ → chọn quầy (chỉ một lần).
 2. **Mở ca**: danh sách tên nhân viên → Mở ca.
-3. **Bán hàng** (màn hình chính, mục 4.2–4.4): hàng đợi (mục 4.3); thực đơn (menu của quầy, nhóm theo tag + chip giá, danh sách dòng món, mục 4.11; nút **Báo hết món**, mục 4.8; không có combo) ở giữa; giỏ (Tại chỗ / Mang về / Ship, nút bàn, nhãn, món → Thanh toán / Tạo đơn / Đã ra món / Xóa / In lại phiếu bếp, nút ✕ bỏ chọn đơn) bên phải.
+3. **Bán hàng** (màn hình chính, mục 4.2–4.4): hàng đợi (mục 4.3); thực đơn (menu của quầy, nhóm theo tag + chip giá, danh sách dòng món, mục 4.11; nút **Báo hết món**, mục 4.8; không có combo) ở giữa; giỏ (nút **mic** gọi món bằng giọng nói ở đầu giỏ khi chạy app Android, mục 4.12; Tại chỗ / Mang về / Ship, nút bàn, nhãn, món → Thanh toán / Tạo đơn / Đã ra món / Xóa / In lại phiếu bếp, nút ✕ bỏ chọn đơn) bên phải.
    - Tablet (md+): **thanh tab trên cùng** (tên quầy, nhân viên, ca đang mở; tab **Bán hàng** · Thu nợ · Chi tiền · Đóng ca; chế độ chủ, máy in, trạng thái kết nối), bên dưới: cột đơn "Bàn & đơn" | thực đơn (hẹp lại cho vừa) | cột giỏ 380px. Màn thanh toán vẫn chiếm trọn màn hình.
    - Điện thoại: hàng đợi thu nhỏ ở đầu, thực đơn ở giữa, giỏ thu gọn ở đáy (chọn đơn ⇒ giỏ tự mở rộng); menu phụ trong nút **☰** trên header.
 4. **Thu nợ**.
@@ -608,6 +639,7 @@ Chủ chỉnh trong **Cài đặt → Mẫu in**:
 
 ### 12.8 App Android
 - Plugin Java `LaodaiPrinter` (Bluetooth Classic SPP, RFCOMM `00001101-…`): chỉ liệt kê máy **đã ghép đôi** trong Cài đặt Android (không quét) ⇒ Android 12+ chỉ hỏi quyền "Thiết bị ở gần" (`BLUETOOTH_CONNECT`), Android ≤ 11 dùng `BLUETOOTH` có sẵn khi cài.
+- Plugin giọng nói (cạnh `LaodaiPrinter`, mục 4.12): `startRecording` / `stopRecording` (ghi âm `MediaRecorder` ra m4a, trả base64 cho web gửi lên `voice-order`; plugin không gọi HTTP, không giữ key), sự kiện `level` cho thanh âm lượng, và `speak(text)` đọc to bằng TTS `Locale("vi", "VN")`. Quyền `RECORD_AUDIO` khai báo trong manifest, xin lúc chạy lần đầu bấm mic. Web nhận biết bằng `Capacitor.isPluginAvailable(...)`; không có plugin (APK cũ, PWA) ⇒ ẩn nút mic. Thêm plugin ⇒ mọi tablet phải cài lại APK.
 - Màn hình luôn sáng trong app; ghim màn hình dùng tính năng của Android như trước.
 - Web nhận biết app native bằng `Capacitor.isNativePlatform()` + plugin có mặt; trình duyệt / PWA ⇒ không có máy in, không tự tạo lệnh in.
 

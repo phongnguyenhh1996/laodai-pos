@@ -1,0 +1,30 @@
+// APK demo gọi món giọng nói: WebView chạy ../index.html + cầu nối native (ghi âm, gọi API chuyển giọng thành chữ, gọi Jev, đọc).
+// Build: TYPESAFE_API_KEY=... STT_API_KEY=... ./gradlew assembleDebug   (key nhúng sẵn vào APK; bỏ trống thì dán key trong app)
+plugins { id 'com.android.application' version '8.13.0' }
+
+def htmlDir = layout.buildDirectory.dir('generated/demoAssets')
+def copyHtml = tasks.register('copyDemoHtml', Copy) {
+    from('..') { include 'index.html' }
+    into htmlDir
+}
+
+android {
+    namespace 'vn.laodai.voicedemo'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'vn.laodai.voicedemo'
+        minSdk 24
+        targetSdk 36
+        versionCode 5
+        versionName '0.5'
+        buildConfigField 'String', 'JEV_KEY', "\"${System.getenv('TYPESAFE_API_KEY') ?: ''}\""
+        buildConfigField 'String', 'STT_KEY', "\"${System.getenv('STT_API_KEY') ?: ''}\""
+    }
+    buildFeatures { buildConfig true }
+    sourceSets { main.assets.srcDirs += htmlDir }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+tasks.named('preBuild') { dependsOn copyHtml }

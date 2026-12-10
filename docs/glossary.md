@@ -22,6 +22,7 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | Ô bàn | — | Ô 56×52 của một bàn trong mục Tại chỗ: trống (xám), chờ ra món (cam), chờ thanh toán (xanh), đang chọn (cam đặc). "Có khách" khi có đơn đang mở trùng tên bàn. Bấm ô có đơn ⇒ mở đơn; ô trống ⇒ đơn mới Tại chỗ gán bàn đó |
 | Đơn đang chọn | — | Đơn của thẻ đang được bấm trong hàng đợi, đang hiện trong giỏ. Không chọn thẻ nào ⇒ giỏ là đơn mới. Bỏ chọn như bỏ focus: bấm vùng trống của hàng đợi, nút ✕ đầu giỏ hoặc bấm lại thẻ |
 | Bảng giao hàng | `ShipSheet` | Popup "Giao hàng" của đơn ship: kiểu ship, phí ship / phụ thu, trả shipper, khách, địa chỉ. Tablet là hộp thoại giữa màn, điện thoại là sheet từ đáy. Trong giỏ chỉ còn một dòng tóm tắt ship, bấm để mở |
+| Gọi món bằng giọng nói | `voice-order` | Trên tablet quầy chạy app Android: **nhấn giữ nút mic** ở đầu giỏ, đọc đơn, thả nút ⇒ app gửi file ghi âm lên edge function `voice-order`, function chuyển giọng thành chữ (Groq Whisper) rồi nhờ **Jev** hiểu câu thành món / combo / topping / số lượng / loại đơn / bàn, app **tự lưu đơn mới** (không hỏi lại) rồi đọc to kết quả. Chỉ tạo đơn mới, không sửa đơn có sẵn. Điện thoại / PWA không có nút mic ([ADR 0011](adr/0011-goi-mon-giong-noi-qua-jev.md)) |
 | Trang giỏ | — | Các dòng món trong giỏ chia theo chiều cao còn trống, chuyển bằng ▲▼ thay vì cuộn |
 | Món | `products` | Có giá và định mức bao bì (`boxes_*`, `plates_dinein`, `cans`) |
 | Ảnh món | `products.image_path` | Ảnh 4:3 của món, hiện nhỏ ở dòng món của thực đơn và danh sách món của chủ. Không bắt buộc. File ở bucket `product-images`, đường dẫn mới mỗi lần thay. Combo dùng ảnh món gốc; topping không có ảnh. UI nói "ảnh", không nói "chụp" một mình (trùng **ảnh chụp giá**) |
@@ -78,4 +79,5 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | Mẫu in | `print_template` | Một mẫu chung cho phiếu bếp và bill |
 | QR thanh toán | `print_template.pay_qr` | VietQR tĩnh của quán; bill (chỉ đơn chuyển khoản) in kèm số tiền Tổng và mã đơn làm nội dung chuyển khoản |
 | Sổ lương | `payroll_entries` | Thưởng / trừ / ứng / trả / ngày công; không sửa, ghi nhầm thì hủy |
+| Jev | `TYPESAFE_API_KEY` | Mô hình AI của dịch vụ ngoài **TypeSafe** (trả phí theo request), chỉ dùng cho gọi món bằng giọng nói. Key là secret Supabase, chỉ edge function `voice-order` đọc; web và APK không bao giờ thấy key |
 | Sao lưu đêm | `nightly-backup`, `backup_runs` | Zip mọi bảng gửi vào Telegram lúc 03:00 |

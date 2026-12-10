@@ -1,0 +1,153 @@
+import { describe, expect, it, vi } from 'vitest';
+import { JEV_URL, MAX_AUDIO_BYTES, STT_BASE, handleVoiceOrder, type VoiceContext, type VoiceOrderDeps } from './voice-order-handler';
+import type { VoiceMenu } from './voice-order';
+
+const menu: VoiceMenu = {
+  products: [{ id: 'p-com', name: 'Cơm gà' }],
+  toppings: [{ id: 't-trung', name: 'Trứng' }],
+  combos: [],
+  tables: ['5'],
+  sold_out: { product_ids: [], topping_ids: [] },
+};
+
+const sure = (choice: string) => ({ choice, confidence: 0.95 });
+const ANSWERS = { so_mon: sure('1'), mon_1: sure('Cơm gà'), sl_1: sure('2'), topping_1_1: { noul: 0.9 }, loai_don: sure('Tại chỗ'), ban: sure('Bàn 5') };
+
+const TOKEN = 'Bearer tablet-jwt';
+const contexts: Record<string, VoiceContext> = {
+  [TOKEN]: { status: 'ok', menu },
+  'Bearer closed-jwt': { status: 'shift_closed' },
+};
+
+type Upstream = (init: RequestInit) => Promise<Response>;
+const ok = (body: unknown): Upstream => async () => Response.json(body);
+/** Không bao giờ trả lời: chỉ kết thúc khi bị hủy (quá giờ). */
+const hang: Upstream = (init) =>
+  new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+
+function setup(opts: { stt?: Upstream; jev?: Upstream; deps?: Partial<VoiceOrderDeps> } = {}) {
+  const stt = vi.fn(opts.stt ?? ok({ text: '  hai cơm gà thêm trứng, bàn 5  ' }));
+  const jev = vi.fn(opts.jev ?? ok({ answers: ANSWERS }));
+  const log = vi.fn();
+  const deps: VoiceOrderDeps = {
+    loadContext: async (auth) => contexts[auth] ?? { status: 'forbidden' },
+    sttKey: 'gsk_test',
+    jevKey: 'ts_test',
+    fetch: async (input, init = {}) => {
+      const url = String(input);
+      if (url === `${STT_BASE}/audio/transcriptions`) return stt(init);
+      if (url === JEV_URL) return jev(init);
+      throw new Error(`unexpected ${url}`);
+    },
+    sttTimeoutMs: 30,
+    jevTimeoutMs: 30,
+    log,
+    ...opts.deps,
+  };
+  return { deps, stt, jev, log };
+}
+
+function request(opts: { auth?: string; size?: number; type?: string; method?: string; noFile?: boolean } = {}) {
+  const form = new FormData();
+  if (!opts.noFile) form.append('audio', new Blob([new Uint8Array(opts.size ?? 2000)], { type: opts.type ?? 'audio/mp4' }), 'voice.m4a');
+  const headers: Record<string, string> = {};
+  if (opts.auth !== '') headers.Authorization = opts.auth ?? TOKEN;
+  const method = opts.method ?? 'POST';
+  return new Request('http://localhost/functions/v1/voice-order', { method, headers, body: method === 'POST' ? form : undefined });
+}
+
+async function call(req: Request, deps: VoiceOrderDeps) {
+  const res = await handleVoiceOrder(req, deps);
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+describe('voice-order', () => {
+  it('tablet có ca mở: gửi file sang STT (kèm prompt menu), chữ sang Jev, trả dòng giỏ + chữ nghe được', async () => {
+    const { deps, stt, jev } = setup();
+    const { status, body } = await call(request(), deps);
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      text: 'hai cơm gà thêm trứng, bàn 5',
+      lines: [{ kind: 'product', id: 'p-com', qty: 2, topping_ids: ['t-trung'] }],
+      dropped: [],
+      dine_type: 'dinein',
+      table: '5',
+    });
+
+    const sttInit = stt.mock.calls[0][0];
+    expect(sttInit.headers).toEqual({ authorization: 'Bearer gsk_test' });
+    const form = sttInit.body as FormData;
+    expect(form.get('model')).toBe('whisper-large-v3');
+    expect(form.get('language')).toBe('vi');
+    expect(form.get('temperature')).toBe('0');
+    expect(form.get('prompt')).toBe('Khách gọi món ở quán: Cơm gà, Trứng. Tại chỗ, mang về, ship, bàn 5.');
+    expect((form.get('file') as File).size).toBe(2000);
+
+    const jevInit = jev.mock.calls[0][0];
+    expect((jevInit.headers as Record<string, string>).authorization).toBe('Bearer ts_test');
+    expect(JSON.parse(jevInit.body as string).state.cau_khach_goi).toBe('hai cơm gà thêm trứng, bàn 5');
+  });
+
+  it('từ chối phiên không phải tablet (anon / không có token) và ca đã đóng, không gọi STT', async () => {
+    const { deps, stt } = setup();
+    expect(await call(request({ auth: '' }), deps)).toEqual({ status: 403, body: { error: 'forbidden' } });
+    expect(await call(request({ auth: 'Bearer anon-key' }), deps)).toEqual({ status: 403, body: { error: 'forbidden' } });
+    expect(await call(request({ auth: 'Bearer closed-jwt' }), deps)).toEqual({ status: 409, body: { error: 'shift_closed' } });
+    expect(stt).not.toHaveBeenCalled();
+  });
+
+  it('file quá 1 MB, sai kiểu, thiếu file ⇒ từ chối, không gọi STT', async () => {
+    const { deps, stt } = setup();
+    expect(await call(request({ size: MAX_AUDIO_BYTES + 1 }), deps)).toEqual({ status: 413, body: { error: 'audio_too_large' } });
+    expect(await call(request({ size: MAX_AUDIO_BYTES }), setup().deps)).toMatchObject({ status: 200 });
+    expect(await call(request({ type: 'audio/wav' }), deps)).toEqual({ status: 415, body: { error: 'audio_type' } });
+    expect(await call(request({ noFile: true }), deps)).toEqual({ status: 400, body: { error: 'bad_audio' } });
+    expect(await call(request({ size: 0 }), deps)).toEqual({ status: 400, body: { error: 'bad_audio' } });
+    expect(stt).not.toHaveBeenCalled();
+  });
+
+  it('STT trả chữ rỗng ⇒ không gọi Jev', async () => {
+    const { deps, jev } = setup({ stt: ok({ text: '   ' }) });
+    expect(await call(request(), deps)).toEqual({ status: 422, body: { error: 'empty_transcript' } });
+    expect(jev).not.toHaveBeenCalled();
+  });
+
+  it('chữ STT dài được cắt còn 300 ký tự trước khi gửi Jev', async () => {
+    const { deps, jev } = setup({ stt: ok({ text: 'x'.repeat(500) }) });
+    const { body } = await call(request(), deps);
+    expect(body.text).toHaveLength(300);
+    expect(JSON.parse(jev.mock.calls[0][0].body as string).state.cau_khach_goi).toHaveLength(300);
+  });
+
+  it('STT / Jev quá giờ ⇒ 504; lỗi HTTP / mạng / thiếu answers ⇒ 502', async () => {
+    expect(await call(request(), setup({ stt: hang }).deps)).toEqual({ status: 504, body: { error: 'stt_timeout' } });
+    expect(await call(request(), setup({ jev: hang }).deps)).toEqual({ status: 504, body: { error: 'jev_timeout' } });
+    const http500: Upstream = async () => new Response('boom', { status: 500 });
+    expect(await call(request(), setup({ stt: http500 }).deps)).toEqual({ status: 502, body: { error: 'stt_failed' } });
+    expect(await call(request(), setup({ jev: http500 }).deps)).toEqual({ status: 502, body: { error: 'jev_failed' } });
+    const offline: Upstream = async () => {
+      throw new TypeError('fetch failed');
+    };
+    expect(await call(request(), setup({ jev: offline }).deps)).toEqual({ status: 502, body: { error: 'jev_failed' } });
+    expect(await call(request(), setup({ jev: ok({ detail: 'x' }) }).deps)).toEqual({ status: 502, body: { error: 'jev_failed' } });
+  });
+
+  it('không ra món nào ⇒ 200 với lines rỗng (tablet không lưu)', async () => {
+    const { deps } = setup({ jev: ok({ answers: { so_mon: { choice: '1', confidence: 0.9 }, mon_1: { choice: 'Cơm gà', confidence: 0.3 } } }) });
+    expect((await call(request(), deps)).body).toMatchObject({ lines: [], dropped: [{ reason: 'unclear', slot: 1 }] });
+  });
+
+  it('thiếu secret ⇒ not_configured; sai method ⇒ 405; OPTIONS trả CORS', async () => {
+    expect(await call(request(), setup({ deps: { jevKey: undefined } }).deps)).toEqual({ status: 500, body: { error: 'not_configured' } });
+    expect(await call(request({ method: 'GET' }), setup().deps)).toEqual({ status: 405, body: { error: 'method_not_allowed' } });
+    const res = await handleVoiceOrder(new Request('http://localhost/', { method: 'OPTIONS' }), setup().deps);
+    expect(res.headers.get('Access-Control-Allow-Headers')).toContain('authorization');
+  });
+
+  it('log lỗi không bao giờ chứa chữ nghe được', async () => {
+    const { deps, log } = setup({ stt: ok({ text: 'bí mật cơm gà' }), jev: async () => new Response('x', { status: 503 }) });
+    await call(request(), deps);
+    expect(log).toHaveBeenCalledWith('jev_failed: HTTP 503');
+    for (const [msg] of log.mock.calls) expect(String(msg)).not.toContain('bí mật');
+  });
+});

@@ -15,6 +15,17 @@ npm run dev
 
 Tài khoản chủ local (seed): `owner@laodai.test` / `laodai-owner-123`.
 
+Gọi món bằng giọng nói (Edge Function `voice-order`) cần key Jev và key STT (Groq `gsk_...`). Ở local đặt trong
+`supabase/functions/.env` (đã nằm trong `.gitignore`, CLI tự nạp khi `supabase start` / `functions serve`):
+
+```bash
+TYPESAFE_API_KEY=ts_...
+STT_API_KEY=gsk_...
+```
+
+Trên cloud: `npx supabase secrets set TYPESAFE_API_KEY=... STT_API_KEY=...`. Không bao giờ đưa hai key này vào `.env.local`
+(biến `VITE_*` lọt vào bundle) hay vào APK. Thiếu key ⇒ function trả `not_configured`, luồng bấm tay không ảnh hưởng.
+
 ## App Android cho tablet quầy (in phiếu bếp + bill, SPEC mục 12)
 
 App Capacitor (`android/`) mở thẳng web production (`capacitor.config.ts` → `server.url`), nên push `main` thì tablet tự cập nhật.
@@ -82,8 +93,8 @@ nhân viên / món / điểm bán.
    (không sinh nhật ký / tin Telegram), tin chưa gửi ở dự án cũ không gửi lại, tablet bị bỏ liên kết tài khoản cũ.
 4. Đặt URL Edge Functions cho pg_net:
    `insert into private.config (key, value) values ('functions_url', 'https://<ref>.supabase.co/functions/v1');`
-5. Deploy các Edge Function (`telegram-dispatch`, `activate-tablet`, `owner-pin-unlock`, `nightly-backup`, cùng
-   `verify_jwt = false`) và đặt secret `TELEGRAM_BOT_TOKEN` (`supabase secrets set`).
+5. Deploy các Edge Function (`telegram-dispatch`, `activate-tablet`, `owner-pin-unlock`, `nightly-backup`, `voice-order`,
+   cùng `verify_jwt = false`) và đặt secret `TELEGRAM_BOT_TOKEN`, `TYPESAFE_API_KEY`, `STT_API_KEY` (`supabase secrets set`).
 6. Tạo lại tài khoản chủ: Authentication → Add user, rồi
    `update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"owner"}' where email = '<email chủ>';`
 7. Vercel: đổi `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` sang dự án mới rồi redeploy.
@@ -122,7 +133,9 @@ supabase/migrations   schema, RLS, RPC `sync_push` (server cấp mã đơn / s�
                       `owner_report`, `owner_edit_order`…), cron tổng kết ngày,
                       ràng buộc danh mục (combo cùng menu, hồ sơ tablet trỏ điểm bán có thật, không đổi menu)
 supabase/functions    `telegram-dispatch`, `activate-tablet`, `owner-pin-unlock` (vào chế độ chủ bằng PIN), `nightly-backup` (sao lưu hằng đêm),
-                      `_shared/format.ts` (định dạng tin), `_shared/backup.ts` (đọc bản chụp)
+                      `voice-order` (gọi món bằng giọng nói: file ghi âm ⇒ Groq Whisper ⇒ Jev ⇒ dòng giỏ),
+                      `_shared/format.ts` (định dạng tin), `_shared/backup.ts` (đọc bản chụp),
+                      `_shared/voice-order.ts` (câu hỏi Jev + đọc câu trả lời), `_shared/voice-order-handler.ts` (HTTP)
 scripts/db-restore.mjs  khôi phục DB từ file sao lưu (`scripts/restore/lib.mjs`)
 tests/fixtures/reconcile-cases.json  bộ dữ liệu ghim kết quả đối soát của `reconcile_shift` (test SQL)
 tests/db/          test DB (Vitest + Supabase local); `pos-client.test.ts` chạy tablet realtime thật: hai máy cùng hồ sơ, Realtime, idempotent

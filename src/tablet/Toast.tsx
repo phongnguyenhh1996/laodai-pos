@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { CircleCheck, Info, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Info, TriangleAlert, Volume2 } from 'lucide-react';
 
 /** Toast còn hiện bao lâu. */
 export const TOAST_MS = 4000;
 
-/** ok: đã thu; info: đã xóa / đơn đổi ở máy khác; error: in lỗi. */
-export type ToastTone = 'ok' | 'info' | 'error';
+/** ok: đã thu; info: đã xóa / đơn đổi ở máy khác; error: in lỗi; speak: câu loa đang đọc (gọi món bằng giọng nói, Figma VO4). */
+export type ToastTone = 'ok' | 'info' | 'error' | 'speak';
 
 interface ToastItem {
   id: number;
@@ -26,6 +26,7 @@ const TONE: Record<ToastTone, { cls: string; icon: ReactNode }> = {
   ok: { cls: 'bg-[#111]', icon: <CircleCheck aria-hidden className="h-[18px] w-[18px] shrink-0 text-[#4ade80]" /> },
   info: { cls: 'bg-[#111]', icon: <Info aria-hidden className="h-[18px] w-[18px] shrink-0 text-[#bdbdbd]" /> },
   error: { cls: 'bg-[#b42318]', icon: <TriangleAlert aria-hidden className="h-[18px] w-[18px] shrink-0 text-white" /> },
+  speak: { cls: 'bg-[#111]', icon: <Volume2 aria-hidden className="h-[18px] w-[18px] shrink-0 text-white" /> },
 };
 
 /**
