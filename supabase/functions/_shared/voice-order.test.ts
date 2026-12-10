@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_CHOICES,
+  MAX_STT_PROMPT,
   UNSAID,
   VoiceMenuTooLongError,
   buildJevRequest,
@@ -30,10 +31,41 @@ const menu: VoiceMenu = {
 const sure = (choice: string) => ({ choice, confidence: 0.95 });
 
 describe('sttPrompt', () => {
-  it('liệt kê tên món, combo, topping của quầy', () => {
-    expect(sttPrompt(menu)).toBe(
-      'Khách gọi món ở quán: Cơm gà, Cơm gà đùi, Cơm gà canh, Canh, Trứng, Dưa góp. Tại chỗ, mang về, ship, bàn 5.',
-    );
+  it('câu gọi món mẫu như nói thật ở quầy: mở bằng bàn, rồi mang về, rồi ship; dùng tên món, combo, topping của quầy', () => {
+    expect(sttPrompt(menu)).toBe('Bàn số 1, 2 cơm gà, 1 cơm gà đùi, 3 cơm gà canh, 1 canh. 2 trứng, 1 dưa góp mang về.');
+  });
+
+  it('giữ giá trong tên (viết thường k), các loại chỉ khác giá chỉ lấy loại đầu', () => {
+    const priced: VoiceMenu = {
+      ...menu,
+      products: [
+        { id: 'a', name: 'Cơm gà xối mỡ 55k' },
+        { id: 'b', name: 'Cơm gà xối mỡ 50k' },
+        { id: 'c', name: 'Gà nguyên con 210K' },
+      ],
+      combos: [],
+      toppings: [],
+    };
+    expect(sttPrompt(priced)).toBe('Bàn số 1, 2 cơm gà xối mỡ 55k, 1 gà nguyên con 210k.');
+  });
+
+  it('không có tên món, không có bàn ⇒ vẫn gợi ý mang về / ship', () => {
+    expect(sttPrompt({ ...menu, products: [], combos: [], toppings: [], tables: [] })).toBe('Mang về. 1 đơn ship.');
+  });
+
+  it(`menu dài ⇒ bỏ bớt tên ở cuối cho vừa ${MAX_STT_PROMPT} ký tự, câu sau xoay vòng ship và bàn kế tiếp`, () => {
+    const long: VoiceMenu = {
+      ...menu,
+      products: Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, name: `Món số ${i} ${30 + (i % 3) * 5}k` })),
+      combos: [],
+      toppings: [],
+    };
+    const prompt = sttPrompt(long);
+    expect(prompt.length).toBeLessThanOrEqual(MAX_STT_PROMPT);
+    expect(prompt.startsWith('Bàn số 1, 2 món số 0 30k, 1 món số 1 35k, 3 món số 2 40k, 1 món số 3 30k. 2 món số 4 35k,')).toBe(true);
+    expect(prompt).toContain('mang về. 1 đơn ship, 2 món số 8');
+    expect(prompt).toContain('. Bàn số 2, 2 món số 12');
+    expect(prompt).not.toContain('món số 59');
   });
 });
 

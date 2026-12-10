@@ -18,6 +18,8 @@ import {
 /** Nhà cung cấp STT chuẩn OpenAI `POST {base}/audio/transcriptions`. Đổi nhà cung cấp: đổi hằng số + secret `STT_API_KEY`. */
 export const STT_BASE = 'https://api.groq.com/openai/v1';
 export const STT_MODEL = 'whisper-large-v3';
+/** Gửi câu gọi món mẫu (tên món của quầy) làm `prompt` cho STT. Tắt: đổi thành false. */
+export const STT_USE_PROMPT = true;
 export const JEV_URL = 'https://api.typesafe.ai/v1/systemone';
 export const STT_TIMEOUT_MS = 10_000;
 export const JEV_TIMEOUT_MS = 6_000;
@@ -138,7 +140,7 @@ async function transcribe(deps: VoiceOrderDeps, audio: File, menu: VoiceMenu): P
   body.append('language', 'vi');
   body.append('temperature', '0');
   body.append('response_format', 'json');
-  body.append('prompt', sttPrompt(menu));
+  if (STT_USE_PROMPT) body.append('prompt', sttPrompt(menu));
   const res = await fetchJson(
     deps,
     `${STT_BASE}/audio/transcriptions`,

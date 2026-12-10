@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { JEV_URL, MAX_AUDIO_BYTES, STT_BASE, handleVoiceOrder, type VoiceContext, type VoiceOrderDeps } from './voice-order-handler';
+import { JEV_URL, MAX_AUDIO_BYTES, STT_BASE, STT_USE_PROMPT, handleVoiceOrder, type VoiceContext, type VoiceOrderDeps } from './voice-order-handler';
 import type { VoiceMenu } from './voice-order';
 
 const menu: VoiceMenu = {
@@ -80,7 +80,7 @@ describe('voice-order', () => {
     expect(form.get('model')).toBe('whisper-large-v3');
     expect(form.get('language')).toBe('vi');
     expect(form.get('temperature')).toBe('0');
-    expect(form.get('prompt')).toBe('Khách gọi món ở quán: Cơm gà, Trứng. Tại chỗ, mang về, ship, bàn 5.');
+    expect(form.get('prompt')).toBe(STT_USE_PROMPT ? 'Bàn số 5, 2 cơm gà, 1 trứng.' : null);
     expect((form.get('file') as File).size).toBe(2000);
 
     const jevInit = jev.mock.calls[0][0];

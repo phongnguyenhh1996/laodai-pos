@@ -77,10 +77,55 @@ export function clipText(text: string): string {
   return text.trim().slice(0, MAX_TEXT).trim();
 }
 
-/** Gợi ý từ vựng cho STT: tên món / combo / topping của quầy để nghe đúng tên riêng. */
+/**
+ * Prompt STT dài tối đa bấy nhiêu ký tự. Whisper chỉ nhận 224 token prompt và cắt bỏ phần đầu;
+ * tiếng Việt có dấu ≈ 1,7 ký tự / token (đo bằng tokenizer whisper-large-v3).
+ */
+export const MAX_STT_PROMPT = 380;
+
+/** Số lượng lần lượt gắn cho từng món trong câu mẫu (viết bằng chữ số: Whisper hay nghe "hai cơm" thành "hãy cơm"). */
+const SAMPLE_QTY = [2, 1, 3, 1];
+/** Số món trong một câu mẫu (ít câu thì ít chữ thừa, chứa được nhiều tên hơn). */
+const SAMPLE_PER_SENTENCE = 4;
+
+const lowerFirst = (s: string) => s.charAt(0).toLocaleLowerCase('vi') + s.slice(1);
+
+/**
+ * `prompt` cho STT: vài câu gọi món mẫu theo cách nhân viên nói thật ở quầy (log debug 2026-12-10), dùng đúng tên
+ * món / combo / topping của quầy, giữ cả giá trong tên vì nhân viên đọc giá để chọn loại ("cơm gà xối mỡ 50k").
+ * Ví dụ: "Bàn số 10, 2 cơm đùi chiên mắm, 1 cơm gà xé bóp, 3 cơm sườn non. 1 cơm trứng 25k, 2 … mang về. 1 đơn ship, …"
+ * Whisper coi `prompt` là đoạn nói ngay trước nên bắt chước văn phong và chính tả của nó: nghe đúng tên riêng
+ * ("đùi" thay "đuôi", "chiên mắm" thay "chiên mặn") và viết số lượng, số bàn bằng chữ số.
+ * Tên chỉ khác giá chỉ lấy loại đầu. Quá `MAX_STT_PROMPT` ⇒ bỏ bớt tên ở cuối (thứ tự chủ đặt).
+ */
 export function sttPrompt(menu: VoiceMenu): string {
-  const names = [...menu.products, ...menu.combos, ...menu.toppings].map((x) => x.name);
-  return `Khách gọi món ở quán: ${names.join(', ')}. Tại chỗ, mang về, ship, bàn 5.`;
+  const seen = new Set<string>();
+  const names = [...menu.products, ...menu.combos, ...menu.toppings]
+    .map((x) => lowerFirst(x.name.trim().replace(/\b(\d+)K\b/g, '$1k')))
+    // Các loại chỉ khác giá ("cơm gà xối mỡ 50k" / "55k") chỉ cần một câu mẫu: chữ mới khó nghe, số thì không.
+    .filter((n) => {
+      const key = n.replace(/\s*\b\d+k\b/g, '').trim().toLowerCase();
+      return key && !seen.has(key) && seen.add(key);
+    });
+  const tables = menu.tables;
+  // Câu thứ k: mở bằng bàn / đuôi mang về / mở bằng đơn ship, như log thật.
+  const sentence = (k: number, items: string) => {
+    if (k % 3 === 0) return tables.length ? `Bàn số ${tables[Math.floor(k / 3) % tables.length]}, ${items}.` : `${items}.`;
+    if (k % 3 === 1) return `${items} mang về.`;
+    return `1 đơn ship, ${items}.`;
+  };
+  const build = (n: number) => {
+    const parts = names.slice(0, n).map((name, i) => `${SAMPLE_QTY[i % SAMPLE_QTY.length]} ${name}`);
+    const sentences: string[] = [];
+    for (let i = 0; i < parts.length; i += SAMPLE_PER_SENTENCE) {
+      const s = sentence(sentences.length, parts.slice(i, i + SAMPLE_PER_SENTENCE).join(', '));
+      sentences.push(s.charAt(0).toLocaleUpperCase('vi') + s.slice(1));
+    }
+    return sentences.length ? sentences.join(' ') : `${tables.length ? `Bàn số ${tables[0]}. ` : ''}Mang về. 1 đơn ship.`;
+  };
+  let n = names.length;
+  while (n > 0 && build(n).length > MAX_STT_PROMPT) n--;
+  return build(n);
 }
 
 export interface JevQuestion {

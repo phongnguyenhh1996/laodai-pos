@@ -29,7 +29,7 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 2. Thả nút ⇒ giữ dưới **0,4 giây** (hoặc chưa ghi được khung âm nào) ⇒ báo "Giữ nút lâu hơn khi nói", không gửi. Quá **30 giây** ⇒ tự dừng như thả nút.
 3. Tablet gửi file lên edge function **`voice-order`** (multipart). Giỏ hiện "Đang hiểu…".
 4. Function đọc menu của quầy (món, combo, topping, hết món, bàn, loại đơn mặc định), rồi:
-   1. gửi file lên API chuyển giọng thành chữ chuẩn OpenAI `POST {base}/audio/transcriptions`: **Groq `whisper-large-v3`**, `language=vi`, `temperature=0`, `prompt` = tên món / combo / topping của quầy + "Tại chỗ, mang về, ship, bàn 5" (để nghe đúng tên riêng). Chữ cắt còn ≤ 300 ký tự; rỗng ⇒ dừng;
+   1. gửi file lên API chuyển giọng thành chữ chuẩn OpenAI `POST {base}/audio/transcriptions`: **Groq `whisper-large-v3`**, `language=vi`, `temperature=0`, `prompt` = vài câu gọi món mẫu theo cách nhân viên nói thật (log 2026-12-10): mở bằng "Bàn số N", đuôi "mang về", mở bằng "1 đơn ship"; đúng tên món / combo / topping của quầy giữ cả giá, loại chỉ khác giá lấy một, số viết bằng chữ số; ví dụ "Bàn số 1, 2 cơm gà chiên mắm, 1 cơm đùi chiên mắm. 1 cơm trứng 25k mang về." (để nghe đúng tên riêng). Chữ cắt còn ≤ 300 ký tự; rỗng ⇒ dừng;
    2. gọi **Jev** (TypeSafe System One) **một request** với chữ nhận được.
 5. Function trả về giỏ có cấu trúc + danh sách phần bị bỏ + chữ nghe được (chỉ để hiện trong toast, không lưu). Tablet điền giỏ và **lưu ngay** bằng đúng hàm lưu hiện có (`open`, vào hàng đợi, in phiếu bếp nếu quầy bật in). Không đếm ngược, không bấm xác nhận.
 6. **Đọc to** bằng TTS native: "Đã lưu: 2 xôi mặn, 1 cơm gà, bàn 5", kèm câu báo phần bị bỏ.
