@@ -1,0 +1,208 @@
+# Plan: Cột đơn + bàn bên trái — kiểu ZaPOS
+
+Màn Bán hàng trên tablet đổi theo phần "Bàn & đơn" của đề xuất ZaPOS (Figma ZP1–ZP6):
+
+- Dải thẻ **hàng đợi** nằm ngang ở đầu màn ⇒ **cột bên trái**, chia 3 mục **Mang về / Tại chỗ / Đơn ship**. Mục Tại chỗ là **lưới bàn**.
+- Sidebar ⇒ **thanh tab trên cùng**, để lấy lại chiều ngang.
+- Thêm danh sách **bàn theo quầy**. Đơn Tại chỗ bắt buộc có bàn.
+
+Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPEC trước, rồi mới sửa plan.
+
+## Mục tiêu
+
+- Nhân viên nhìn một cột là biết bàn nào đang có khách, bàn nào chờ ra món hay chờ thanh toán, và đơn mang về / ship nào đang chờ.
+- Thực đơn và giỏ được thêm chiều cao, vì bỏ dải ngang.
+
+## Quyết định (đã grill 09/12)
+
+### Phạm vi
+
+- [ ] Chỉ màn Bán hàng của laodai. ZaPOS chỉ là mẫu bố cục, không đụng bản clone cho khách mới.
+
+### Tablet (≥ 768px)
+
+- [ ] **Bỏ sidebar 240px. Thêm thanh tab trên cùng**, gồm:
+  - tên quầy, nhân viên, ca đang mở;
+  - các tab Bán hàng / Thu nợ / Chi tiền / Đóng ca;
+  - Chế độ chủ, máy in, trạng thái kết nối.
+
+  Màn thanh toán vẫn chiếm trọn màn hình như cũ.
+- [ ] **Cột đơn bên trái** (giao diện y như ZP1–ZP6, chủ chốt 10/12):
+  - thẻ trắng "Bàn & đơn" rộng 268px, cách mép 12px trên nền xám, cuộn dọc riêng, đứng trước cột nhóm món;
+  - đầu thẻ: tiêu đề "Bàn & đơn" + chú thích màu Trống / Chờ ra món / Chờ thanh toán;
+  - bỏ dải ngang "Đơn đang mở" và bộ lọc Tất cả / Chờ ra món / Chờ thanh toán;
+  - thực đơn hẹp lại cho vừa (giỏ giữ nguyên 380px).
+- [ ] **Ba mục xếp chồng**, mỗi mục có tiêu đề kèm số **đơn**: **Mang về (N)**, **Tại chỗ (N)**, **Đơn ship (N)**.
+  - Bấm tiêu đề để thu gọn / mở ra. Mục nào đang thu gọn thì máy nhớ (localStorage).
+  - Mục thu gọn là thanh xám (như "Tầng 2" của ZP): tên mục bên trái, tóm tắt bên phải ("3 đơn · 2 chờ ra món").
+  - Mục rỗng vẫn hiện tiêu đề "(0)" kèm một dòng xám "Chưa có đơn". Tại chỗ thì luôn hiện lưới bàn.
+  - Trong mỗi mục: đơn chờ ra món trước, đơn chờ thanh toán sau, đơn cũ nhất lên trước (giống `buildQueue` hiện giờ).
+- [ ] **Ô** (một kiểu cho cả 3 mục): lưới 4 cột, ô 56×52, góc bo 10.
+  - Dòng trên: tên bàn (Tại chỗ) hoặc mã đơn không có `#` (Mang về, Ship: `S05`, `M2T`). Dòng dưới: "số món · tổng rút gọn" (`2 · 59k`); ô trống ghi "trống".
+
+  | Trạng thái | Nền | Chữ |
+  |---|---|---|
+  | Trống | xám `#f6f6f6` | tên đen, "trống" xám nhạt |
+  | Chờ ra món | cam nhạt `#ffeee7` | cam đậm `#c2380a` |
+  | Chờ thanh toán | xanh nhạt `#e8efff` | xanh `#1d4ed8` |
+  | Đang chọn | cam đặc `#fe4e10` | trắng |
+
+  - **Không** có đồng hồ chờ, nhãn, badge ship trên ô. Không có nút lọc / nút "+" như ZP.
+  - Hiệu ứng vào / ra / "Đã thanh toán" của thẻ cũ áp cho ô.
+- [ ] **Bấm ô bàn**:
+  - ô có đơn ⇒ mở đơn đó trong giỏ;
+  - ô trống ⇒ giỏ thành đơn mới, Tại chỗ, gán sẵn bàn đó;
+  - bấm lại ô đang chọn, hoặc ✕ trong giỏ ⇒ bỏ chọn.
+- [ ] Giữ nguyên các hành vi còn lại của hàng đợi: chọn / bỏ chọn đơn, cuộn để đơn đang chọn luôn nằm trong tầm nhìn, ẩn thẻ của đơn đang thu tiền ngay.
+
+### Điện thoại
+
+- [ ] Giữ dải thẻ cuộn ngang. Chip lọc đổi thành **Tất cả / Mang về / Tại chỗ / Ship**, kèm số đếm. Không có lưới bàn.
+
+### Bàn
+
+- [ ] Thêm bảng `tables` (thuộc quầy `tablet_profile_id`) với tên, thứ tự, `active`. Các máy dùng chung một quầy thấy cùng một lưới bàn.
+- [ ] **Mọi quầy luôn có bàn**:
+  - migration tạo 12 bàn tên "1"–"12" cho mọi quầy đang có;
+  - quầy mới tạo cũng tự có 12 bàn;
+  - chặn ẩn bàn cuối cùng ("Quầy cần ít nhất 1 bàn").
+- [ ] Đơn lưu **tên** bàn vào cột `orders.table_no` có sẵn, không thêm khóa ngoại. Ô bàn "có khách" khi có đơn đang mở trùng tên bàn.
+- [ ] Thẻ đơn điện thoại và phiếu in hiện "Bàn 3 · nhãn". Ô **nhãn** (`label`) giữ riêng cho mọi loại đơn.
+
+### Giỏ (tablet + điện thoại)
+
+- [ ] Bỏ ô gõ bàn tự do, thay bằng nút **"Bàn X"**. Nút mở bảng chọn dạng lưới 4 cột (cùng kiểu ô ở trên; bàn đang chọn cam đặc). Bàn đang có đơn vẫn chọn được, dòng dưới ghi "có đơn". Không có "Không bàn".
+- [ ] **Tự gán bàn**:
+  - Khi đơn thành Tại chỗ (mặc định của quầy, hoặc bấm nút Tại chỗ) ⇒ gán **bàn trống đầu tiên** theo thứ tự chủ đặt. "Trống" là không có đơn đang mở nào mà máy này thấy.
+  - Đơn tạo từ ô bàn ⇒ dùng bàn đó.
+- [ ] Hết bàn trống ⇒ nút bàn đỏ "Chọn bàn". **Tạo đơn / Thanh toán bị chặn** cho tới khi chọn bàn.
+- [ ] Đổi sang Mang về hoặc Ship ⇒ xóa bàn.
+- [ ] Chuyển bàn = mở đơn rồi chọn bàn khác (sửa đơn bình thường, có nhật ký).
+- [ ] Luật "Tại chỗ phải có bàn" **chỉ kiểm ở giỏ**. Hợp đồng ghi đơn và `sync_push` không đổi, để đơn offline không bị từ chối khi đồng bộ.
+
+### Màn chủ
+
+- [ ] **Sửa quầy** thêm card **Bàn**:
+  - chip tên bàn theo thứ tự;
+  - "Thêm bàn", và "Thêm nhanh n bàn" (đặt tên tiếp theo số);
+  - bấm chip để đổi tên / ẩn. Bàn đã có thì chỉ ẩn, không xóa.
+- [ ] **Sửa đơn**: ô bàn đổi thành ô chọn từ danh sách bàn của quầy. Giá trị cũ không khớp bàn nào vẫn giữ. Không bắt buộc.
+
+## Không làm
+
+- Khu / tầng, gộp / tách bàn, sơ đồ bàn kéo thả, tạm tính.
+- Một bàn có nhiều đơn, hai máy offline gán trùng bàn: không xử lý gì thêm (ô bàn lấy đơn cũ nhất).
+- Đơn Tại chỗ cũ không có bàn: không xử lý (hiện đã đóng hết đơn).
+- Khóa ngoại `orders.table_id`, sửa `sync_push`.
+- Lưới bàn trên điện thoại.
+- Thực đơn (cột nhóm, danh sách dòng), bảng giao hàng, thanh toán: không đổi.
+
+## Rủi ro chấp nhận
+
+- Chủ đổi tên bàn khi đang có đơn mở ⇒ đơn đó không còn khớp ô nào cho tới khi đóng đơn.
+- Tự gán bàn chỉ dựa trên đơn mà máy này thấy ⇒ hai máy offline có thể gán trùng.
+
+## Ticket 1 — Figma (chặn mọi ticket khác)
+
+Vẽ trên trang Tablet của file laodai, qua trình duyệt (`figma` global). Clone MD1 / MDP1 / frame Sửa quầy, Sửa đơn hiện có. Bố cục và màu cột trái lấy từ ZP1–ZP6.
+Dùng dữ liệu laodai thật: 12 bàn, món cơm gà / xôi.
+
+Đã vẽ (trang Tablet, từ y=77000): CD1–CD8 tablet, CDP1–CDP3 điện thoại, CDO1–CDO4 + CDOP1–CDOP2 màn chủ. Chủ duyệt 10/12.
+
+- [x] Tablet 1280×800:
+  1. Bình thường: thanh tab trên, cột có đủ 3 mục, bàn ở nhiều trạng thái, không chọn đơn.
+  2. Chọn một bàn đang có đơn (giỏ có đơn, ô viền cam).
+  3. Bấm bàn trống ⇒ đơn mới Tại chỗ + bàn.
+  4. Chọn thẻ Mang về / Ship.
+  5. Giỏ: bảng chọn bàn đang mở.
+  6. Hết bàn trống: nút "Chọn bàn" đỏ, nút Tạo đơn bị khóa.
+  7. Một mục đang thu gọn + một mục rỗng.
+- [x] Điện thoại 390×844:
+  - dải ngang với chip loại đơn;
+  - giỏ có nút bàn;
+  - bảng chọn bàn.
+- [x] Màn chủ (tablet + điện thoại):
+  - Sửa quầy: card Bàn (thường, đang thêm nhanh, chặn ẩn bàn cuối);
+  - Sửa đơn: ô chọn bàn.
+- [x] Chủ duyệt.
+
+## Ticket 2 — Dữ liệu + tài liệu — cửa một chiều (migration, RLS)
+
+Thứ tự deploy: **migration trước, frontend sau**. Frontend cũ không đọc `tables` nên migration không phá máy chưa cập nhật.
+
+- [ ] Migration bảng `tables`:
+  - cột `id`, `tablet_profile_id`, `name` (≤ 10 ký tự như `table_no`), `sort`, `active`;
+  - tên không trùng trong một quầy (chỉ xét bàn đang `active`);
+  - seed 12 bàn cho mọi quầy đang có.
+- [ ] Quầy mới tự có 12 bàn: tạo cùng lúc với quầy (trigger hoặc trong RPC tạo quầy).
+- [ ] RLS:
+  - tablet chỉ đọc bàn của quầy mình;
+  - chỉ `owner` được thêm / sửa;
+  - `audit_log` + `live_pulse` giống các bảng cài đặt khác.
+- [ ] Đọc `tables` trong catalog tablet ([catalog.ts](../../src/pos/catalog.ts)) và màn chủ ([api.ts](../../src/owner/settings/api.ts)). Cập nhật types, seed.
+- [ ] ADR: bàn theo quầy, lưu tên vào `table_no` thay vì khóa ngoại, luật bắt buộc bàn chỉ ở UI.
+- [ ] Glossary:
+  - thêm "Bàn", "Ô bàn", "Cột đơn";
+  - sửa "Hàng đợi" (cột trái trên tablet, 3 mục theo loại đơn);
+  - sửa các dòng còn nói "điểm bán" (Đơn, Hết món, Bán chạy, Tag món) theo code đã gộp vào quầy.
+- [ ] SPEC: mục 4.3 hàng đợi, mục giỏ (Tại chỗ / bàn), mô hình dữ liệu. Gạch "Sơ đồ bàn" ở mục để sau.
+- [ ] `tests/db/`:
+  - tablet chỉ đọc được bàn của quầy mình;
+  - tablet / anon không ghi được;
+  - seed 12 bàn đúng;
+  - quầy mới có 12 bàn;
+  - có nhật ký.
+
+## Ticket 3 — Thanh tab trên cùng thay sidebar (tablet) — cửa hai chiều
+
+- [ ] [TabletHome.tsx](../../src/tablet/TabletHome.tsx): sidebar ⇒ thanh trên cùng. Giữ `data-testid` của các mục menu.
+- [ ] Các màn Thu nợ / Chi tiền / Đóng ca chạy đúng dưới thanh mới. Màn thanh toán vẫn toàn màn hình.
+- [ ] Sửa test và Cypress đang dựa vào sidebar.
+
+## Ticket 4 — Cột đơn + bàn bên trái, chip điện thoại — cửa hai chiều
+
+- [ ] Phần domain thuần (`src/domain/queue.ts`):
+  - chia đơn theo loại (Mang về / Tại chỗ / Ship), giữ thứ tự cũ;
+  - ghép đơn vào ô bàn theo tên (`table_no` ↔ `tables.name`);
+  - chip lọc loại đơn cho điện thoại.
+
+  Có unit test.
+- [ ] [QueueStrip.tsx](../../src/tablet/QueueStrip.tsx) / [SalesScreen.tsx](../../src/tablet/SalesScreen.tsx):
+  - tablet: thẻ "Bàn & đơn" 268px, 3 mục thu gọn được (localStorage), ô 56×52 cho cả bàn và đơn Mang về / Ship;
+  - điện thoại: chip mới.
+- [ ] Bấm ô bàn trống ⇒ mở giỏ đơn mới với bàn đó.
+- [ ] Giữ `data-testid` `queue-*` cũ khi còn nghĩa. Thêm id cho mục (`queue-section-*`) và ô bàn (`table-cell-*`).
+- [ ] Sửa `TabletFlow.test.tsx`, Cypress `c-sales` và các spec dùng `queue-filter-*`.
+
+## Ticket 5 — Bàn trong giỏ — cửa hai chiều
+
+- [ ] Phần domain thuần:
+  - chọn bàn trống đầu tiên;
+  - Tại chỗ mà thiếu bàn ⇒ chặn Tạo đơn / Thanh toán.
+
+  Có unit test.
+- [ ] [OrderEditor.tsx](../../src/tablet/OrderEditor.tsx) / giỏ:
+  - nút "Bàn X" + bảng chọn bàn (tablet và điện thoại);
+  - tự gán bàn khi đơn thành Tại chỗ, xóa bàn khi đổi sang Mang về / Ship;
+  - nút "Chọn bàn" đỏ khi hết bàn trống.
+- [ ] Bỏ ô gõ bàn tự do. Ô nhãn giữ nguyên.
+- [ ] Phiếu bếp / bill in "Bàn X". Kiểm `src/print/layout.ts`.
+- [ ] Test: unit, `TabletFlow.test.tsx`, Cypress tạo đơn Tại chỗ / chuyển bàn.
+
+## Ticket 6 — Màn chủ: card Bàn + ô chọn bàn khi sửa đơn — cửa hai chiều
+
+- [ ] Sửa quầy: card Bàn (chip, thêm bàn, thêm nhanh n bàn, đổi tên, ẩn, chặn ẩn bàn cuối).
+- [ ] Sửa đơn: ô chọn bàn từ danh sách bàn của quầy, giữ giá trị cũ không khớp.
+- [ ] Test: unit, Cypress `m-settings` và sửa đơn.
+
+## Tiêu chí xong
+
+- `npm run check` xanh. `npm run test:db` xanh (T2). `npm run test:e2e` xanh.
+- Tablet:
+  - không còn sidebar;
+  - cột trái có 3 mục, lưới 12 bàn đúng trạng thái;
+  - bấm bàn trống tạo được đơn Tại chỗ có bàn;
+  - hết bàn trống thì bị chặn.
+- Điện thoại: chip loại đơn lọc đúng; giỏ chọn được bàn.
+- Chủ: thêm / đổi tên / ẩn bàn, đổi bàn khi sửa đơn.
+- Mọi frame Ticket 1 có badge DONE.
