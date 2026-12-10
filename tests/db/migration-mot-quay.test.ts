@@ -19,6 +19,8 @@ async function purge<T>(setup: string, check: (c: pg.Client) => Promise<T>): Pro
   return withPg(async (c) => {
     await c.query('begin');
     try {
+      // Migration này chạy trước khi có bảng `tables` (20261210000001): bỏ bàn để dựng lại đúng lúc đó.
+      await c.query('truncate public.tables');
       if (setup) await c.query(setup);
       await c.query(PURGE);
       return { error: null, after: await check(c) };

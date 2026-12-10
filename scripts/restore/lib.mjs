@@ -83,6 +83,13 @@ export async function finishRestore(client) {
   await client.query('update public.notifications set attempts = greatest(attempts, 5) where sent_at is null');
   // Tài khoản tablet thuộc auth của dự án cũ ⇒ bỏ liên kết, kích hoạt lại từng tablet.
   await client.query('update public.tablet_profiles set auth_user_id = null where auth_user_id is not null');
+  // Bản sao lưu trước khi có bảng `tables` (ADR 0010) ⇒ quầy chưa có bàn: tạo 12 bàn "1"–"12" như migration.
+  // Tắt trigger như lúc nạp để không sinh nhật ký (số dòng audit_log phải khớp manifest).
+  await client.query('set local session_replication_role = replica');
+  await client.query(`insert into public.tables (tablet_profile_id, name, sort)
+    select t.id, n::text, n from public.tablet_profiles t cross join generate_series(1, 12) n
+     where not exists (select 1 from public.tables b where b.tablet_profile_id = t.id)`);
+  await client.query('set local session_replication_role = origin');
 }
 
 /** So số dòng từng bảng với manifest. Trả về danh sách bảng lệch (rỗng = khớp). */

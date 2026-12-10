@@ -130,23 +130,23 @@ Dùng dữ liệu laodai thật: 12 bàn, món cơm gà / xôi.
 
 Thứ tự deploy: **migration trước, frontend sau**. Frontend cũ không đọc `tables` nên migration không phá máy chưa cập nhật.
 
-- [ ] Migration bảng `tables`:
+- [x] Migration bảng `tables`:
   - cột `id`, `tablet_profile_id`, `name` (≤ 10 ký tự như `table_no`), `sort`, `active`;
   - tên không trùng trong một quầy (chỉ xét bàn đang `active`);
   - seed 12 bàn cho mọi quầy đang có.
-- [ ] Quầy mới tự có 12 bàn: tạo cùng lúc với quầy (trigger hoặc trong RPC tạo quầy).
-- [ ] RLS:
+- [x] Quầy mới tự có 12 bàn: tạo cùng lúc với quầy (trigger hoặc trong RPC tạo quầy).
+- [x] RLS:
   - tablet chỉ đọc bàn của quầy mình;
   - chỉ `owner` được thêm / sửa;
   - `audit_log` + `live_pulse` giống các bảng cài đặt khác.
-- [ ] Đọc `tables` trong catalog tablet ([catalog.ts](../../src/pos/catalog.ts)) và màn chủ ([api.ts](../../src/owner/settings/api.ts)). Cập nhật types, seed.
-- [ ] ADR: bàn theo quầy, lưu tên vào `table_no` thay vì khóa ngoại, luật bắt buộc bàn chỉ ở UI.
-- [ ] Glossary:
+- [x] Đọc `tables` trong catalog tablet ([catalog.ts](../../src/pos/catalog.ts)) và màn chủ ([api.ts](../../src/owner/settings/api.ts)). Cập nhật types, seed.
+- [x] ADR: bàn theo quầy, lưu tên vào `table_no` thay vì khóa ngoại, luật bắt buộc bàn chỉ ở UI.
+- [x] Glossary:
   - thêm "Bàn", "Ô bàn", "Cột đơn";
   - sửa "Hàng đợi" (cột trái trên tablet, 3 mục theo loại đơn);
   - sửa các dòng còn nói "điểm bán" (Đơn, Hết món, Bán chạy, Tag món) theo code đã gộp vào quầy.
-- [ ] SPEC: mục 4.3 hàng đợi, mục giỏ (Tại chỗ / bàn), mô hình dữ liệu. Gạch "Sơ đồ bàn" ở mục để sau.
-- [ ] `tests/db/`:
+- [x] SPEC: mục 4.3 hàng đợi, mục giỏ (Tại chỗ / bàn), mô hình dữ liệu. Gạch "Sơ đồ bàn" ở mục để sau.
+- [x] `tests/db/`:
   - tablet chỉ đọc được bàn của quầy mình;
   - tablet / anon không ghi được;
   - seed 12 bàn đúng;

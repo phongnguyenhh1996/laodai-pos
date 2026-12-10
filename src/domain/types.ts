@@ -77,6 +77,19 @@ export interface Product {
 }
 
 /** Tag món: badge chủ tự đặt trên thẻ món / combo (tên + màu chữ + màu nền). Ẩn = active=false, không xóa cứng. */
+/**
+ * Bàn của một quầy (`tables`, ADR 0010). Đơn lưu **tên** bàn vào `table_no`, không trỏ `id`.
+ * Ẩn bàn = active=false; tên không trùng trong quầy (chỉ xét bàn đang dùng). Quầy luôn có ít nhất 1 bàn đang dùng.
+ */
+export interface DiningTable {
+  id: string;
+  tablet_profile_id: string;
+  /** ≤ 10 ký tự như `orders.table_no`. */
+  name: string;
+  sort: number;
+  active: boolean;
+}
+
 export interface Tag {
   id: string;
   name: string;

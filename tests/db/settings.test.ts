@@ -52,8 +52,9 @@ describe('chủ sửa cài đặt', () => {
     const log = await sql<{ entity: string; n: string }>(
       `select entity, count(*) n from audit_log where action = 'settings_create' and actor_kind = 'owner' group by entity order by entity`,
     );
+    // Quầy mới tự có 12 bàn, bàn nào cũng có nhật ký (seed.sql xóa nhật ký của dữ liệu mẫu).
     expect(log.map((r) => [r.entity, Number(r.n)])).toEqual([
-      ['combos', 1], ['menus', 1], ['products', 1], ['staff', 1], ['tablet_profiles', 1], ['toppings', 1],
+      ['combos', 1], ['menus', 1], ['products', 1], ['staff', 1], ['tables', 12], ['tablet_profiles', 1], ['toppings', 1],
     ]);
 
     // Ngừng bán = active=false (không có xóa); nhật ký có trước/sau

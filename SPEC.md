@@ -58,9 +58,12 @@ payroll_entries   id, staff_id, month (ngày 1), kind (bonus|deduction|advance|p
                   amount, note, at, voided_at                     -- sổ lương; không sửa/xóa, ghi nhầm thì hủy
 staff_day_marks   id, staff_id, day, kind (off|work), reason, at   -- đánh dấu ngày trên lịch (1/ngày); work = có làm không mở ca ⇒ +1 công
 menus             id, name                                   -- "Xôi", "Cơm gà"
-points            id, name, menu_id, active                  -- Xôi A, Xôi B, Cơm gà
-tablet_profiles   id, name, point_ids[], default_boxes, default_plates, default_float,
+tablet_profiles   id, name, menu_id, default_dine_type (dinein|takeaway),   -- quầy, ADR 0009 (bỏ points)
+                  default_boxes, default_plates, default_cans, default_float, count_items,
                   auto_print_kitchen, auto_reprint_kitchen_on_edit, auto_print_bill  -- bool, mục 12
+tables            id, tablet_profile_id, name (≤ 10 ký tự), sort, active  -- bàn của quầy, ADR 0010;
+                  -- tên không trùng trong quầy (chỉ xét bàn đang dùng); quầy luôn có ≥ 1 bàn đang dùng,
+                  -- quầy mới tự có 12 bàn "1"–"12"; tablet chỉ đọc bàn của quầy mình
 print_template    (singleton) jsonb mẫu in chung cho phiếu bếp + bill (mục 12.4)
 print_jobs        id, kind (kitchen|bill|test), order_id, order_rev, tablet_profile_id,
                   source (auto|staff|owner), status (pending|claimed|printed|failed|expired),
@@ -75,7 +78,7 @@ combos            id, menu_id, name, product_id, topping_ids[], sort, active, ta
 tags              id, name (≤ 16 ký tự, không trùng hoa thường), text_color, bg_color, active  -- mục 4.11; màu cũ, thôi đọc
 product_tags      product_id, tag_id (khóa chính hai cột)     -- món gắn nhiều tag, mục 4.11; bỏ tag = xóa dòng
 price_history     id, entity_type, entity_id, old_price, new_price, changed_at
-sold_out          point_id, item_kind (product|topping), item_id, day, at, shift_id, tablet_profile_id,
+sold_out          tablet_profile_id, item_kind (product|topping), item_id, day, at, shift_id,
                   cleared_at, cleared_shift_id                -- hết món trong ngày (mục 4.8); bán lại = ghi cleared_at
 
 shifts            id, tablet_profile_id, staff_id, opened_at, closed_at,
@@ -86,8 +89,9 @@ shift_adjustments id, shift_id, kind (boxes|plates|cash), qty, note, at  -- ch�
 shift_expenses    id, shift_id, amount, note, actor_kind (staff|owner), staff_id,  -- khoản chi (4.9)
                   at, voided_at, void_actor_kind              -- amount > 0, bội 1.000; note bắt buộc
 
-orders            id, device_seq, tablet_profile_id, point_id, code,   -- code: "3F5"
-                  label, table_no, dine_type (dinein|takeaway|delivery),
+orders            id, device_seq, tablet_profile_id, code,   -- code: "3F5"
+                  label, table_no,                      -- table_no = TÊN bàn (≤ 10 ký tự), không khóa ngoại (ADR 0010)
+                  dine_type (dinein|takeaway|delivery),
                   address, ship_fee,                    -- chỉ đơn ship; ship_fee 0–50.000, bội 1.000, đã nằm trong total
                   ship_mode (shop|external),            -- kiểu ship; không phải đơn ship ⇒ shop
                   ship_payout,                          -- trả shipper ngoài; chỉ external, 1.000–50.000, bội 1.000;
@@ -131,9 +135,15 @@ Gọi món và sửa đơn nằm ngay trong màn **Bán hàng** (mục 4.3): th�
   - **Bỏ chọn** (về đơn mới), như bỏ focus một ô nhập: bấm vùng trống của hàng đợi (giữa / sau các thẻ, hàng chip), bấm nút **✕** trên đầu giỏ, hoặc bấm lại thẻ đang chọn. Bấm vào thực đơn hoặc giỏ không bỏ chọn.
   - Rời đơn (bỏ chọn, chọn thẻ khác, sang màn khác): đơn đã lưu còn món ⇒ tự lưu rồi đi, không hỏi; đơn mới chưa lưu đã có món, hoặc đơn ship không lưu được (thiếu tiền trả shipper) ⇒ hỏi **"Bỏ thay đổi?"**.
   - Lưu / ra món đơn mới ⇒ thẻ đơn đó xuất hiện trong hàng đợi, giỏ về đơn mới trống. Thanh toán / xóa xong ⇒ toast, giỏ về đơn mới trống.
-- Thực đơn là của **điểm bán đầu tiên** của quầy (không có tab điểm bán; quầy nhiều điểm bán thì điểm sau không bán được từ máy đó, tới khi đơn giản hóa điểm bán / quầy). Đơn và hết món ghi theo điểm bán đó.
+- Thực đơn là **menu của quầy** (ADR 0009). Đơn và hết món ghi theo quầy.
 - **Danh sách dòng món** (mục 4.10) lọc theo **nhóm** (tag món) + **chip giá** (mục 4.11). **Bấm món ⇒ thêm thẳng 1 phần vào giỏ**, không có bảng chọn topping (khách thêm gì thì bấm thêm món khác). Đơn cũ có topping vẫn hiện topping ở giỏ / màn chủ. Màn bán **không hiện combo** (combo cũ trong đơn vẫn hiện ở giỏ / màn chủ).
-- Nút **Tại chỗ / Mang về** (mặc định: Xôi = Mang về, Cơm gà = Tại chỗ); ô **nhãn** ngắn hoặc số bàn (tùy chọn).
+- Nút **Tại chỗ / Mang về** (mặc định theo quầy); ô **nhãn** ngắn (tùy chọn, mọi loại đơn).
+- **Bàn** (ADR 0010): đơn Tại chỗ bắt buộc có bàn của quầy. Không có ô gõ bàn tự do: nút **"Bàn X"** mở bảng chọn dạng lưới 4 cột (cùng kiểu ô bàn ở mục 4.3; bàn đang chọn cam đặc). Bàn đang có đơn vẫn chọn được, dòng dưới ghi "có đơn". Không có "Không bàn".
+  - **Tự gán**: đơn thành Tại chỗ (mặc định của quầy, hoặc bấm Tại chỗ) ⇒ gán **bàn trống đầu tiên** theo thứ tự chủ đặt ("trống" = không có đơn đang mở nào mà máy này thấy). Đơn tạo từ ô bàn ⇒ dùng bàn đó.
+  - Hết bàn trống ⇒ nút bàn đỏ **"Chọn bàn"**; **Tạo đơn / Thanh toán bị chặn** tới khi chọn bàn.
+  - Đổi sang Mang về / Ship ⇒ xóa bàn. Chuyển bàn = mở đơn rồi chọn bàn khác (sửa đơn bình thường, có nhật ký).
+  - Luật bắt buộc bàn **chỉ kiểm ở giỏ**; hợp đồng ghi đơn và `sync_push` không đổi (đơn offline không bị từ chối).
+  - Đơn lưu **tên** bàn vào `table_no`. Thẻ đơn điện thoại và phiếu in hiện "Bàn 3 · nhãn".
 - Nhân viên **thấy giá**, không sửa được giá; không có giảm giá.
 - **Ship**: địa chỉ và khách đều tùy chọn (Telegram báo khi tạo / đổi địa chỉ / đổi khách; chưa có địa chỉ ⇒ tin ghi "(chưa có địa chỉ)"). Đơn ship không có địa chỉ không xóa địa chỉ đã lưu của khách. Hàng nút **phí ship** +5k · +10k · +15k · +20k (bấm lại mức đang chọn = bỏ phí); phí cộng vào tổng đơn. Đổi sang Tại chỗ / Mang về ⇒ bỏ địa chỉ, khách và phí. Server kiểm `tổng = tiền món + phí ship` (`total_mismatch`), phí sai mức ⇒ `bad_ship_fee`.
   - Điện thoại: bấm Ship không bật bàn phím; một hàng "Địa chỉ, khách" mở bảng nhập riêng. Tablet: ô khách + địa chỉ nằm ngay trong giỏ.
@@ -147,12 +157,17 @@ Gọi món và sửa đơn nằm ngay trong màn **Bán hàng** (mục 4.3): th�
   - **Xóa đơn** → chọn nhanh lý do (1 chạm: bấm nhầm / khách bỏ về / khách đổi ý / khác) → Telegram ngay, kèm nội dung đơn và trạng thái lúc xóa (đã ra món hay chưa).
 
 ### 4.3 Bán hàng và hàng đợi (màn hình chính tablet)
-Màn **Bán hàng** gộp hàng đợi, gọi món (4.2) và thanh toán (4.4) vào một màn. **Hàng đợi** là dải đơn đang mở ở đầu màn.
-- Chip lọc **Tất cả · Chờ ra món · Chờ thanh toán**, mỗi chip kèm số đơn; mặc định Tất cả.
-- Thẻ đơn xếp thành một hàng cuộn ngang: chờ ra món trước, chờ thanh toán sau, trong mỗi nhóm đơn cũ nhất trước. Không có đơn ⇒ "Chưa có đơn đang mở".
-- Mỗi thẻ đơn: **mã đơn** `A30`, nhãn/bàn, số món, **đồng hồ chờ**, tổng tiền đơn, badge trạng thái. Không có số thứ tự, tóm tắt món hay nút thao tác: bấm thẻ để mở đơn trong giỏ.
-- Đơn ship: badge "+10k ship" (quán ship, khi phí > 0); đơn shipper ngoài thì badge **"Ship ngoài · trả 10k"** để nhắc lấy tiền két đưa shipper.
-- Chờ ra món đổi màu: vàng ≥ 5 phút, đỏ ≥ 10 phút (chủ chỉnh).
+Màn **Bán hàng** gộp hàng đợi, gọi món (4.2) và thanh toán (4.4) vào một màn. **Hàng đợi** là các đơn đang mở của quầy.
+- Thứ tự (mọi nơi): chờ ra món trước, chờ thanh toán sau, trong mỗi nhóm đơn cũ nhất trước.
+- **Tablet (≥ 768px): cột đơn bên trái** — thẻ trắng **"Bàn & đơn"** rộng 268px, cách mép 12px trên nền xám, cuộn dọc riêng, đứng trước cột nhóm món. Đầu thẻ: tiêu đề + chú thích màu Trống / Chờ ra món / Chờ thanh toán. Không còn dải ngang và bộ lọc Tất cả / Chờ ra món / Chờ thanh toán.
+  - Ba mục xếp chồng, tiêu đề kèm số **đơn**: **Mang về (N)**, **Tại chỗ (N)**, **Đơn ship (N)**. Bấm tiêu đề để thu gọn / mở ra; máy nhớ mục thu gọn (localStorage). Mục thu gọn là thanh xám: tên mục bên trái, tóm tắt bên phải ("3 đơn · 2 chờ ra món"). Mục rỗng vẫn hiện "(0)" kèm dòng xám "Chưa có đơn"; Tại chỗ luôn hiện lưới bàn.
+  - **Ô** (một kiểu cho cả 3 mục): lưới 4 cột, ô 56×52, bo 10. Dòng trên: tên bàn (Tại chỗ) hoặc mã đơn không có `#` (Mang về, Ship). Dòng dưới: "số món · tổng rút gọn" (`2 · 59k`); ô trống ghi "trống". Màu: trống xám `#f6f6f6`; chờ ra món nền `#ffeee7` chữ `#c2380a`; chờ thanh toán nền `#e8efff` chữ `#1d4ed8`; đang chọn cam đặc `#fe4e10` chữ trắng. Không có đồng hồ chờ, nhãn, badge ship trên ô.
+  - **Ô bàn**: các bàn đang dùng của quầy theo thứ tự chủ đặt. "Có khách" khi có đơn đang mở trùng tên bàn (nhiều đơn cùng bàn ⇒ đơn cũ nhất). Bấm ô có đơn ⇒ mở đơn đó trong giỏ; ô trống ⇒ giỏ thành đơn mới Tại chỗ gán sẵn bàn đó; bấm lại ô đang chọn hoặc ✕ trong giỏ ⇒ bỏ chọn.
+  - Hiệu ứng vào / ra / "Đã thanh toán" áp cho ô. Cuộn để ô đang chọn luôn trong tầm nhìn; ẩn ô của đơn đang thu tiền ngay.
+- **Điện thoại**: dải thẻ cuộn ngang ở đầu màn, chip lọc **Tất cả · Mang về · Tại chỗ · Ship** kèm số đơn; mặc định Tất cả. Không có lưới bàn. Không có đơn ⇒ "Chưa có đơn đang mở".
+  - Mỗi thẻ đơn: **mã đơn** `A30`, "Bàn 3 · nhãn", số món, **đồng hồ chờ**, tổng tiền đơn, badge trạng thái. Không có số thứ tự, tóm tắt món hay nút thao tác: bấm thẻ để mở đơn trong giỏ.
+  - Đơn ship: badge "+10k ship" (quán ship, khi phí > 0); đơn shipper ngoài thì badge **"Ship ngoài · trả 10k"** để nhắc lấy tiền két đưa shipper.
+  - Chờ ra món đổi màu: vàng ≥ 5 phút, đỏ ≥ 10 phút (chủ chỉnh).
 - Chọn đơn rồi bấm **Đã ra món** trong giỏ → đơn chuyển nhóm, lưu `served_at`.
 - Thông báo một lần (đã thanh toán, đã xóa, đơn đổi ở máy khác, in lỗi) hiện bằng **toast**.
 - Mã đơn: 1 chữ + 2 số, ví dụ `A30` (chữ đầu bỏ `I L O`), ngẫu nhiên, không trùng trong ngày của tablet. Không phản ánh số lượng đơn.
@@ -296,8 +311,8 @@ Mỗi tin có link mở thẳng chi tiết trong app chủ.
 ### Tablet (chế độ bán hàng)
 1. **Đăng nhập**: đăng nhập chủ → chọn quầy (chỉ một lần).
 2. **Mở ca**: danh sách tên nhân viên → Mở ca.
-3. **Bán hàng** (màn hình chính, mục 4.2–4.4): hàng đợi (chip lọc + thẻ đơn cuộn ngang) ở trên; thực đơn (nhóm theo tag + chip giá, danh sách dòng món, mục 4.11; nút **Báo hết món**, mục 4.8; không có tab điểm bán và combo: dùng điểm bán đầu tiên của quầy) ở giữa; giỏ (Tại chỗ / Mang về / Ship, nhãn, món → Thanh toán / Tạo đơn / Đã ra món / Xóa / In lại phiếu bếp, nút ✕ bỏ chọn đơn) bên phải.
-   - Tablet (md+): sidebar (tên quầy, ca, menu **Bán hàng** · Thu nợ · Chi tiền · Đóng ca, chế độ chủ) | hàng đợi + thực đơn | cột giỏ.
+3. **Bán hàng** (màn hình chính, mục 4.2–4.4): hàng đợi (mục 4.3); thực đơn (menu của quầy, nhóm theo tag + chip giá, danh sách dòng món, mục 4.11; nút **Báo hết món**, mục 4.8; không có combo) ở giữa; giỏ (Tại chỗ / Mang về / Ship, nút bàn, nhãn, món → Thanh toán / Tạo đơn / Đã ra món / Xóa / In lại phiếu bếp, nút ✕ bỏ chọn đơn) bên phải.
+   - Tablet (md+): **thanh tab trên cùng** (tên quầy, nhân viên, ca đang mở; tab **Bán hàng** · Thu nợ · Chi tiền · Đóng ca; chế độ chủ, máy in, trạng thái kết nối), bên dưới: cột đơn "Bàn & đơn" | thực đơn (hẹp lại cho vừa) | cột giỏ 380px. Màn thanh toán vẫn chiếm trọn màn hình.
    - Điện thoại: hàng đợi thu nhỏ ở đầu, thực đơn ở giữa, giỏ thu gọn ở đáy (chọn đơn ⇒ giỏ tự mở rộng); menu phụ trong nút **☰** trên header.
 4. **Thu nợ**.
 5. **Chi tiền** (mục 4.9).
@@ -337,7 +352,7 @@ Mỗi bước chỉ được tính là **xong** khi các test ghi trong ngoặc 
 10. Chạy toàn bộ E2E nhiều máy / mất kết nối (F28–F31) và gian lận (E21–E27); thử trên tablet thật theo checklist: mất mạng, ghim màn hình, tốc độ.
 
 ## 9. Đợt 2
-Sơ đồ bàn (tùy chọn theo điểm bán), ~~in bill Bluetooth 58mm~~ (đã chốt thiết kế, xem **mục 12**), **gộp khách nợ**, báo cáo nâng cao (thời gian ra món trung bình, so sánh nhân viên).
+~~Sơ đồ bàn~~ (thay bằng lưới bàn theo quầy, mục 4.3, ADR 0010; không có khu / tầng, gộp / tách bàn, kéo thả), ~~in bill Bluetooth 58mm~~ (đã chốt thiết kế, xem **mục 12**), **gộp khách nợ**, báo cáo nâng cao (thời gian ra món trung bình, so sánh nhân viên).
 
 ---
 

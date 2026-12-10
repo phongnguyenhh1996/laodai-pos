@@ -52,7 +52,7 @@ function useCatalog(): OwnerCatalog | null {
     let alive = true;
     loadOwnerCatalog(client)
       .then((c) => alive && setCat(c))
-      .catch(() => alive && setCat({ menus: [], products: [], toppings: [], combos: [], tags: [], staff: [], staffDetails: [], profiles: [] }));
+      .catch(() => alive && setCat({ menus: [], products: [], toppings: [], combos: [], tags: [], staff: [], staffDetails: [], profiles: [], tables: [] }));
     return () => {
       alive = false;
     };

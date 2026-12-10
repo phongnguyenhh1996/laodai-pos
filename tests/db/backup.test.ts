@@ -189,6 +189,33 @@ describe('khôi phục', () => {
         expect(tp[0].n).toBe(0);
         const { rows: pending } = await c.query(`select count(*)::int n from notifications where sent_at is null and attempts < 5`);
         expect(pending[0].n).toBe(0);
+        // Bản chụp đã có bàn ⇒ không tạo thêm.
+        const { rows: bàn } = await c.query(`select count(*)::int n from tables`);
+        expect(bàn[0].n).toBe(parsed.manifest.tables.tables);
+      } finally {
+        await c.query('rollback');
+      }
+    });
+  });
+
+  it('bản sao lưu cũ chưa có bảng tables ⇒ mỗi quầy có 12 bàn sau khôi phục, không thêm nhật ký', async () => {
+    const snap = await snapshotNow();
+    const { tables: _bàn, ...rest } = snap.tables;
+    const { tables: _n, ...restCounts } = snap.manifest.tables;
+    const old = { ...snap, manifest: { ...snap.manifest, tables: restCounts }, tables: rest } as Snapshot;
+    await withPg(async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`truncate ${[...Object.keys(snap.tables)].map((t) => `public."${t}"`).join(', ')} cascade`);
+        await loadSnapshot(c, old);
+        await finishRestore(c);
+        const { rows } = await c.query(
+          `select tablet_profile_id, array_agg(name order by sort) names from tables group by tablet_profile_id`,
+        );
+        expect(rows).toHaveLength(Object.keys(SEED.tablets).length);
+        for (const r of rows) expect(r.names).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1)));
+        const { rows: log } = await c.query(`select count(*)::int n from audit_log where entity = 'tables'`);
+        expect(log[0].n).toBe(0);
       } finally {
         await c.query('rollback');
       }

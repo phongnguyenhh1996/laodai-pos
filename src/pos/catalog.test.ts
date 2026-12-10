@@ -14,6 +14,10 @@ const data = (over: Partial<CatalogData> = {}): CatalogData => ({
   toppings: TOPPINGS,
   combos: COMBOS,
   tags: [{ id: 't-hot', name: 'Bán chạy', text_color: '#ffffff', bg_color: '#fe4e10', active: true }],
+  tables: [
+    { id: 'b1', tablet_profile_id: 'tab-a', name: '1', sort: 1, active: true },
+    { id: 'b2', tablet_profile_id: 'tab-a', name: '2', sort: 2, active: false },
+  ],
   staff: [{ id: 's1', name: 'Lan', active: true, sort: 1 }],
   config: { wait_yellow_min: 5, wait_red_min: 10, timezone: 'Asia/Ho_Chi_Minh' },
   customers: [],
@@ -67,6 +71,7 @@ describe('createSupabaseCatalogSource', () => {
     toppings: ok(d.toppings),
     combos: ok(d.combos),
     tags: ok(d.tags),
+    tables: ok([...(d.tables ?? [])].reverse()),
     staff: ok(d.staff),
   });
 
@@ -79,6 +84,8 @@ describe('createSupabaseCatalogSource', () => {
     expect(calls.find((c) => c.table === 'tablet_profiles')?.cols).toMatch(/\bmenu_id,default_dine_type\b/);
     expect(calls.find((c) => c.table === 'tablet_profiles')?.eq).toEqual(['id', 'tab-a']);
     expect(client.rpc).toHaveBeenCalledWith('tablet_config');
+    // Bàn của quầy (RLS lọc theo quầy), xếp theo thứ tự chủ đặt dù server trả lộn xộn.
+    expect(calls.find((c) => c.table === 'tables')?.cols).toBe('id,tablet_profile_id,name,sort,active');
   });
 
   it('không đọc được hồ sơ (phiên hết hạn / anon ⇒ RLS trả 0 dòng): báo lỗi, không trả danh mục rỗng', async () => {
@@ -90,7 +97,7 @@ describe('createSupabaseCatalogSource', () => {
 
   it('lỗi ở bất kỳ bảng / RPC nào ⇒ báo lỗi', async () => {
     const fail = { data: null, error: { message: 'boom' } };
-    for (const t of ['tablet_profiles', 'products', 'product_tags']) {
+    for (const t of ['tablet_profiles', 'products', 'product_tags', 'tables']) {
       const { client } = fakeClient({ ...tables(), [t]: fail }, ok(d.config));
       await expect(createSupabaseCatalogSource(client)('tab-a')).rejects.toThrow('boom');
     }

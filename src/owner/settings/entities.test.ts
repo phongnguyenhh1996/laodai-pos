@@ -12,7 +12,7 @@ const PROFILE: TabletProfile = {
   id: 'tab-a', name: 'Lão Đại Quán', menu_id: COM.id, default_dine_type: 'dinein', default_boxes: 0, default_plates: 60, default_cans: 0, default_float: 500_000,
   count_items: ['cash', 'plates'],
 };
-const cat: OwnerCatalog = { menus: [COM, XOI], products: [], toppings: [], combos: [], tags: [], staff: [], staffDetails: [], profiles: [PROFILE] };
+const cat: OwnerCatalog = { menus: [COM, XOI], products: [], toppings: [], combos: [], tags: [], staff: [], staffDetails: [], profiles: [PROFILE], tables: [] };
 const profiles = ENTITIES.find((e) => e.key === 'profiles')!;
 
 describe('cài đặt quầy (ADR 0009)', () => {

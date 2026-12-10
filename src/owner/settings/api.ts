@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { sortCatalog } from '@/domain/catalog';
 import type { StaffDetails } from '@/domain/payroll';
 import { withTagIds, type ProductTag, type TagsPlan } from '@/domain/tags';
-import type { Combo, Menu, Product, Staff, TabletProfile, Tag, Topping } from '@/domain/types';
+import type { Combo, DiningTable, Menu, Product, Staff, TabletProfile, Tag, Topping } from '@/domain/types';
 
 /** Toàn bộ danh mục cho màn Cài đặt (dữ liệu nhỏ: tải hết một lần, tải lại sau mỗi lần lưu). */
 export interface OwnerCatalog {
@@ -16,9 +16,11 @@ export interface OwnerCatalog {
   /** SĐT, CCCD, sinh nhật, lương ngày (chỉ chủ đọc được). Nhân viên chưa có dòng = chưa nhập. */
   staffDetails: StaffDetails[];
   profiles: TabletProfile[];
+  /** Bàn của mọi quầy (kể cả đã ẩn), xếp theo thứ tự chủ đặt. Lọc theo `tablet_profile_id` khi dùng. */
+  tables: DiningTable[];
 }
 
-export type SettingsTable = 'menus' | 'products' | 'toppings' | 'combos' | 'tags' | 'staff' | 'tablet_profiles';
+export type SettingsTable = 'menus' | 'products' | 'toppings' | 'combos' | 'tags' | 'staff' | 'tablet_profiles' | 'tables';
 
 const COLUMNS: Record<SettingsTable, string> = {
   menus: 'id,name',
@@ -27,6 +29,7 @@ const COLUMNS: Record<SettingsTable, string> = {
   combos: 'id,menu_id,name,product_id,topping_ids,sort,active,tag_id',
   tags: 'id,name,text_color,bg_color,active',
   staff: 'id,name,active,sort',
+  tables: 'id,tablet_profile_id,name,sort,active',
   tablet_profiles:
     'id,name,menu_id,default_dine_type,default_boxes,default_plates,default_cans,default_float,count_items,auto_print_kitchen,auto_reprint_kitchen_on_edit,auto_print_bill',
 };
@@ -34,8 +37,7 @@ const COLUMNS: Record<SettingsTable, string> = {
 export class SettingsError extends Error {}
 
 function friendly(error: { code?: string; message: string }): string {
-  if (error.code === '23505') return 'Tên này đã có, hãy đặt tên khác';
-  if (error.code === '42501') return 'Không có quyền sửa cài đặt';
+  if (error.code === '23505') return 'Tên này đã có, hãy đặt tên khác';  if (error.code === '42501') return 'Không có quyền sửa cài đặt';
   return error.message;
 }
 
@@ -46,7 +48,7 @@ async function rows<T>(client: SupabaseClient, table: SettingsTable): Promise<T[
 }
 
 export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCatalog> {
-  const [menus, products, productTags, toppings, combos, tags, staff, profiles, staffDetails] = await Promise.all([
+  const [menus, products, productTags, toppings, combos, tags, staff, profiles, staffDetails, tables] = await Promise.all([
     rows<Menu>(client, 'menus'),
     rows<Product>(client, 'products'),
     loadProductTags(client),
@@ -56,6 +58,7 @@ export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCat
     rows<Staff>(client, 'staff'),
     rows<TabletProfile>(client, 'tablet_profiles'),
     loadStaffDetails(client),
+    rows<DiningTable>(client, 'tables'),
   ]);
   const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name, 'vi');
   return {
@@ -67,6 +70,7 @@ export async function loadOwnerCatalog(client: SupabaseClient): Promise<OwnerCat
     staff: sortCatalog(staff),
     staffDetails,
     profiles: [...profiles].sort(byName),
+    tables: sortCatalog(tables),
   };
 }
 

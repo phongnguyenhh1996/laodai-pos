@@ -17,6 +17,7 @@ insert into public.menus (id, name) values
   ('aaaaaaaa-0000-4000-8000-000000000102', 'Cơm gà');
 
 -- Quầy = 1 menu + loại đơn mặc định (ADR 0009). A, B bán xôi; C bán cơm gà.
+-- Mỗi quầy tự có 12 bàn "1"–"12" (trigger seed_tables, ADR 0010).
 insert into public.tablet_profiles (id, name, menu_id, default_dine_type, default_boxes, default_plates, default_float) values
   ('aaaaaaaa-0000-4000-8000-000000000301', 'Tablet A', 'aaaaaaaa-0000-4000-8000-000000000101', 'takeaway', 200, 60, 500000),
   ('aaaaaaaa-0000-4000-8000-000000000302', 'Tablet B', 'aaaaaaaa-0000-4000-8000-000000000101', 'takeaway', 150, 0, 300000),
