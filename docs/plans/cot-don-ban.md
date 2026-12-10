@@ -17,7 +17,7 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 
 ### Phạm vi
 
-- [ ] Chỉ màn Bán hàng của laodai. ZaPOS chỉ là mẫu bố cục, không đụng bản clone cho khách mới.
+- [x] Chỉ màn Bán hàng của laodai. ZaPOS chỉ là mẫu bố cục, không đụng bản clone cho khách mới.
 
 ### Tablet (≥ 768px)
 
@@ -61,24 +61,24 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 
 ### Bàn
 
-- [ ] Thêm bảng `tables` (thuộc quầy `tablet_profile_id`) với tên, thứ tự, `active`. Các máy dùng chung một quầy thấy cùng một lưới bàn.
-- [ ] **Mọi quầy luôn có bàn**:
+- [x] Thêm bảng `tables` (thuộc quầy `tablet_profile_id`) với tên, thứ tự, `active`. Các máy dùng chung một quầy thấy cùng một lưới bàn.
+- [x] **Mọi quầy luôn có bàn**:
   - migration tạo 12 bàn tên "1"–"12" cho mọi quầy đang có;
   - quầy mới tạo cũng tự có 12 bàn;
   - chặn ẩn bàn cuối cùng ("Quầy cần ít nhất 1 bàn").
-- [ ] Đơn lưu **tên** bàn vào cột `orders.table_no` có sẵn, không thêm khóa ngoại. Ô bàn "có khách" khi có đơn đang mở trùng tên bàn.
-- [ ] Thẻ đơn điện thoại và phiếu in hiện "Bàn 3 · nhãn". Ô **nhãn** (`label`) giữ riêng cho mọi loại đơn.
+- [x] Đơn lưu **tên** bàn vào cột `orders.table_no` có sẵn, không thêm khóa ngoại. Ô bàn "có khách" khi có đơn đang mở trùng tên bàn.
+- [x] Thẻ đơn điện thoại và phiếu in hiện "Bàn 3 · nhãn". Ô **nhãn** (`label`) giữ riêng cho mọi loại đơn.
 
 ### Giỏ (tablet + điện thoại)
 
-- [ ] Bỏ ô gõ bàn tự do, thay bằng nút **"Bàn X"**. Nút mở bảng chọn dạng lưới 4 cột (cùng kiểu ô ở trên; bàn đang chọn cam đặc). Bàn đang có đơn vẫn chọn được, dòng dưới ghi "có đơn". Không có "Không bàn".
-- [ ] **Tự gán bàn**:
+- [x] Bỏ ô gõ bàn tự do, thay bằng nút **"Bàn X"**. Nút mở bảng chọn dạng lưới 4 cột (cùng kiểu ô ở trên; bàn đang chọn cam đặc). Bàn đang có đơn vẫn chọn được, dòng dưới ghi "có đơn". Không có "Không bàn".
+- [x] **Tự gán bàn**:
   - Khi đơn thành Tại chỗ (mặc định của quầy, hoặc bấm nút Tại chỗ) ⇒ gán **bàn trống đầu tiên** theo thứ tự chủ đặt. "Trống" là không có đơn đang mở nào mà máy này thấy.
   - Đơn tạo từ ô bàn ⇒ dùng bàn đó.
-- [ ] Hết bàn trống ⇒ nút bàn đỏ "Chọn bàn". **Tạo đơn / Thanh toán bị chặn** cho tới khi chọn bàn.
-- [ ] Đổi sang Mang về hoặc Ship ⇒ xóa bàn.
-- [ ] Chuyển bàn = mở đơn rồi chọn bàn khác (sửa đơn bình thường, có nhật ký).
-- [ ] Luật "Tại chỗ phải có bàn" **chỉ kiểm ở giỏ**. Hợp đồng ghi đơn và `sync_push` không đổi, để đơn offline không bị từ chối khi đồng bộ.
+- [x] Hết bàn trống ⇒ nút bàn đỏ "Chọn bàn". **Tạo đơn / Thanh toán bị chặn** cho tới khi chọn bàn.
+- [x] Đổi sang Mang về hoặc Ship ⇒ xóa bàn.
+- [x] Chuyển bàn = mở đơn rồi chọn bàn khác (sửa đơn bình thường, có nhật ký).
+- [x] Luật "Tại chỗ phải có bàn" **chỉ kiểm ở giỏ**. Hợp đồng ghi đơn và `sync_push` không đổi, để đơn offline không bị từ chối khi đồng bộ.
 
 ### Màn chủ
 
@@ -217,6 +217,7 @@ Ghi chú khi làm (10/12):
 - Card Bàn **ghi ngay** từng thao tác (không chờ Lưu quầy); Enter trong ô tên bàn chỉ lưu bàn.
 - Quầy chưa lưu: card chỉ ghi chú "Quầy mới tự có 12 bàn". Bàn đã ẩn mà tên trùng bàn đang dùng thì không hiện lại được (báo lỗi).
 - "Thêm bàn" gợi ý tên số kế tiếp, sửa được. Thêm nhanh tối đa 30 bàn một lần.
+- Rà plan sau ticket 6: nhật ký sửa đơn thêm dòng "Bàn: 3 → 5" (chuyển bàn), nhật ký cài đặt ghi "Bàn “VIP”" thay cho tên bảng `tables`. Badge DONE trên các frame CD / CDP / CDO; CDO4 / CDOP2 (Sửa đơn) gắn badge "BỎ".
 
 ## Tiêu chí xong
 

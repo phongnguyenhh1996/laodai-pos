@@ -111,6 +111,7 @@ type OrderSnap = {
   dine_type?: DineType;
   address?: string | null;
   label?: string | null;
+  table_no?: string | null;
   payment_method?: PaymentMethod | null;
   items?: Array<Pick<OrderItem, 'qty' | 'name_snap' | 'toppings_snap'>>;
 };
@@ -123,6 +124,7 @@ const SETTINGS_NOUNS: Record<string, string> = {
   menus: 'Menu',
   points: 'Điểm bán', // nhật ký cũ, trước ADR 0009
   tablet_profiles: 'Quầy',
+  tables: 'Bàn',
   products: 'Món',
   toppings: 'Topping',
   combos: 'Combo',
@@ -190,6 +192,8 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'before' | 'after' 
     if (b && a && (b.ship_payout ?? 0) !== (a.ship_payout ?? 0)) {
       lines.push(`Trả shipper: ${formatVnd(b.ship_payout ?? 0)} → ${formatVnd(a.ship_payout ?? 0)}`);
     }
+    // Chuyển bàn = sửa đơn bình thường (ADR 0010): "Bàn: 3 → 5"; đổi sang Mang về / Ship ⇒ "Bàn: 3 → —".
+    if (b && a && (b.table_no ?? null) !== (a.table_no ?? null)) lines.push(`Bàn: ${b.table_no ?? '—'} → ${a.table_no ?? '—'}`);
     if (b && a && (b.label ?? null) !== (a.label ?? null)) lines.push(`Nhãn: ${b.label ?? '—'} → ${a.label ?? '—'}`);
     const cb = (e.before as { customer_id?: string } | null)?.customer_id;
     const ca = (e.after as { customer_id?: string } | null)?.customer_id;

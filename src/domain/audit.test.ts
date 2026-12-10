@@ -87,6 +87,12 @@ describe('nhật ký', () => {
       describeAudit({ action: 'order_update', entity: 'order', reason: null, before: order(), after: order({ dine_type: 'dinein', label: 'Bàn 2' }) }),
     ).toEqual(['Mang về → Tại chỗ', 'Nhãn: — → Bàn 2']);
     expect(
+      describeAudit({ action: 'order_update', entity: 'order', reason: null, before: order({ dine_type: 'dinein', table_no: '3' }), after: order({ dine_type: 'dinein', table_no: '5' }) }),
+    ).toEqual(['Bàn: 3 → 5']);
+    expect(
+      describeAudit({ action: 'order_update', entity: 'order', reason: null, before: order({ dine_type: 'dinein', table_no: '3' }), after: order({ table_no: null }) }),
+    ).toEqual(['Tại chỗ → Mang về', 'Bàn: 3 → —']);
+    expect(
       describeAudit({
         action: 'order_update', entity: 'order', reason: null,
         before: order({ dine_type: 'delivery', address: '12 Lê Lợi', ship_fee: 10_000 }),
@@ -144,6 +150,9 @@ describe('nhật ký', () => {
     expect(
       describeAudit({ action: 'settings_update', entity: 'products', reason: null, before: { name: 'Xôi gà', price: 25_000 }, after: { name: 'Xôi gà', price: 28_000 } }),
     ).toEqual(['Món “Xôi gà”: price 25000 → 28000']);
+    expect(
+      describeAudit({ action: 'settings_update', entity: 'tables', reason: null, before: { name: '1', active: true }, after: { name: 'VIP', active: true } }),
+    ).toEqual(['Bàn “VIP”: name "1" → "VIP"']);
     expect(describeAudit({ action: 'settings_create', entity: 'staff', reason: null, before: null, after: { name: 'Hà' } })).toEqual(['Nhân viên “Hà”']);
     expect(d('tablet_login', {})).toEqual([]);
     expect(describeAudit({ action: 'owner_mode', entity: 'tablet_profile', reason: null, before: null, after: null })).toEqual([]);
