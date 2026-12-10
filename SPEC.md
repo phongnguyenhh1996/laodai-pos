@@ -251,7 +251,7 @@ Chốt ngày 2026-12-10 (ADR 0011). Kế hoạch: [`docs/plans/goi-mon-giong-noi
 
 | Trường hợp | Xử lý | Đọc to |
 |---|---|---|
-| Một món không chắc (xác suất "có gọi" từ 0,3 đến dưới 0,7) | Bỏ dòng đó, lưu các dòng còn lại | "Không rõ món X" |
+| Một món không chắc (xác suất "có gọi" từ 0,3 đến dưới 0,5) | Bỏ dòng đó, lưu các dòng còn lại | "Không rõ món X" |
 | Gọi cùng một món hai lần với topping khác nhau | Gộp thành một dòng (một món một dòng); nhân viên sửa tay | — |
 | Không ra được món nào | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
 | Món / topping đang **hết món** | Bỏ dòng đó (topping hết thì chỉ bỏ topping), lưu phần còn lại | "Đã hết món X" |
@@ -261,7 +261,7 @@ Chốt ngày 2026-12-10 (ADR 0011). Kế hoạch: [`docs/plans/goi-mon-giong-noi
 | STT trả chữ rỗng; lỗi mạng, lỗi STT / Jev; STT quá 10 giây, Jev quá 6 giây | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
 | Đơn sai | Nhân viên tự mở đơn sửa / xóa như bình thường (có nhật ký) | — |
 
-- Ngưỡng 0,7 / 0,3 (món) / 0,5 (topping), giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ STT 10 giây / Jev 6 giây (tablet chờ cả lượt tối đa 18 giây) là hằng số trong code.
+- Ngưỡng 0,5 / 0,3 (món) / 0,5 (topping), giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ STT 10 giây / Jev 6 giây (tablet chờ cả lượt tối đa 18 giây) là hằng số trong code.
 - **Nút mic mờ** khi: đang chọn một đơn có sẵn (chỉ còn icon), mất kết nối. Chưa mở ca thì không có giỏ nên không có mic.
 - **Quyền mic**: xin `RECORD_AUDIO` lần đầu bấm mic; bị từ chối ⇒ giỏ báo cần cấp quyền mic.
 - Đơn giọng nói **giống hệt đơn bấm tay**: không đánh dấu nguồn, không lưu câu nói, `sync_push` và hợp đồng ghi đơn không đổi.

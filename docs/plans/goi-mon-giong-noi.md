@@ -49,7 +49,7 @@ Dựng đúng như `buildRequest` / `toOrder` trong `demo/voice-order/index.html
   - *(Sửa 2026-12-10: bản đầu hỏi theo ô "món thứ i" + `so_mon`; bỏ vì Jev không đếm tin cậy và các câu hỏi của cùng một ô không thấy nhau.)*
   - `loai_don`: `choice` Tại chỗ / Mang về / Ship / "không nói", mỗi lựa chọn có criteria mô tả;
   - `ban`: `choice` trong nhãn bàn, thêm "không nói".
-- [ ] `goi_k` < 0,3 ⇒ không gọi; 0,3 đến dưới 0,7 ⇒ không rõ; ≥ 0,7 ⇒ thêm dòng, đọc `sl_k` / `topping_k_*`.
+- [ ] `goi_k` < 0,3 ⇒ không gọi; 0,3 đến dưới 0,5 ⇒ không rõ; ≥ 0,5 ⇒ thêm dòng, đọc `sl_k` / `topping_k_*`.
 - [ ] Topping lấy khi `noul` ≥ **0,5**; topping đã có sẵn trong combo thì không thêm lần nữa.
 - [ ] Danh sách bàn ≤ 255 (giới hạn `choice`). Dài hơn ⇒ báo lỗi cấu hình. Menu không giới hạn (Jev không giới hạn số câu hỏi, tính tiền theo token đầu vào).
 
@@ -57,7 +57,7 @@ Dựng đúng như `buildRequest` / `toOrder` trong `demo/voice-order/index.html
 
 | Trường hợp | Xử lý | Đọc to |
 |---|---|---|
-| `goi_k` từ **0,3** đến dưới **0,7** | Bỏ dòng đó, lưu các dòng còn lại | "Không rõ món X" |
+| `goi_k` từ **0,3** đến dưới **0,5** | Bỏ dòng đó, lưu các dòng còn lại | "Không rõ món X" |
 | Không ra được món nào | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
 | Món / topping đang **hết món** | Bỏ dòng đó (topping hết thì bỏ topping), lưu phần còn lại | "Đã hết món X" |
 | Không nói loại đơn | Loại đơn mặc định của quầy | — |
@@ -68,7 +68,7 @@ Dựng đúng như `buildRequest` / `toOrder` trong `demo/voice-order/index.html
 | Lỗi mạng, lỗi STT / Jev, STT quá **10 giây**, Jev quá **6 giây** | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
 | Đơn sai | Nhân viên tự mở đơn sửa khi rảnh. Không xử lý gì thêm | — |
 
-Ngưỡng 0,7 / 0,3 (món) / 0,5 (topping), thời gian giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ STT 10 giây, chờ Jev 6 giây (tablet chờ cả lượt tối đa **18 giây**) là hằng số trong code, chỉnh sau khi dùng thật.
+Ngưỡng 0,5 / 0,3 (món) / 0,5 (topping), thời gian giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ STT 10 giây, chờ Jev 6 giây (tablet chờ cả lượt tối đa **18 giây**) là hằng số trong code, chỉnh sau khi dùng thật.
 
 ### Bảo mật và chi phí
 
@@ -154,7 +154,7 @@ Vẽ trên trang Tablet của file laodai, qua trình duyệt (`figma` global). 
 - [x] Phần thuần tách riêng (`_shared/voice-order.ts`, HTTP ở `_shared/voice-order-handler.ts`), có unit test (chuyển từ `buildRequest` / `toOrder` / `sttPrompt` của demo):
   - dựng `prompt` STT từ menu;
   - dựng `state` + `questions` từ menu (món + combo, topping, bàn, giới hạn 255);
-  - đọc `answers` ⇒ dòng giỏ + phần bị bỏ (ngưỡng 0,7 / 0,3 / 0,5, topping trùng combo, hết món).
+  - đọc `answers` ⇒ dòng giỏ + phần bị bỏ (ngưỡng 0,5 / 0,3 / 0,5, topping trùng combo, hết món).
 - [x] Không log chữ nghe được kèm thông tin nhân viên; không lưu file ghi âm.
 - [x] Secret `TYPESAFE_API_KEY`, `STT_API_KEY` trên Supabase cloud (chủ đã đặt 10/12); README ghi cách đặt ở local.
 - [x] Test: unit cho phần thuần; test gọi function với STT + Jev giả (từ chối anon, ca đóng, file quá 1 MB, STT trả rỗng, STT / Jev quá giờ).

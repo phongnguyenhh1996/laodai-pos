@@ -20,7 +20,7 @@ Nhân viên quầy hay đang bốc xôi / chặt gà khi khách gọi, không r�
   mỗi lần nói**, với câu hỏi `choice` dựng từ menu của quầy. Key là secret Supabase `TYPESAFE_API_KEY`, chỉ edge function
   đọc. Function chỉ nhận phiên `tablet` có ca đang mở, menu lấy theo quầy của phiên.
 - **Tự lưu không xác nhận**: thả nút mic ⇒ đơn được lưu ngay bằng hàm lưu đơn hiện có (vào hàng đợi, in phiếu bếp nếu
-  bật), rồi app đọc to kết quả. Phần không chắc (xác suất "có gọi" từ 0,3 đến dưới 0,7, hết món) bị bỏ và được đọc to; không ra món nào hoặc
+  bật), rồi app đọc to kết quả. Phần không chắc (xác suất "có gọi" từ 0,3 đến dưới 0,5, hết món) bị bỏ và được đọc to; không ra món nào hoặc
   lỗi / quá 6 giây ⇒ không lưu.
 - `sync_push`, hợp đồng ghi đơn, schema đơn **không đổi**: đơn giọng nói giống hệt đơn bấm tay, không đánh dấu nguồn,
   không lưu câu nói.

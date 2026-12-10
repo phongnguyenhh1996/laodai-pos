@@ -133,7 +133,7 @@ describe('voice-order', () => {
   });
 
   it('không ra món nào ⇒ 200 với lines rỗng (tablet không lưu)', async () => {
-    const { deps } = setup({ jev: ok({ answers: { goi_1: { noul: 0.5 } } }) });
+    const { deps } = setup({ jev: ok({ answers: { goi_1: { noul: 0.4 } } }) });
     expect((await call(request(), deps)).body).toMatchObject({ lines: [], dropped: [{ reason: 'unclear', name: 'Cơm gà' }] });
   });
 

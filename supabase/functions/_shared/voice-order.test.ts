@@ -106,7 +106,7 @@ describe('readJevAnswers', () => {
       sl_1: sure('2'),
       topping_1_2: { noul: 0.9 },
       topping_1_3: { noul: 0.5 },
-      goi_2: { noul: 0.7 },
+      goi_2: { noul: 0.5 },
       sl_2: sure('1'),
       topping_2_2: { noul: 0.49 },
       goi_3: { noul: 0.1 },
@@ -124,8 +124,8 @@ describe('readJevAnswers', () => {
     });
   });
 
-  it('noul "có gọi" < 0,3 ⇒ không gọi, không báo; 0,3 đến dưới 0,7 ⇒ bỏ dòng, báo tên món không rõ', () => {
-    const a: JevAnswers = { goi_1: { noul: 0.69 }, goi_2: yes, goi_3: { noul: 0.29 } };
+  it('noul "có gọi" < 0,3 ⇒ không gọi, không báo; 0,3 đến dưới 0,5 ⇒ bỏ dòng, báo tên món không rõ', () => {
+    const a: JevAnswers = { goi_1: { noul: 0.49 }, goi_2: yes, goi_3: { noul: 0.29 } };
     const r = readJevAnswers(a, menu);
     expect(r.lines.map((l) => l.id)).toEqual(['p-dui']);
     expect(r.dropped).toEqual([{ reason: 'unclear', name: 'Cơm gà' }]);
