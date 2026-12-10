@@ -244,14 +244,15 @@ Chốt ngày 2026-12-10 (ADR 0011). Kế hoạch: [`docs/plans/goi-mon-giong-noi
 - Luồng:
   1. **Nhấn giữ** nút mic ở đầu giỏ ⇒ ghi âm ra file m4a (AAC 16 kHz mono); trong lúc giữ hiện thanh âm lượng. Giữ dưới 0,4 giây ⇒ báo "Giữ nút lâu hơn khi nói", không gửi; quá 30 giây ⇒ tự dừng.
   2. Thả nút ⇒ tablet gửi file lên Edge Function `voice-order`; giỏ hiện **"Đang hiểu…"**.
-  3. Function đọc menu của quầy (món, combo, topping, hết món, bàn đang dùng, loại đơn mặc định), gửi file lên **Groq `whisper-large-v3`** (`language=vi`, `prompt` là tên món / combo / topping của quầy) lấy chữ, rồi gọi **Jev** một request (tối đa 6 món một câu, mỗi danh sách lựa chọn ≤ 255).
+  3. Function đọc menu của quầy (món, combo, topping, hết món, bàn đang dùng, loại đơn mặc định), gửi file lên **Groq `whisper-large-v3`** (`language=vi`, `prompt` là tên món / combo / topping của quầy) lấy chữ, rồi gọi **Jev** một request: hỏi theo **từng món / combo trong menu** (có gọi không, mấy phần, thêm topping nào), không bắt Jev đếm hay xếp thứ tự món; danh sách bàn ≤ 255.
   4. Tablet điền giỏ và **lưu ngay** bằng đúng hàm lưu đơn hiện có (`open`, vào hàng đợi, tự in phiếu bếp nếu quầy bật). Không đếm ngược, không bấm xác nhận, không có thẻ kết quả. Lưu xong giỏ về đơn mới.
   5. **Đọc to** bằng giọng tiếng Việt của Android, vd. "Đã lưu: 2 xôi mặn, 1 cơm gà, bàn 5", kèm câu báo phần bị bỏ; cùng lúc hiện toast "Đã lưu: …".
 - Trường hợp biên:
 
 | Trường hợp | Xử lý | Đọc to |
 |---|---|---|
-| Một món không chắc (confidence < 0,6) | Bỏ dòng đó, lưu các dòng còn lại | "Không rõ món thứ N" |
+| Một món không chắc (xác suất "có gọi" từ 0,3 đến dưới 0,7) | Bỏ dòng đó, lưu các dòng còn lại | "Không rõ món X" |
+| Gọi cùng một món hai lần với topping khác nhau | Gộp thành một dòng (một món một dòng); nhân viên sửa tay | — |
 | Không ra được món nào | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
 | Món / topping đang **hết món** | Bỏ dòng đó (topping hết thì chỉ bỏ topping), lưu phần còn lại | "Đã hết món X" |
 | Không nói loại đơn | Loại đơn mặc định của quầy | — |
@@ -260,7 +261,7 @@ Chốt ngày 2026-12-10 (ADR 0011). Kế hoạch: [`docs/plans/goi-mon-giong-noi
 | STT trả chữ rỗng; lỗi mạng, lỗi STT / Jev; STT quá 10 giây, Jev quá 6 giây | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
 | Đơn sai | Nhân viên tự mở đơn sửa / xóa như bình thường (có nhật ký) | — |
 
-- Ngưỡng 0,6 (món) / 0,5 (topping), giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ STT 10 giây / Jev 6 giây (tablet chờ cả lượt tối đa 18 giây) là hằng số trong code.
+- Ngưỡng 0,7 / 0,3 (món) / 0,5 (topping), giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ STT 10 giây / Jev 6 giây (tablet chờ cả lượt tối đa 18 giây) là hằng số trong code.
 - **Nút mic mờ** khi: đang chọn một đơn có sẵn (chỉ còn icon), mất kết nối. Chưa mở ca thì không có giỏ nên không có mic.
 - **Quyền mic**: xin `RECORD_AUDIO` lần đầu bấm mic; bị từ chối ⇒ giỏ báo cần cấp quyền mic.
 - Đơn giọng nói **giống hệt đơn bấm tay**: không đánh dấu nguồn, không lưu câu nói, `sync_push` và hợp đồng ghi đơn không đổi.

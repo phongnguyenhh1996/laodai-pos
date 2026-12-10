@@ -11,7 +11,7 @@ const menu: VoiceMenu = {
 };
 
 const sure = (choice: string) => ({ choice, confidence: 0.95 });
-const ANSWERS = { so_mon: sure('1'), mon_1: sure('Cơm gà'), sl_1: sure('2'), topping_1_1: { noul: 0.9 }, loai_don: sure('Tại chỗ'), ban: sure('Bàn 5') };
+const ANSWERS = { goi_1: { noul: 0.95 }, sl_1: sure('2'), topping_1_1: { noul: 0.9 }, loai_don: sure('Tại chỗ'), ban: sure('Bàn 5') };
 
 const TOKEN = 'Bearer tablet-jwt';
 const contexts: Record<string, VoiceContext> = {
@@ -133,8 +133,8 @@ describe('voice-order', () => {
   });
 
   it('không ra món nào ⇒ 200 với lines rỗng (tablet không lưu)', async () => {
-    const { deps } = setup({ jev: ok({ answers: { so_mon: { choice: '1', confidence: 0.9 }, mon_1: { choice: 'Cơm gà', confidence: 0.3 } } }) });
-    expect((await call(request(), deps)).body).toMatchObject({ lines: [], dropped: [{ reason: 'unclear', slot: 1 }] });
+    const { deps } = setup({ jev: ok({ answers: { goi_1: { noul: 0.5 } } }) });
+    expect((await call(request(), deps)).body).toMatchObject({ lines: [], dropped: [{ reason: 'unclear', name: 'Cơm gà' }] });
   });
 
   it('thiếu secret ⇒ not_configured; sai method ⇒ 405; OPTIONS trả CORS', async () => {

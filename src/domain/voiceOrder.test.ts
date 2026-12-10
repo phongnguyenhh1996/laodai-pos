@@ -60,15 +60,15 @@ describe('voiceOrderDraft', () => {
     expect(r.speech).toBe('Đã lưu: 1 Xôi gà full, mang về');
   });
 
-  it('món không chắc (server bỏ) ⇒ lưu phần còn lại, đọc "Không rõ món thứ N"', () => {
-    const r = voiceOrderDraft(said({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }], dropped: [{ reason: 'unclear', slot: 2 }] }), ctx());
+  it('món không chắc (server bỏ) ⇒ lưu phần còn lại, đọc "Không rõ món X"', () => {
+    const r = voiceOrderDraft(said({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }], dropped: [{ reason: 'unclear', name: 'Xôi xéo' }] }), ctx());
     expect(r.ok).toBe(true);
-    expect(r.speech).toBe('Đã lưu: 1 Xôi gà, mang về. Không rõ món thứ 2');
+    expect(r.speech).toBe('Đã lưu: 1 Xôi gà, mang về. Không rõ món Xôi xéo');
   });
 
   it('không ra được món nào ⇒ không lưu, đọc câu báo lỗi', () => {
     expect(voiceOrderDraft(said({}), ctx())).toEqual({ ok: false, speech: VOICE_FAILED });
-    expect(voiceOrderDraft(said({ dropped: [{ reason: 'unclear', slot: 1 }] }), ctx())).toEqual({ ok: false, speech: `${VOICE_FAILED}. Không rõ món thứ 1` });
+    expect(voiceOrderDraft(said({ dropped: [{ reason: 'unclear', name: 'Xôi xéo' }] }), ctx())).toEqual({ ok: false, speech: `${VOICE_FAILED}. Không rõ món Xôi xéo` });
   });
 
   it('hết món: server bỏ, hoặc máy vừa báo hết (kiểm lại) ⇒ bỏ dòng; topping hết ⇒ chỉ bỏ topping', () => {

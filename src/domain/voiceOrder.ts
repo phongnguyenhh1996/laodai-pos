@@ -94,9 +94,9 @@ function pickTable(said: string | null, ctx: VoiceMenuContext): string | null {
   return firstFreeTable(ctx.choices) ?? ctx.choices[0]?.name ?? null;
 }
 
-/** "Không rõ món thứ 2", "Đã hết món Trứng" (mỗi tên một lần). */
+/** "Không rõ món Cơm gà", "Đã hết món Trứng" (mỗi tên một lần). */
 function droppedSpeech(dropped: readonly VoiceDropped[]): string[] {
-  const out = dropped.map((d) => (d.reason === 'unclear' ? `Không rõ món thứ ${d.slot}` : `Đã hết món ${d.name}`));
+  const out = dropped.map((d) => (d.reason === 'unclear' ? `Không rõ món ${d.name}` : `Đã hết món ${d.name}`));
   return [...new Set(out)];
 }
 

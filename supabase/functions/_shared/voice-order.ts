@@ -3,12 +3,12 @@
 // Chuyển từ `sttPrompt` / `buildRequest` / `toOrder` của demo/voice-order/index.html (đã chạy ổn trên máy POS thật).
 // Mọi câu hỏi, lựa chọn, ngưỡng nằm ở file này. Không import Deno / npm: chạy được cả trong vitest.
 
-/** Một câu tối đa bấy nhiêu món (ô `mon_i`). */
-export const MAX_SLOTS = 6;
-/** Số phần tối đa một món (`sl_i`). */
+/** Số phần tối đa một món (`sl_k`). */
 export const MAX_QTY = 10;
-/** Món có confidence dưới ngưỡng ⇒ bỏ dòng, báo "Không rõ món thứ N". */
-export const ITEM_CONFIDENCE_MIN = 0.6;
+/** `goi_k` ≥ ngưỡng ⇒ khách gọi món đó. */
+export const ITEM_YES = 0.7;
+/** `goi_k` từ ngưỡng này đến dưới `ITEM_YES` ⇒ không rõ: bỏ dòng, báo "Không rõ món X". Dưới ⇒ không gọi. */
+export const ITEM_UNSURE = 0.3;
 /** Topping lấy khi `noul` ≥ ngưỡng. */
 export const TOPPING_NOUL_MIN = 0.5;
 /** Chữ STT cắt còn ≤ bấy nhiêu ký tự trước khi gửi Jev. */
@@ -17,7 +17,6 @@ export const MAX_TEXT = 300;
 export const MAX_CHOICES = 255;
 
 export const JEV_MODEL = 'jev-latest';
-export const NONE = 'không có';
 export const UNSAID = 'không nói';
 
 export type VoiceDineType = 'dinein' | 'takeaway' | 'delivery';
@@ -48,7 +47,7 @@ export interface VoiceLine {
 }
 
 export type VoiceDropped =
-  | { reason: 'unclear'; slot: number }
+  | { reason: 'unclear'; name: string }
   | { reason: 'sold_out'; name: string };
 
 /** Kết quả hiểu câu. Loại đơn / bàn null = khách không nói (giỏ tự áp mặc định của quầy, ticket 5). */
@@ -104,18 +103,27 @@ const choices = (arr: readonly string[]) => Object.fromEntries(arr.map((x) => [x
 const range = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1));
 const tableLabel = (name: string) => `Bàn ${name}`;
 
-/** Một request Jev cho cả câu: số món, từng ô món / số lượng / topping, loại đơn, bàn. */
+/** Món / combo có tên chứa tên `item` (vd "Cơm gà" ⇒ "Cơm gà đùi", "Cơm gà canh"): dễ nhầm, nên nêu trong tiêu chí. */
+function similarNames(item: Item, all: readonly Item[]): string[] {
+  const name = item.name.toLowerCase();
+  return all.filter((x) => x !== item && x.name.toLowerCase().includes(name)).map((x) => x.name);
+}
+
+/**
+ * Một request Jev cho cả câu. Hỏi theo **từng món / combo trong menu** (không hỏi "món thứ i", không bắt Jev đếm):
+ * `goi_k` (noul: có gọi không), `sl_k` (số phần), `topping_k_t` (noul: thêm topping), cùng `loai_don`, `ban`.
+ * Code đọc `sl_k` / `topping_k_t` chỉ khi `goi_k` là có.
+ */
 export function buildJevRequest(text: string, menu: VoiceMenu): JevRequest {
-  const itemNames = items(menu).map((x) => x.name);
+  const all = items(menu);
   const tables = menu.tables.map(tableLabel);
-  if (itemNames.length + 1 > MAX_CHOICES || tables.length + 1 > MAX_CHOICES) {
-    throw new VoiceMenuTooLongError(`Menu / bàn quá ${MAX_CHOICES - 1} lựa chọn`);
+  if (tables.length + 1 > MAX_CHOICES) {
+    throw new VoiceMenuTooLongError(`Bàn quá ${MAX_CHOICES - 1} lựa chọn`);
   }
   const productName = new Map(menu.products.map((p) => [p.id, p.name]));
   const toppingName = new Map(menu.toppings.map((t) => [t.id, t.name]));
 
   const questions: Record<string, JevQuestion> = {
-    so_mon: { type: 'choice', instructions: 'Trong `cau_khach_goi`, khách gọi bao nhiêu món khác nhau?', criteria: choices(range(MAX_SLOTS)) },
     loai_don: {
       type: 'choice',
       instructions: 'Khách muốn ăn ở đâu theo `cau_khach_goi`?',
@@ -130,25 +138,32 @@ export function buildJevRequest(text: string, menu: VoiceMenu): JevRequest {
       criteria: { ...choices(tables), [UNSAID]: 'Câu nói không nhắc số bàn' },
     },
   };
-  for (let i = 1; i <= MAX_SLOTS; i++) {
-    questions[`mon_${i}`] = {
-      type: 'choice',
-      instructions: `Món thứ ${i} khách gọi trong \`cau_khach_goi\` là món nào trong \`thuc_don\`?`,
-      criteria: { ...choices(itemNames), [NONE]: `Khách gọi ít hơn ${i} món` },
+  all.forEach((item, i) => {
+    const k = i + 1;
+    const similar = similarNames(item, all);
+    questions[itemKey(k)] = {
+      type: 'noul',
+      instructions: `Khách gọi ${item.name} trong \`cau_khach_goi\`.`,
+      criteria: {
+        true: `Khách gọi ${item.name}, kể cả gọi bằng tên tắt hay tên lóng`,
+        false: similar.length
+          ? `Khách không gọi ${item.name}, hoặc chỉ gọi ${similar.join(' / ')}`
+          : `Khách không nhắc tới ${item.name}`,
+      },
     };
-    questions[`sl_${i}`] = {
+    questions[qtyKey(k)] = {
       type: 'choice',
-      instructions: `Khách gọi món thứ ${i} trong \`cau_khach_goi\` bao nhiêu phần?`,
+      instructions: `Khách gọi bao nhiêu phần ${item.name} trong \`cau_khach_goi\`?`,
       criteria: choices(range(MAX_QTY)),
     };
-    menu.toppings.forEach((t, k) => {
-      questions[toppingKey(i, k)] = {
+    menu.toppings.forEach((t, j) => {
+      questions[toppingKey(k, j)] = {
         type: 'noul',
-        instructions: `Khách muốn thêm ${t.name} vào món thứ ${i} trong \`cau_khach_goi\`.`,
-        criteria: { true: `Khách nói món thứ ${i} thêm ${t.name}`, false: `Khách không nhắc ${t.name} cho món thứ ${i}` },
+        instructions: `Khách muốn thêm ${t.name} vào ${item.name} trong \`cau_khach_goi\`.`,
+        criteria: { true: `Khách nói ${item.name} thêm ${t.name}`, false: `Khách không nhắc thêm ${t.name} cho ${item.name}` },
       };
     });
-  }
+  });
 
   return {
     model: JEV_MODEL,
@@ -168,8 +183,10 @@ export function buildJevRequest(text: string, menu: VoiceMenu): JevRequest {
   };
 }
 
-// Khóa câu hỏi topping theo vị trí trong menu (id uuid có dấu "-", không đưa vào khóa).
-const toppingKey = (slot: number, index: number) => `topping_${slot}_${index + 1}`;
+// Khóa câu hỏi theo vị trí món / topping trong menu (id uuid có dấu "-", không đưa vào khóa).
+const itemKey = (k: number) => `goi_${k}`;
+const qtyKey = (k: number) => `sl_${k}`;
+const toppingKey = (k: number, index: number) => `topping_${k}_${index + 1}`;
 
 /** Một câu trả lời của Jev (chỉ các trường dùng tới). */
 export interface JevAnswer {
@@ -181,31 +198,28 @@ export type JevAnswers = Record<string, JevAnswer | undefined>;
 
 /** `answers` của Jev ⇒ dòng giỏ + phần bị bỏ. Không ra món nào ⇒ `lines` rỗng (tablet không lưu). */
 export function readJevAnswers(answers: JevAnswers, menu: VoiceMenu): VoiceUnderstanding {
-  const byName = new Map(items(menu).map((x) => [x.name, x]));
   const soldProduct = new Set(menu.sold_out.product_ids);
   const soldTopping = new Set(menu.sold_out.topping_ids);
   const lines: VoiceLine[] = [];
   const dropped: VoiceDropped[] = [];
 
-  const count = Math.min(Number(answers.so_mon?.choice) || 0, MAX_SLOTS);
-  for (let i = 1; i <= count; i++) {
-    const mon = answers[`mon_${i}`];
-    if (!mon?.choice || mon.choice === NONE) continue;
-    if ((mon.confidence ?? 0) < ITEM_CONFIDENCE_MIN) {
-      dropped.push({ reason: 'unclear', slot: i });
-      continue;
+  items(menu).forEach((item, i) => {
+    const k = i + 1;
+    const yes = answers[itemKey(k)]?.noul ?? 0;
+    if (yes < ITEM_UNSURE) return;
+    if (yes < ITEM_YES) {
+      dropped.push({ reason: 'unclear', name: item.name });
+      return;
     }
-    const item = byName.get(mon.choice);
-    if (!item) continue;
     const soldOut = item.kind === 'product' ? soldProduct.has(item.id) : soldProduct.has(item.product_id) || item.topping_ids.some((t) => soldTopping.has(t));
     if (soldOut) {
       dropped.push({ reason: 'sold_out', name: item.name });
-      continue;
+      return;
     }
     const included = new Set(item.kind === 'combo' ? item.topping_ids : []);
     const topping_ids: string[] = [];
-    menu.toppings.forEach((t, k) => {
-      if ((answers[toppingKey(i, k)]?.noul ?? 0) < TOPPING_NOUL_MIN) return;
+    menu.toppings.forEach((t, j) => {
+      if ((answers[toppingKey(k, j)]?.noul ?? 0) < TOPPING_NOUL_MIN) return;
       if (included.has(t.id)) return;
       if (soldTopping.has(t.id)) {
         dropped.push({ reason: 'sold_out', name: t.name });
@@ -213,9 +227,9 @@ export function readJevAnswers(answers: JevAnswers, menu: VoiceMenu): VoiceUnder
       }
       topping_ids.push(t.id);
     });
-    const qty = Number(answers[`sl_${i}`]?.choice);
+    const qty = Number(answers[qtyKey(k)]?.choice);
     lines.push({ kind: item.kind, id: item.id, qty: Number.isInteger(qty) && qty >= 1 && qty <= MAX_QTY ? qty : 1, topping_ids });
-  }
+  });
 
   const dine = answers.loai_don?.choice;
   const table = menu.tables.find((t) => tableLabel(t) === answers.ban?.choice) ?? null;

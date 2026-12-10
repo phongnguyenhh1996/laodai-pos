@@ -1595,11 +1595,11 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
     expect(screen.queryByTestId('voice-panel')).toBeNull();
   });
 
-  it('món không chắc ⇒ lưu các dòng còn lại, đọc "Không rõ món thứ N"', async () => {
-    understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }], dropped: [{ reason: 'unclear', slot: 2 }] }));
+  it('món không chắc ⇒ lưu các dòng còn lại, đọc "Không rõ món X"', async () => {
+    understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }], dropped: [{ reason: 'unclear', name: 'Xôi xéo' }] }));
     await startShift();
     await speakOrder();
-    await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về. Không rõ món thứ 2']));
+    await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về. Không rõ món Xôi xéo']));
     expect(server.openOrders()).toHaveLength(1);
     expect(server.openOrders()[0].items).toHaveLength(1);
   });
