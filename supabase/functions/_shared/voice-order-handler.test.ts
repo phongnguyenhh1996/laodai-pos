@@ -150,4 +150,22 @@ describe('voice-order', () => {
     expect(log).toHaveBeenCalledWith('jev_failed: HTTP 503');
     for (const [msg] of log.mock.calls) expect(String(msg)).not.toContain('bí mật');
   });
+
+  it('bật debug: mỗi lần nói một bản tóm tắt (chữ, câu trả lời Jev, kết quả); Jev lỗi ⇒ chữ + mã lỗi', async () => {
+    const debug = vi.fn();
+    const { deps } = setup({ deps: { debug } });
+    await call(request(), deps);
+    expect(debug).toHaveBeenCalledWith({
+      text: 'hai cơm gà thêm trứng, bàn 5',
+      jev: [{ mon: 'Cơm gà', goi: 0.95, sl: '2', topping: { Trứng: 0.9 } }],
+      loai_don: { choice: 'Tại chỗ', confidence: 0.95 },
+      ban: { choice: 'Bàn 5', confidence: 0.95 },
+      result: { lines: [{ kind: 'product', id: 'p-com', qty: 2, topping_ids: ['t-trung'] }], dropped: [], dine_type: 'dinein', table: '5' },
+    });
+
+    const failed = vi.fn();
+    const bad = setup({ jev: async () => new Response('x', { status: 503 }), deps: { debug: failed } });
+    await call(request(), bad.deps);
+    expect(failed).toHaveBeenCalledWith({ text: 'hai cơm gà thêm trứng, bàn 5', error: 'jev_failed' });
+  });
 });

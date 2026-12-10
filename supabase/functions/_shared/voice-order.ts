@@ -236,3 +236,33 @@ export function readJevAnswers(answers: JevAnswers, menu: VoiceMenu): VoiceUnder
   const dine_type = dine && Object.prototype.hasOwnProperty.call(DINE_OPTIONS, dine) ? DINE_OPTIONS[dine].type : null;
   return { lines, dropped, dine_type, table };
 }
+
+/** Tóm tắt một lần nói để log debug: chữ nghe được, câu trả lời Jev đáng chú ý, kết quả. Không có thông tin nhân viên. */
+export interface VoiceDebug {
+  text: string;
+  /** Món / combo Jev cho xác suất "có gọi" ≥ 0,1: số phần, topping có xác suất ≥ 0,1. */
+  jev?: Array<{ mon: string; goi: number; sl?: string; topping?: Record<string, number> }>;
+  loai_don?: JevAnswer;
+  ban?: JevAnswer;
+  result?: VoiceUnderstanding;
+  error?: string;
+}
+
+const round = (x: number) => Math.round(x * 100) / 100;
+
+export function voiceDebug(text: string, answers: JevAnswers, menu: VoiceMenu, result: VoiceUnderstanding): VoiceDebug {
+  const jev: NonNullable<VoiceDebug['jev']> = [];
+  items(menu).forEach((item, i) => {
+    const k = i + 1;
+    const goi = answers[itemKey(k)]?.noul ?? 0;
+    if (goi < 0.1) return;
+    const topping: Record<string, number> = {};
+    menu.toppings.forEach((t, j) => {
+      const n = answers[toppingKey(k, j)]?.noul ?? 0;
+      if (n >= 0.1) topping[t.name] = round(n);
+    });
+    jev.push({ mon: item.name, goi: round(goi), sl: answers[qtyKey(k)]?.choice, ...(Object.keys(topping).length ? { topping } : {}) });
+  });
+  const brief = (a: JevAnswer | undefined) => a && { choice: a.choice, confidence: a.confidence === undefined ? undefined : round(a.confidence) };
+  return { text, jev, loai_don: brief(answers.loai_don), ban: brief(answers.ban), result };
+}

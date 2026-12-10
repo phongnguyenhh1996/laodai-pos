@@ -1,13 +1,15 @@
 // Edge function `voice-order` (docs/plans/goi-mon-giong-noi.md ticket 4, ADR 0011), phần HTTP.
 // Tablet gửi file ghi âm (multipart, trường `audio`) ⇒ STT (Groq Whisper) ⇒ Jev ⇒ trả dòng giỏ + phần bị bỏ + chữ nghe được.
 // Xác thực / đọc menu / fetch được tiêm vào (index.ts nối Supabase thật) để test bằng vitest với STT + Jev giả.
-// Không lưu file ghi âm, không log chữ nghe được.
+// Không lưu file ghi âm. Chữ nghe được chỉ ra log khi bật `debug` (index.ts), không kèm thông tin nhân viên (ADR 0011).
 import {
   buildJevRequest,
   clipText,
   readJevAnswers,
   sttPrompt,
+  voiceDebug,
   VoiceMenuTooLongError,
+  type VoiceDebug,
   type JevAnswers,
   type VoiceMenu,
   type VoiceUnderstanding,
@@ -36,6 +38,8 @@ export interface VoiceOrderDeps {
   jevTimeoutMs?: number;
   /** Ghi lỗi (chỉ mã lỗi / HTTP status, không bao giờ có chữ nghe được). */
   log?: (msg: string) => void;
+  /** Bật khi cần xem Groq hay Jev sai: mỗi lần nói một bản tóm tắt (chữ nghe được, câu trả lời Jev, kết quả). */
+  debug?: (entry: VoiceDebug) => void;
 }
 
 export type VoiceOrderError =
@@ -147,7 +151,7 @@ async function transcribe(deps: VoiceOrderDeps, audio: File, menu: VoiceMenu): P
   return clipText(typeof text === 'string' ? text : '');
 }
 
-async function understand(deps: VoiceOrderDeps, text: string, menu: VoiceMenu): Promise<VoiceUnderstanding> {
+async function understand(deps: VoiceOrderDeps, text: string, menu: VoiceMenu): Promise<{ result: VoiceUnderstanding; answers: JevAnswers }> {
   let request;
   try {
     request = buildJevRequest(text, menu);
@@ -168,11 +172,12 @@ async function understand(deps: VoiceOrderDeps, text: string, menu: VoiceMenu): 
     deps.log?.('jev_failed: thiếu answers');
     throw new Fail('jev_failed');
   }
-  return readJevAnswers(answers as JevAnswers, menu);
+  return { result: readJevAnswers(answers as JevAnswers, menu), answers: answers as JevAnswers };
 }
 
 export async function handleVoiceOrder(req: Request, deps: VoiceOrderDeps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
+  let text = '';
   try {
     if (req.method !== 'POST') throw new Fail('method_not_allowed');
     // 1. Phiên tablet có ca đang mở; menu theo quầy của phiên.
@@ -182,11 +187,14 @@ export async function handleVoiceOrder(req: Request, deps: VoiceOrderDeps): Prom
     // 2. File ghi âm: chỉ chuyển tiếp sang STT, không lưu.
     const audio = await readAudio(req);
     // 3. Chữ ⇒ 4. Jev.
-    const text = await transcribe(deps, audio, ctx.menu);
+    text = await transcribe(deps, audio, ctx.menu);
     if (!text) throw new Fail('empty_transcript');
-    const result: VoiceOrderResponse = { text, ...(await understand(deps, text, ctx.menu)) };
-    return json(result);
+    const { result, answers } = await understand(deps, text, ctx.menu);
+    deps.debug?.(voiceDebug(text, answers, ctx.menu, result));
+    const response: VoiceOrderResponse = { text, ...result };
+    return json(response);
   } catch (e) {
+    if (text) deps.debug?.({ text, error: e instanceof Fail ? e.code : 'internal' });
     if (e instanceof Fail) return json({ error: e.code }, STATUS[e.code]);
     deps.log?.(`internal: ${e instanceof Error ? e.name : 'error'}`);
     return json({ error: 'internal' }, 500);

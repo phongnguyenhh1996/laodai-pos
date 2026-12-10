@@ -7,6 +7,8 @@ import { handleVoiceOrder, type VoiceContext } from '../_shared/voice-order-hand
 const url = Deno.env.get('SUPABASE_URL')!;
 const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
+/** Tạm bật để gom data xem Groq hay Jev sai (đọc bằng Supabase logs, giữ ~1 ngày). Tắt: đổi thành false rồi deploy lại. */
+const DEBUG_LOG = true;
 
 /** Đọc bằng CHÍNH phiên tablet (RLS): chỉ thấy quầy, ca đang mở, bàn, hết món của quầy mình. */
 async function loadContext(authorization: string): Promise<VoiceContext> {
@@ -57,5 +59,6 @@ Deno.serve((req) =>
     jevKey: Deno.env.get('TYPESAFE_API_KEY'),
     fetch,
     log: (msg) => console.error(`voice-order ${msg}`),
+    debug: DEBUG_LOG ? (entry) => console.log(`voice-order debug ${JSON.stringify(entry)}`) : undefined,
   }),
 );
