@@ -260,7 +260,7 @@ export default defineConfig({
         },
         'db:orders': (tablet: keyof typeof SEED.tablets) =>
           sql(
-            `select o.id, o.device_seq, o.code, o.dine_type, o.status, o.total, o.label,
+            `select o.id, o.device_seq, o.code, o.dine_type, o.status, o.total, o.label, o.table_no,
                     o.payment_method, o.cash_given, o.opened_shift_id, o.paid_shift_id, o.address, o.ship_fee, o.ship_mode, o.ship_payout,
                     o.served_at is not null as served, o.delete_reason,
                     coalesce((select json_agg(json_build_object('product_id', i.product_id, 'qty', i.qty,

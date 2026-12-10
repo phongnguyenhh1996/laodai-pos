@@ -20,6 +20,7 @@ import {
   replaceWithProduct,
   setCustomer,
   setDineType,
+  setTable,
   setLineQty,
   stepProductQty,
   lastLineOf,
@@ -189,6 +190,21 @@ describe('cart', () => {
     expect(draftChanged({ ...d, items: [] }, saved)).toBe(true);
     expect(draftChanged({ ...d, items: [{ ...items[0], id: 'khac' }] }, saved)).toBe(true);
     expect(draftChanged({ ...d, items: [{ ...items[0], toppings_snap: [] }] }, saved)).toBe(true);
+  });
+
+  it('tự gán bàn: thành Tại chỗ ⇒ bàn trống đầu tiên; rời Tại chỗ ⇒ bỏ bàn; chọn bàn khác', () => {
+    expect(newDraft(COM, null, null, '5').table_no).toBe('5'); // quầy mặc định Tại chỗ
+    expect(newDraft(XOI_A, null, null, '5').table_no).toBeNull(); // quầy mặc định Mang về
+    expect(newDraft(COM, null, '7', '5').table_no).toBe('7'); // bấm ô bàn 7 ⇒ dùng bàn đó
+    expect(newDraft(COM, null, null, null).table_no).toBeNull(); // hết bàn trống
+    const dine = setDineType(newDraft(XOI_A), 'dinein', '2');
+    expect(dine.table_no).toBe('2');
+    expect(setTable(dine, '9').table_no).toBe('9');
+    expect(setDineType(setTable(dine, '9'), 'dinein', '2').table_no).toBe('9'); // bấm lại Tại chỗ ⇒ giữ bàn đang có
+    expect(setDineType(dine, 'takeaway', '2').table_no).toBeNull();
+    expect(setDineType(dine, 'delivery', '2').table_no).toBeNull();
+    expect(withDefaultDineType(newDraft(XOI_A), COM, '4').table_no).toBe('4');
+    expect(withDefaultDineType(newDraft(COM, null, null, '4'), XOI_A, '4').table_no).toBeNull();
   });
 
   it('bàn: đơn mới từ ô bàn là Tại chỗ ở bàn đó; bàn chỉ gửi khi Tại chỗ; đổi bàn ⇒ có thay đổi', () => {

@@ -183,18 +183,27 @@ Ghi chú khi làm (10/12):
 
 ## Ticket 5 — Bàn trong giỏ — cửa hai chiều
 
-- [ ] Phần domain thuần:
+- [x] Phần domain thuần ([tables.ts](../../src/domain/tables.ts), [cart.ts](../../src/domain/cart.ts)):
   - chọn bàn trống đầu tiên;
   - Tại chỗ mà thiếu bàn ⇒ chặn Tạo đơn / Thanh toán.
 
   Có unit test.
-- [ ] [OrderEditor.tsx](../../src/tablet/OrderEditor.tsx) / giỏ:
+- [x] [OrderEditor.tsx](../../src/tablet/OrderEditor.tsx) / giỏ:
   - nút "Bàn X" + bảng chọn bàn (tablet và điện thoại);
   - tự gán bàn khi đơn thành Tại chỗ, xóa bàn khi đổi sang Mang về / Ship;
   - nút "Chọn bàn" đỏ khi hết bàn trống.
-- [ ] Bỏ ô gõ bàn tự do. Ô nhãn giữ nguyên.
-- [ ] Phiếu bếp / bill in "Bàn X". Kiểm `src/print/layout.ts`.
-- [ ] Test: unit, `TabletFlow.test.tsx`, Cypress tạo đơn Tại chỗ / chuyển bàn.
+- [x] Bỏ ô gõ bàn tự do. Ô nhãn giữ nguyên.
+- [x] Phiếu bếp / bill in "Bàn X". Kiểm `src/print/layout.ts`.
+- [x] Test: unit, `TabletFlow.test.tsx`, Cypress tạo đơn Tại chỗ / chuyển bàn.
+
+Ghi chú khi làm (10/12):
+
+- Phiếu in đã có "Bàn X · nhãn" từ trước (`labelText` trong `layout.ts`, có test): không phải sửa.
+- Tablet: bảng chọn bàn là khung ngay dưới nút bàn trong giỏ (CD6). Điện thoại: sheet (CDP3).
+- Bảng chọn bàn tô màu theo đơn đang mở (chờ ra món cam, chờ thanh toán xanh). Đơn đang sửa không tính là "có đơn" ở bàn của chính nó.
+- Danh mục trên máy chưa có bàn nào (bản lưu từ trước migration) ⇒ ẩn nút bàn, không chặn: tránh khóa cứng giỏ.
+- Đơn mới mở từ ô bàn, đổi sang bàn khác trong giỏ ⇒ ô đang chọn ở cột đơn đổi theo.
+- Sửa đơn đã lưu (chuyển bàn, đổi loại đơn) vẫn tự lưu như cũ; chỉ Tạo đơn / Thanh toán bị chặn khi thiếu bàn.
 
 ## Ticket 6 — Màn chủ: card Bàn + ô chọn bàn khi sửa đơn — cửa hai chiều
 

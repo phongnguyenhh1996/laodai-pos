@@ -984,6 +984,128 @@ describe('hàng đợi', () => {
   });
 });
 
+describe('bàn trong giỏ', () => {
+  const TABLES = ['1', '2', '3'].map((name, i) => ({ id: `t${name}`, tablet_profile_id: 'tab-a', name, sort: i + 1, active: true }));
+  beforeEach(() => useFakeServer({ ...CATALOG, tables: TABLES }));
+
+  /** Tạo một đơn Tại chỗ (tự gán bàn) rồi về đơn mới. */
+  async function dineIn() {
+    click('order-dine-dinein');
+    addProduct(XOI_GA.id);
+    await createOrder();
+    await cartIsNew();
+  }
+
+  describe('tablet', () => {
+    let restore: () => void;
+    beforeEach(() => {
+      restore = asTablet();
+    });
+    afterEach(() => restore());
+
+    it('bấm Tại chỗ ⇒ tự gán bàn trống đầu tiên; đổi sang Mang về ⇒ bỏ bàn; ô nhãn giữ riêng', async () => {
+      await startShift();
+      expect(screen.queryByTestId('order-table')).toBeNull(); // quầy mặc định Mang về
+      click('order-dine-dinein');
+      expect(tid('order-table')).toHaveTextContent('Bàn 1');
+      expect(tid('order-label')).toHaveAttribute('placeholder', 'Nhãn (tùy chọn)');
+      click('order-dine-takeaway');
+      expect(screen.queryByTestId('order-table')).toBeNull();
+      addProduct(XOI_GA.id);
+      fireEvent.change(tid('order-label'), { target: { value: 'Áo đỏ' } });
+      await createOrder();
+      expect(server.openOrders()[0]).toMatchObject({ dine_type: 'takeaway', table_no: null, label: 'Áo đỏ' });
+
+      await cartIsNew();
+      await dineIn();
+      await dineIn();
+      expect(server.openOrders().map((o) => o.table_no).sort()).toEqual(['1', '2', null]);
+    });
+
+    it('bảng chọn bàn: bàn đang có đơn vẫn chọn được; chọn ⇒ đóng bảng, đơn tạo ở bàn đó', async () => {
+      await startShift();
+      await dineIn(); // bàn 1
+      click('order-dine-dinein');
+      expect(tid('order-table')).toHaveTextContent('Bàn 2');
+      click('order-table');
+      expect(tid('order-table')).toHaveAttribute('aria-expanded', 'true');
+      expect(tid('table-picker')).toHaveTextContent('Bàn đang có đơn vẫn chọn được');
+      expect(['1', '2', '3'].map((n) => tid(`table-pick-${n}`).dataset.state)).toEqual(['serve', 'empty', 'empty']);
+      expect(tid('table-pick-1')).toHaveTextContent('có đơn');
+      expect(tid('table-pick-2')).toHaveAttribute('aria-selected', 'true');
+      click('table-pick-1');
+      expect(screen.queryByTestId('table-picker')).toBeNull();
+      expect(tid('order-table')).toHaveTextContent('Bàn 1');
+      addProduct(XOI_GA.id);
+      await createOrder();
+      expect(server.openOrders().filter((o) => o.table_no === '1')).toHaveLength(2);
+    });
+
+    it('hết bàn trống ⇒ nút "Chọn bàn" đỏ, Tạo đơn / Thanh toán bị chặn tới khi chọn bàn', async () => {
+      await startShift();
+      for (let i = 0; i < 3; i++) await dineIn();
+      click('order-dine-dinein');
+      addProduct(XOI_GA.id);
+      expect(tid('order-table')).toHaveTextContent('Chọn bàn');
+      expect(tid('order-table')).toHaveAttribute('data-missing', 'true');
+      expect(tid('order-table-missing')).toHaveTextContent('Hết bàn trống · chọn bàn để tạo đơn');
+      expect(tid('order-save')).toBeDisabled();
+      expect(tid('order-pay')).toBeDisabled();
+      click('order-table');
+      click('table-pick-3');
+      expect(tid('order-table')).toHaveTextContent('Bàn 3');
+      expect(screen.queryByTestId('order-table-missing')).toBeNull();
+      expect(tid('order-save')).toBeEnabled();
+      expect(tid('order-pay')).toBeEnabled();
+    });
+
+    it('chuyển bàn = mở đơn rồi chọn bàn khác ⇒ tự lưu update_order', async () => {
+      await startShift();
+      await dineIn(); // bàn 1
+      const [o] = server.openOrders();
+      click('table-cell-1');
+      await waitFor(() => expect(tid('order-code')).toHaveTextContent(o.code));
+      expect(tid('order-table')).toHaveTextContent('Bàn 1');
+      click('order-table');
+      expect(tid('table-pick-1')).toHaveAttribute('data-state', 'empty'); // đơn đang sửa không chiếm bàn của chính nó
+      click('table-pick-3');
+      await waitFor(() => expect(server.order(o.id)).toMatchObject({ table_no: '3' }));
+      await waitFor(() => expect(tid('table-cell-3')).toHaveAttribute('data-order-id', o.id));
+      expect(tid('table-cell-1')).toHaveAttribute('data-group', 'empty');
+    });
+
+    it('đơn mới từ ô bàn: chọn bàn khác trong giỏ ⇒ cột đơn chuyển ô đang chọn theo', async () => {
+      await startShift();
+      click('table-cell-2');
+      click('order-table');
+      click('table-pick-3');
+      expect(tid('table-cell-3')).toHaveAttribute('aria-pressed', 'true');
+      expect(tid('table-cell-2')).toHaveAttribute('aria-pressed', 'false');
+    });
+  });
+
+  it('điện thoại: nút bàn mở bảng chọn bàn dạng sheet', async () => {
+    await startShift();
+    click('order-dine-dinein');
+    click('cart-toggle');
+    expect(tid('order-table')).toHaveTextContent('Bàn 1');
+    click('order-table');
+    expect(tid('table-picker')).toHaveTextContent('Chọn bàn');
+    click('table-pick-2');
+    expect(screen.queryByTestId('table-picker')).toBeNull();
+    expect(tid('order-table')).toHaveTextContent('Bàn 2');
+  });
+
+  it('danh mục chưa có bàn nào ⇒ không hiện nút bàn, không chặn Tạo đơn', async () => {
+    useFakeServer({ ...CATALOG, tables: [] });
+    await startShift();
+    click('order-dine-dinein');
+    addProduct(XOI_GA.id);
+    expect(screen.queryByTestId('order-table')).toBeNull();
+    expect(tid('order-save')).toBeEnabled();
+  });
+});
+
 describe('đóng ca', () => {
   it('B8/B9: đếm mù, còn đơn mở vẫn đóng được; sau đó chỉ hiện "Đã đóng ca"; ca sau thấy và thu được đơn đó', async () => {
     await startShift('s1');

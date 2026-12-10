@@ -42,14 +42,21 @@ export class CartError extends Error {}
 /**
  * Đơn mới. `ship` = mặc định theo ca (đơn ship gần nhất của ca); chưa có ⇒ Quán ship, chưa chọn phí.
  * `table` = bấm ô bàn trống ⇒ đơn Tại chỗ gán sẵn bàn đó (không theo loại đơn mặc định của quầy nữa).
+ * Không thì quầy mặc định Tại chỗ ⇒ gán `freeTable` (bàn trống đầu tiên, `tables.firstFreeTable`).
  */
-export function newDraft(profile: Pick<TabletProfile, 'default_dine_type'>, ship: ShipDefaults | null = null, table: string | null = null): CartDraft {
+export function newDraft(
+  profile: Pick<TabletProfile, 'default_dine_type'>,
+  ship: ShipDefaults | null = null,
+  table: string | null = null,
+  freeTable: string | null = null,
+): CartDraft {
+  const dine_type = table ? 'dinein' : profile.default_dine_type;
   return withShipDefaults(
     {
-      dine_type: table ? 'dinein' : profile.default_dine_type,
+      dine_type,
       dine_type_touched: !!table,
       label: '',
-      table_no: table,
+      table_no: table ?? (dine_type === 'dinein' ? freeTable : null),
       address: '',
       customer: null,
       ship_fee: 0,
@@ -209,20 +216,34 @@ export function toggleShipPayout(draft: CartDraft, payout: Money): CartDraft {
 
 /**
  * Chủ đổi loại đơn mặc định của quầy (danh mục mới đồng bộ về): đơn mới chưa có món, nhân viên chưa tự bấm
- * Tại chỗ / Mang về ⇒ theo mặc định mới. Không thì giữ nguyên.
+ * Tại chỗ / Mang về ⇒ theo mặc định mới (thành Tại chỗ ⇒ gán `freeTable`; rời Tại chỗ ⇒ bỏ bàn). Không thì giữ nguyên.
  */
-export function withDefaultDineType(draft: CartDraft, profile: Pick<TabletProfile, 'default_dine_type'>): CartDraft {
+export function withDefaultDineType(draft: CartDraft, profile: Pick<TabletProfile, 'default_dine_type'>, freeTable: string | null = null): CartDraft {
   if (draft.dine_type_touched || draft.items.length > 0 || draft.dine_type === profile.default_dine_type) return draft;
-  return { ...draft, dine_type: profile.default_dine_type };
+  const dine_type = profile.default_dine_type;
+  return { ...draft, dine_type, table_no: tableFor(draft, dine_type, freeTable) };
+}
+
+/** Bàn sau khi đổi loại đơn: vẫn Tại chỗ ⇒ giữ bàn đang có (thiếu thì lấy `freeTable`); thành Tại chỗ ⇒ `freeTable`; rời Tại chỗ ⇒ bỏ bàn. */
+function tableFor(draft: CartDraft, dine_type: DineType, freeTable: string | null): string | null {
+  if (dine_type !== 'dinein') return null;
+  return (draft.dine_type === 'dinein' ? draft.table_no?.trim() : null) || freeTable;
+}
+
+/** Chọn bàn trong bảng chọn bàn (bàn đang có đơn vẫn chọn được). Chỉ có nghĩa khi đơn Tại chỗ. */
+export function setTable(draft: CartDraft, name: string): CartDraft {
+  return { ...draft, table_no: name };
 }
 
 /**
  * Rời đơn ship ⇒ bỏ phí ship, kiểu ship về Quán ship, bỏ tiền trả shipper
  * (địa chỉ / khách vẫn giữ trên màn, chỉ không gửi đi).
+ * Thành Tại chỗ ⇒ gán `freeTable` (bàn trống đầu tiên); đổi sang Mang về / Ship ⇒ bỏ bàn.
  */
-export function setDineType(draft: CartDraft, dine_type: DineType): CartDraft {
-  if (dine_type === 'delivery') return { ...draft, dine_type, dine_type_touched: true };
-  return { ...draft, dine_type, dine_type_touched: true, ship_fee: 0, ship_mode: 'shop', ship_payout: 0 };
+export function setDineType(draft: CartDraft, dine_type: DineType, freeTable: string | null = null): CartDraft {
+  const table_no = tableFor(draft, dine_type, freeTable);
+  if (dine_type === 'delivery') return { ...draft, dine_type, dine_type_touched: true, table_no };
+  return { ...draft, dine_type, dine_type_touched: true, table_no, ship_fee: 0, ship_mode: 'shop', ship_payout: 0 };
 }
 
 export function toDraftCustomer(c: Customer, is_new = false): DraftCustomer {

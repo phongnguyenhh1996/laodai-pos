@@ -76,6 +76,7 @@ export function SalesScreen() {
         key={selectedId ?? `new-${newSeq}`}
         orderId={selectedId}
         newTable={selectedId ? null : newTable}
+        onNewTable={setNewTable}
         leaveRef={leaveRef}
         onDone={onDone}
         onClose={() => {

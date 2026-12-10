@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
-import { ArrowLeftRight, Bike, ChefHat, ChevronDown, ChevronUp, Check, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
+import { Armchair, ArrowLeftRight, Bike, ChefHat, ChevronDown, ChevronUp, Check, CircleAlert, Minus, Plus, Receipt, Save, ShoppingBag, Tag, Trash2, UtensilsCrossed, Wallet, X } from 'lucide-react';
 import { v7 as uuidv7 } from 'uuid';
 import {
   addProduct,
@@ -12,6 +12,7 @@ import {
   newDraft,
   replaceWithProduct,
   setDineType,
+  setTable,
   stepLineQty,
   stepProductQty,
   toDraftCustomer,
@@ -24,6 +25,7 @@ import { DELETE_REASON_LABELS } from '@/domain/audit';
 import { soldOutAt } from '@/domain/catalog';
 import { formatVnd } from '@/domain/money';
 import { shipProblem } from '@/domain/orderWrite';
+import { firstFreeTable, missingTable, tableChoices, type TableChoice } from '@/domain/tables';
 import { lineTotal, orderTotal } from '@/domain/pricing';
 import { businessDate } from '@/domain/time';
 import { DINE_LABELS, type DeleteReason, type DineType, type Order, type Product } from '@/domain/types';
@@ -47,6 +49,14 @@ const DINE_TYPES: ReadonlyArray<{ id: DineType; Icon: typeof ShoppingBag }> = [
   { id: 'takeaway', Icon: ShoppingBag },
   { id: 'delivery', Icon: Bike },
 ];
+
+/** Ô bảng chọn bàn: cùng màu với ô bàn ở cột đơn (trống / chờ ra món / chờ thanh toán / đang chọn). */
+const TABLE_LOOK = {
+  empty: { box: 'bg-[#f6f6f6]', title: 'text-[#111]', sub: 'text-[#aaa]' },
+  serve: { box: 'bg-[#ffeee7]', title: 'text-[#c2380a]', sub: 'text-[#c2380a]' },
+  pay: { box: 'bg-[#e8efff]', title: 'text-[#1d4ed8]', sub: 'text-[#1d4ed8]' },
+  selected: { box: 'bg-brand', title: 'text-white', sub: 'text-white' },
+} as const;
 
 const DELETE_REASONS = (['mistake', 'customer_left', 'customer_changed', 'other'] as const).map((id) => ({ id, label: DELETE_REASON_LABELS[id] }));
 
@@ -101,10 +111,13 @@ export function OrderEditor({
   hideCard,
   menuScroll,
   newTable = null,
+  onNewTable,
 }: {
   orderId: string | null;
   /** Đơn mới tạo từ ô bàn trống: Tại chỗ, gán sẵn bàn này. */
   newTable?: string | null;
+  /** Đơn mới từ ô bàn: nhân viên chọn bàn khác trong giỏ ⇒ cột đơn chuyển ô đang chọn theo. */
+  onNewTable?: (name: string) => void;
   /** Màn Bán hàng gọi trước khi đổi đơn đang chọn / sang màn khác (luật rời đơn). */
   leaveRef: MutableRefObject<LeaveGuard | null>;
   /** Lưu / ra món / thanh toán / xóa xong, hoặc đơn biến mất ⇒ về đơn mới trống. */
@@ -139,6 +152,8 @@ export function OrderEditor({
   const [typingAddress, setTypingAddress] = useState(false);
   /** Bảng giao hàng đang mở. Thay đổi trong bảng tự lưu như giỏ (trừ lúc đang gõ địa chỉ). */
   const [shipOpen, setShipOpen] = useState(false);
+  /** Bảng chọn bàn đang mở (tablet: khung ngay dưới nút bàn; điện thoại: sheet). */
+  const [tableOpen, setTableOpen] = useState(false);
   const isTablet = useIsTablet();
   /** Trang giỏ: dòng neo (dòng nằm trên trang đang xem) và chiều cao khung dòng món đo được (null = chưa đo, vd. jsdom ⇒ hiện hết). */
   const [anchor, setAnchor] = useState(0);
@@ -261,7 +276,7 @@ export function OrderEditor({
       }
       adopt(remote);
     } else if (!draft && catalog) {
-      setDraft(newDraft(catalog.profile, pos.cachedShipDefaults(), newTable));
+      setDraft(newDraft(catalog.profile, pos.cachedShipDefaults(), newTable, freeTable()));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId, !!catalog]);
@@ -303,7 +318,17 @@ export function OrderEditor({
       const o = orders.find((x) => x.id === orderId);
       return o ? draftOf(o, null) : null;
     }
-    return catalog ? newDraft(catalog.profile, pos.cachedShipDefaults(), newTable) : null;
+    return catalog ? newDraft(catalog.profile, pos.cachedShipDefaults(), newTable, freeTable()) : null;
+  }
+
+  /** Bảng chọn bàn theo các đơn đang mở mà máy này thấy (đơn đang sửa không tính). */
+  function choicesNow(): TableChoice[] {
+    return tableChoices(catalog?.tables ?? [], orders, saved?.id ?? orderId);
+  }
+
+  /** Bàn trống đầu tiên để tự gán khi đơn thành Tại chỗ (null = hết bàn trống). */
+  function freeTable(): string | null {
+    return firstFreeTable(choicesNow());
   }
 
   function adopt(o: Order) {
@@ -341,7 +366,8 @@ export function OrderEditor({
   const defaultDine = catalog?.profile.default_dine_type;
   useEffect(() => {
     if (!defaultDine || savedRef.current) return;
-    setDraft((prev) => (prev ? withDefaultDineType(prev, { default_dine_type: defaultDine }) : prev));
+    setDraft((prev) => (prev ? withDefaultDineType(prev, { default_dine_type: defaultDine }, freeTable()) : prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultDine]);
 
   const menuId = catalog?.profile.menu_id ?? '';
@@ -379,6 +405,10 @@ export function OrderEditor({
   const problem = draftProblem(d);
   const noPayout = shipProblem(d) === 'bad_ship_payout';
   const blocked = !!problem || busy;
+  /** Tại chỗ chưa có bàn (hết bàn trống): chặn Tạo đơn / Thanh toán. Luật chỉ ở giỏ, server không kiểm (ADR 0010). */
+  const choices = choicesNow();
+  // Danh mục chưa có bàn nào (bản lưu trên máy từ trước khi có bảng `tables`) ⇒ không có gì để chọn, không chặn.
+  const noTable = missingTable(d) && choices.length > 0;
   // Dòng đang chọn đã bị bớt hết / đổi đi ⇒ coi như không chọn.
   const swapLine = swapId ? (d.items.find((it) => it.id === swapId) ?? null) : null;
   const soldOut = soldOutAt(cat.sold_out, cat.profile.id, businessDate(new Date(), cat.config.timezone));
@@ -538,7 +568,8 @@ export function OrderEditor({
       label="Tại chỗ / Mang về / Ship"
       value={d.dine_type}
       onChange={(t) => {
-        edit((x) => setDineType(x, t));
+        edit((x) => setDineType(x, t, freeTable()));
+        if (t !== 'dinein') setTableOpen(false);
         // Bấm Ship mà đơn chưa có địa chỉ ⇒ mở luôn Bảng giao hàng.
         if (t !== 'delivery') setShipOpen(false);
         else if (d.dine_type !== 'delivery' && !d.address.trim()) setShipOpen(true);
@@ -548,18 +579,88 @@ export function OrderEditor({
   );
 
   const labelField = (
-    <span className="relative shrink-0">
+    <span className="relative min-w-0 flex-1">
       <Tag aria-hidden className={FIELD_ICON} />
       <input
         className={`${FIELD} pl-[39px]`}
-        aria-label="Nhãn / số bàn"
-        placeholder="Nhãn / số bàn (tùy chọn)"
+        aria-label="Nhãn"
+        placeholder="Nhãn (tùy chọn)"
         maxLength={40}
         value={d.label}
         onChange={(e) => edit((x) => ({ ...x, label: e.target.value }))}
         data-testid="order-label"
       />
     </span>
+  );
+
+  const pickTable = (name: string) => {
+    edit((x) => setTable(x, name));
+    setTableOpen(false);
+    if (!saved && newTable) onNewTable?.(name);
+  };
+  const tableName = draftTable(d);
+
+  /** Nút bàn (Figma CD6 / CD7 / CDP2): "Bàn X", hết bàn trống ⇒ "Chọn bàn" đỏ. Bấm mở / đóng bảng chọn bàn. */
+  const tableButton = (
+    <button
+      type="button"
+      className={`flex h-[45px] shrink-0 items-center gap-2 rounded-xl px-3.5 text-[15px] font-semibold leading-[19px] transition-colors duration-fast ${
+        noTable
+          ? 'border border-[#f8b4b4] bg-[#fdecec] text-[#b91c1c]'
+          : tableOpen
+            ? 'border-2 border-brand bg-white px-[13px] text-[#111]'
+            : 'border border-line bg-white text-[#111]'
+      }`}
+      aria-expanded={tableOpen}
+      aria-haspopup="dialog"
+      onClick={() => setTableOpen((v) => !v)}
+      data-testid="order-table"
+      data-missing={noTable || undefined}
+    >
+      {noTable ? <CircleAlert aria-hidden className="h-4 w-4" /> : <Armchair aria-hidden className="h-4 w-4 text-[#6d6d6d]" />}
+      <span>{noTable ? 'Chọn bàn' : `Bàn ${tableName}`}</span>
+      {!noTable && (tableOpen ? <ChevronUp aria-hidden className="h-4 w-4 text-[#888]" /> : <ChevronDown aria-hidden className="h-4 w-4 text-[#888]" />)}
+    </button>
+  );
+
+  /** Lưới bàn 4 cột (cùng kiểu ô ở cột đơn): bàn đang chọn cam đặc; bàn có đơn vẫn chọn được, dòng dưới "có đơn". */
+  const tableGrid = (
+    <div className="grid grid-cols-4 gap-2" role="listbox" aria-label="Chọn bàn">
+      {choices.map((c) => {
+        const look = TABLE_LOOK[c.name === tableName ? 'selected' : c.state];
+        return (
+          <button
+            key={c.name}
+            type="button"
+            role="option"
+            aria-selected={c.name === tableName}
+            className={`flex h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 text-center transition-colors duration-fast ${look.box}`}
+            onClick={() => pickTable(c.name)}
+            data-testid={`table-pick-${c.name}`}
+            data-state={c.state}
+          >
+            <span className={`w-full truncate text-[15px] font-bold leading-[18px] ${look.title}`}>{c.name}</span>
+            <span className={`w-full truncate text-[11px] font-medium leading-[14px] ${look.sub}`}>{c.state === 'empty' ? 'trống' : 'có đơn'}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  /** Tablet: khung ngay dưới nút bàn (Figma CD6). */
+  const tablePanel = (
+    <div className="flex shrink-0 flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-raised" data-testid="table-picker">
+      <div className="flex items-start gap-3">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-base font-bold leading-[21px] text-[#111]">Chọn bàn</span>
+          <span className="text-xs leading-[15px] text-[#888]">Bàn đang có đơn vẫn chọn được</span>
+        </span>
+        <button type="button" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#f3f3f3] text-[#111]" onClick={() => setTableOpen(false)} aria-label="Đóng">
+          <X aria-hidden className="h-4 w-4" />
+        </button>
+      </div>
+      {tableGrid}
+    </div>
   );
 
   const lineH = isTablet ? LINE_H.tablet : LINE_H.phone;
@@ -668,7 +769,7 @@ export function OrderEditor({
   );
 
   const payBtn = (
-    <button type="button" className={staffBtn('primary', 'lg', 'w-full shrink-0 max-md:min-h-12')} disabled={blocked || empty} onClick={() => openPay('cash')} data-testid="order-pay">
+    <button type="button" className={staffBtn('primary', 'lg', 'w-full shrink-0 max-md:min-h-12')} disabled={blocked || empty || noTable} onClick={() => openPay('cash')} data-testid="order-pay">
       <Wallet aria-hidden />
       <span>
         Thanh toán ·{' '}
@@ -683,7 +784,7 @@ export function OrderEditor({
   const actionRow = (
     <div className="order-2 grid shrink-0 grid-cols-2 gap-2 md:order-none">
       {!saved && (
-        <button type="button" className={staffBtn('secondary', 'md', 'col-span-2')} disabled={blocked || empty} onClick={() => void save()} data-testid="order-save">
+        <button type="button" className={staffBtn('secondary', 'md', 'col-span-2')} disabled={blocked || empty || noTable} onClick={() => void save()} data-testid="order-save">
           <Save aria-hidden />
           Tạo đơn
         </button>
@@ -863,15 +964,18 @@ export function OrderEditor({
                 {dineSegment}
                 {/* Mọi thông tin ship gom vào một dòng tóm tắt, bấm mở Bảng giao hàng (Figma GB1–GB3 / GBP1–GBP3). */}
                 {isShip && <ShipSummary draft={d} onOpen={() => setShipOpen(true)} />}
-                {/* Bàn của đơn Tại chỗ (chỉ xem; chọn / đổi bàn trong giỏ ở ticket 5). */}
-                {draftTable(d) && (
-                  <span className={`${cartOpen ? 'flex' : 'hidden'} shrink-0 md:flex`}>
-                    <Badge tone="orange" icon={UtensilsCrossed} testId="order-table">
-                      Bàn {draftTable(d)}
-                    </Badge>
+                {/* Đơn Tại chỗ: nút bàn + nhãn chung một hàng (Figma CD6 / CDP2). Hết bàn trống ⇒ nút đỏ + dòng báo (CD7). */}
+                <span className={`${cartOpen ? 'flex' : 'hidden'} shrink-0 gap-2 md:flex`}>
+                  {d.dine_type === 'dinein' && choices.length > 0 && tableButton}
+                  {labelField}
+                </span>
+                {noTable && (
+                  <span className={`${cartOpen ? 'flex' : 'hidden'} shrink-0 items-center gap-1.5 text-[13px] font-medium leading-4 text-[#b91c1c] md:flex`} data-testid="order-table-missing">
+                    <CircleAlert aria-hidden className="h-3.5 w-3.5" />
+                    Hết bàn trống · chọn bàn để tạo đơn
                   </span>
                 )}
-                <span className={`${cartOpen ? 'contents' : 'hidden'} md:contents`}>{labelField}</span>
+                {tableOpen && isTablet && d.dine_type === 'dinein' && tablePanel}
               </div>
               {cartLines}
             </div>
@@ -909,6 +1013,12 @@ export function OrderEditor({
             setShipOpen(false);
           }}
         />
+      )}
+
+      {tableOpen && !isTablet && d.dine_type === 'dinein' && (
+        <Sheet testId="table-picker" size="md" title="Chọn bàn" subtitle="Bàn đang có đơn vẫn chọn được" onClose={() => setTableOpen(false)}>
+          {tableGrid}
+        </Sheet>
       )}
 
       {dialog?.kind === 'delete' && (

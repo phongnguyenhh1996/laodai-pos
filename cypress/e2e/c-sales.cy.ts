@@ -13,6 +13,7 @@ interface DbOrder {
   status: string;
   total: number;
   label: string | null;
+  table_no: string | null;
   payment_method: string | null;
   cash_given: number | null;
   address: string | null;
@@ -116,7 +117,7 @@ describe('C. Bán hàng', () => {
     productOrder('comGa');
     cy.setTabletMenu('A', 'xoi', 'takeaway');
     productOrder('xoiXeo');
-    cards().should('have.length', 3);
+    cy.get('[data-order-id]').should('have.length', 3); // đơn Cơm gà Tại chỗ nằm ở ô bàn 1, hai đơn còn lại là thẻ
 
     cy.waitLive();
     serverOrders().then((os) => {
@@ -127,6 +128,60 @@ describe('C. Bán hàng', () => {
       ]);
     });
   });
+
+  for (const vp of VIEWPORTS) {
+    it(`C12a (${vp.name}): Tại chỗ tự gán bàn trống đầu tiên; chọn bàn trong bảng; chuyển bàn; đổi sang Mang về ⇒ bỏ bàn`, () => {
+      cy.viewport(vp.w, vp.h);
+      cy.openShift('Lan');
+      const openCart = () =>
+        cy.get(tid('cart-toggle')).then(($t) => {
+          if ($t.is(':visible') && $t.attr('aria-expanded') === 'false') cy.wrap($t).click();
+        });
+      const dineIn = (expectTable: string) => {
+        cy.newOrder();
+        cy.get(tid('order-dine-dinein')).click();
+        cy.addSet('xoiGa'); // điện thoại: thêm món trước khi mở giỏ (giỏ mở rộng che thực đơn)
+        openCart();
+        cy.get(tid('order-table')).should('have.text', `Bàn ${expectTable}`);
+        cy.createOrderAndDeselect();
+      };
+      dineIn('1');
+      dineIn('2');
+
+      // Bàn đang có đơn vẫn chọn được
+      cy.newOrder();
+      cy.get(tid('order-dine-dinein')).click();
+      cy.addSet('xoiXeo');
+      openCart();
+      cy.get(tid('order-table')).should('have.text', 'Bàn 3').click();
+      cy.get(tid('table-pick-1')).should('have.attr', 'data-state', 'serve').and('contain.text', 'có đơn');
+      cy.get(tid('table-pick-1')).click();
+      cy.get(tid('table-picker')).should('not.exist');
+      cy.get(tid('order-table')).should('have.text', 'Bàn 1');
+      // Đổi sang Mang về ⇒ bỏ bàn
+      cy.get(tid('order-dine-takeaway')).click();
+      cy.get(tid('order-table')).should('not.exist');
+      cy.createOrderAndDeselect();
+
+      cy.waitLive();
+      serverOrders().then((os) => {
+        expect(os.map((o) => [o.dine_type, o.table_no])).to.deep.eq([
+          ['dinein', '1'],
+          ['dinein', '2'],
+          ['takeaway', null],
+        ]);
+        // Chuyển bàn: mở đơn bàn 2 rồi chọn bàn 5
+        cy.get(`[data-order-id=${os[1].id}]`).first().click();
+        openCart();
+        cy.get(tid('order-table')).should('have.text', 'Bàn 2').click();
+        cy.get(tid('table-pick-5')).click();
+        cy.get(tid('order-table')).should('have.text', 'Bàn 5');
+        cy.get(tid('order-autosave')).should('have.attr', 'data-state', 'saved');
+        cy.waitLive();
+        serverOrders().its(1).its('table_no').should('eq', '5');
+      });
+    });
+  }
 
   for (const vp of VIEWPORTS) {
     it(`C12b (${vp.name}): lọc thực đơn theo nhóm (tag) + chip giá`, () => {
