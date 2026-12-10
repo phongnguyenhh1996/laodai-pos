@@ -38,7 +38,7 @@ export default defineConfig({
     VitePWA({
       // 'prompt': bản mới chờ sẵn, nhân viên bấm "Tải lại" trên banner (UpdateBanner) — không tự reload giữa lúc lên đơn.
       registerType: 'prompt',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'],
+      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'sounds/*.mp3'],
       manifest: {
         name: 'Laodai POS',
         short_name: 'Laodai',

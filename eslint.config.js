@@ -9,6 +9,7 @@ export default tseslint.config(
     ignores: [
       'dist', 'dev-dist', 'coverage', 'android', 'node_modules', '.figma-preview', 'design-system',
       'cypress/videos', 'cypress/screenshots', 'public', '**/*.tsbuildinfo',
+      '.claude', // worktree của agent: mỗi bản là một bản sao repo, không lint lại
       'scripts/figma-sync', // script chạy trong plugin Figma, không phải code app
     ],
   },

@@ -29,6 +29,7 @@ import { DINE_LABELS, type DeleteReason, type DineType, type Order, type Product
 import { pos } from '@/lib/pos';
 import { Splash, errorMessage } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
+import { playSound } from '@/app/sound';
 import { Badge, FIELD, FIELD_ICON, IconTile, ItemThumb, Segmented, SheetHandle, iconBtn, staffBtn } from '@/app/kit';
 import { MenuBoard } from './MenuBoard';
 import { Notice, Sheet, useTablet, type LeaveGuard } from './parts';
@@ -440,7 +441,9 @@ export function OrderEditor({
   /** Tạo đơn: đơn vừa tạo thành đơn đang chọn (giỏ giữ đơn đó để ra món / thanh toán tiếp). */
   const save = () =>
     run(async () => {
+      const isNew = !savedRef.current;
       const o = await flush();
+      if (isNew) playSound('created');
       done({ selectId: o.id });
     });
   const serve = () =>
@@ -470,6 +473,7 @@ export function OrderEditor({
       try {
         const o = await flush();
         await pos.payOrder(o.id, payment(o));
+        playSound('paid');
         done({ toast: { text: toast(o), tone: 'ok' }, paidId: fresh ? undefined : o.id });
       } catch (e) {
         if (fresh) hideCard(null);
