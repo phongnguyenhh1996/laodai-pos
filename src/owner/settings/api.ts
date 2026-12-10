@@ -37,7 +37,8 @@ const COLUMNS: Record<SettingsTable, string> = {
 export class SettingsError extends Error {}
 
 function friendly(error: { code?: string; message: string }): string {
-  if (error.code === '23505') return 'Tên này đã có, hãy đặt tên khác';  if (error.code === '42501') return 'Không có quyền sửa cài đặt';
+  if (error.code === '23505') return 'Tên này đã có, hãy đặt tên khác';
+  if (error.code === '42501') return 'Không có quyền sửa cài đặt';
   return error.message;
 }
 
@@ -100,6 +101,13 @@ export async function saveSetting(
   const { data, error } = await client.from(table).insert(values).select('id').single();
   if (error) throw new SettingsError(friendly(error));
   return (data as { id: string }).id;
+}
+
+/** Thêm một hoặc nhiều bàn cho một quầy (một lệnh insert). Trả về các dòng vừa tạo; mỗi dòng ghi nhật ký qua trigger. */
+export async function insertTables(client: SupabaseClient, rows: Array<Omit<DiningTable, 'id' | 'active'>>): Promise<DiningTable[]> {
+  const { data, error } = await client.from('tables').insert(rows).select(COLUMNS.tables);
+  if (error) throw new SettingsError(friendly(error));
+  return sortCatalog((data ?? []) as unknown as DiningTable[]);
 }
 
 /**

@@ -39,3 +39,42 @@ export function firstFreeTable(choices: readonly TableChoice[]): string | null {
 export function missingTable(draft: { dine_type: string; table_no?: string | null }): boolean {
   return draft.dine_type === 'dinein' && !draft.table_no?.trim();
 }
+
+// ---------------------------------------------------------------- màn chủ: card Bàn ở Sửa quầy
+
+/** Như `orders.table_no` (sync_push cắt 10 ký tự) và check của bảng `tables`. */
+export const TABLE_NAME_MAX = 10;
+
+/** Tên bàn đã gọn: bỏ khoảng trắng đầu / cuối, gộp khoảng trắng giữa. */
+export function cleanTableName(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ');
+}
+
+const sameTableName = (a: string, b: string) => a.toLocaleLowerCase('vi') === b.toLocaleLowerCase('vi');
+
+/**
+ * Lỗi của tên bàn (đã gọn) khi thêm / đổi tên / hiện lại bàn `selfId` (null = bàn mới), hoặc null nếu hợp lệ.
+ * Tên không trùng với bàn **đang dùng** khác của quầy (bàn đã ẩn không giữ tên), như unique index trong DB.
+ */
+export function tableNameProblem(name: string, tables: readonly DiningTable[], selfId: string | null): string | null {
+  if (!name) return 'Nhập tên bàn';
+  if (name.length > TABLE_NAME_MAX) return `Tên bàn tối đa ${TABLE_NAME_MAX} ký tự`;
+  const dup = tables.find((t) => t.active && t.id !== selfId && sameTableName(t.name, name));
+  return dup ? `Đã có bàn “${dup.name}”` : null;
+}
+
+/** "Thêm nhanh n bàn": tên nối tiếp số lớn nhất trong các bàn đang dùng (không có bàn tên số ⇒ từ 1). */
+export function nextTableNames(tables: readonly DiningTable[], n: number): string[] {
+  const max = tables.filter((t) => t.active && /^\d+$/.test(t.name)).reduce((m, t) => Math.max(m, Number(t.name)), 0);
+  return Array.from({ length: Math.max(0, n) }, (_, i) => String(max + 1 + i));
+}
+
+/** Thứ tự cho bàn thêm mới: sau mọi bàn của quầy (kể cả đã ẩn). */
+export function nextTableSort(tables: readonly DiningTable[]): number {
+  return tables.reduce((m, t) => Math.max(m, t.sort), 0) + 1;
+}
+
+/** Ẩn được bàn `id` khi quầy còn bàn đang dùng khác (DB cũng chặn: "Quầy cần ít nhất 1 bàn"). */
+export function canHideTable(tables: readonly DiningTable[], id: string): boolean {
+  return tables.some((t) => t.active && t.id !== id);
+}

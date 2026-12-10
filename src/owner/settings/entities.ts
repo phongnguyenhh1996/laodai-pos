@@ -63,6 +63,8 @@ export interface EntityDef {
   image?: boolean;
   /** Có thẻ "Tag" (chỉ món, SPEC 4.11): tag ghi riêng sau khi lưu món, xem TagCard / applyTagsPlan. */
   tag?: boolean;
+  /** Có thẻ "Bàn" (chỉ quầy, ADR 0010): đặt sau thẻ thứ hai, mỗi thao tác ghi ngay, xem TablesCard. */
+  tables?: boolean;
   /** Dòng phụ dưới form (vd. giá combo tự tính). */
   preview?(form: Form, cat: OwnerCatalog): string | null;
   /**
@@ -351,6 +353,7 @@ const profiles: EntityDef = {
   title: 'Quầy',
   noun: 'quầy',
   rows: (c) => c.profiles,
+  tables: true,
   summary: (r, c) => {
     const p = r as TabletProfile;
     const counts = p.count_items ?? DEFAULT_COUNT_ITEMS;

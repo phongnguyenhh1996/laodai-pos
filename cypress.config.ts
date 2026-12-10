@@ -380,6 +380,11 @@ export default defineConfig({
           const [r] = await sql<{ menu_id: string }>('select menu_id from tablet_profiles where id = $1', [SEED.tablets[tablet]]);
           return r.menu_id;
         },
+        /** Bàn của quầy theo thứ tự: "tên" (đang dùng) hoặc "tên (ẩn)". */
+        'db:tables': async (tablet: keyof typeof SEED.tablets) => {
+          const rows = await sql<{ name: string; active: boolean }>('select name, active from tables where tablet_profile_id = $1 order by sort, name', [SEED.tablets[tablet]]);
+          return rows.map((r) => (r.active ? r.name : `${r.name} (ẩn)`));
+        },
       });
       return config;
     },

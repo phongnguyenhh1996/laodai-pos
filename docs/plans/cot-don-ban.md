@@ -82,11 +82,11 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 
 ### Màn chủ
 
-- [ ] **Sửa quầy** thêm card **Bàn**:
+- [x] **Sửa quầy** thêm card **Bàn**:
   - chip tên bàn theo thứ tự;
   - "Thêm bàn", và "Thêm nhanh n bàn" (đặt tên tiếp theo số);
   - bấm chip để đổi tên / ẩn. Bàn đã có thì chỉ ẩn, không xóa.
-- [ ] **Sửa đơn**: ô bàn đổi thành ô chọn từ danh sách bàn của quầy. Giá trị cũ không khớp bàn nào vẫn giữ. Không bắt buộc.
+- ~~**Sửa đơn**: ô chọn bàn~~ — bỏ (chủ chốt 10/12): Sửa đơn của chủ chưa từng có ô bàn, RPC `owner_edit_order` không nhận `table_no`, và chỉ sửa đơn đã thanh toán ⇒ đổi bàn ít giá trị, không đáng sửa RPC (cửa một chiều).
 
 ## Không làm
 
@@ -95,6 +95,7 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 - Đơn Tại chỗ cũ không có bàn: không xử lý (hiện đã đóng hết đơn).
 - Khóa ngoại `orders.table_id`, sửa `sync_push`.
 - Lưới bàn trên điện thoại.
+- Đổi bàn ở màn Sửa đơn của chủ (xem mục Màn chủ).
 - Thực đơn (cột nhóm, danh sách dòng), bảng giao hàng, thanh toán: không đổi.
 
 ## Rủi ro chấp nhận
@@ -205,11 +206,17 @@ Ghi chú khi làm (10/12):
 - Đơn mới mở từ ô bàn, đổi sang bàn khác trong giỏ ⇒ ô đang chọn ở cột đơn đổi theo.
 - Sửa đơn đã lưu (chuyển bàn, đổi loại đơn) vẫn tự lưu như cũ; chỉ Tạo đơn / Thanh toán bị chặn khi thiếu bàn.
 
-## Ticket 6 — Màn chủ: card Bàn + ô chọn bàn khi sửa đơn — cửa hai chiều
+## Ticket 6 — Màn chủ: card Bàn — cửa hai chiều
 
-- [ ] Sửa quầy: card Bàn (chip, thêm bàn, thêm nhanh n bàn, đổi tên, ẩn, chặn ẩn bàn cuối).
-- [ ] Sửa đơn: ô chọn bàn từ danh sách bàn của quầy, giữ giá trị cũ không khớp.
-- [ ] Test: unit, Cypress `m-settings` và sửa đơn.
+- [x] Sửa quầy: card Bàn (chip, thêm bàn, thêm nhanh n bàn, đổi tên, ẩn, chặn ẩn bàn cuối).
+- ~~Sửa đơn: ô chọn bàn~~ — bỏ, xem mục Màn chủ.
+- [x] Test: unit ([tables.test.ts](../../src/domain/tables.test.ts), [TablesCard.test.tsx](../../src/owner/settings/TablesCard.test.tsx)), Cypress `m-settings`.
+
+Ghi chú khi làm (10/12):
+
+- Card Bàn **ghi ngay** từng thao tác (không chờ Lưu quầy); Enter trong ô tên bàn chỉ lưu bàn.
+- Quầy chưa lưu: card chỉ ghi chú "Quầy mới tự có 12 bàn". Bàn đã ẩn mà tên trùng bàn đang dùng thì không hiện lại được (báo lỗi).
+- "Thêm bàn" gợi ý tên số kế tiếp, sửa được. Thêm nhanh tối đa 30 bàn một lần.
 
 ## Tiêu chí xong
 
@@ -220,5 +227,5 @@ Ghi chú khi làm (10/12):
   - bấm bàn trống tạo được đơn Tại chỗ có bàn;
   - hết bàn trống thì bị chặn.
 - Điện thoại: chip loại đơn lọc đúng; giỏ chọn được bàn.
-- Chủ: thêm / đổi tên / ẩn bàn, đổi bàn khi sửa đơn.
+- Chủ: thêm / đổi tên / ẩn bàn.
 - Mọi frame Ticket 1 có badge DONE.

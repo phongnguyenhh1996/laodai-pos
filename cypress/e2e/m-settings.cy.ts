@@ -224,6 +224,62 @@ describe('M. Cài đặt', () => {
     cy.get(tid(`settings-row-${SEED.menus.com}`)).should('contain.text', 'Tablet B').and('contain.text', 'Tablet C');
   });
 
+  it('bàn (ADR 0010): chủ đổi tên, ẩn, thêm, thêm nhanh bàn của quầy; ẩn bàn cuối bị chặn ⇒ tablet thấy lưới bàn mới', () => {
+    cy.activateTablet('A');
+    cy.ownerVisit(`/owner/settings/profiles/${SEED.tablets.A}`);
+    cy.get(tid('settings-card-tables')).should('contain.text', '12 bàn');
+
+    // Đổi tên bàn 1 ⇒ "VIP"; tên trùng bị chặn ngay trên card
+    cy.get(tid('table-chip-1')).click();
+    cy.get(tid('table-name')).clear().type('2');
+    cy.get(tid('table-save')).click();
+    cy.get(tid('tables-error')).should('contain.text', 'Đã có bàn “2”');
+    cy.get(tid('table-name')).clear().type('VIP{enter}');
+    cy.get(tid('table-chip-VIP')).should('be.visible');
+    cy.get(tid('settings-saved')).should('not.exist'); // Enter chỉ lưu bàn, không lưu quầy
+
+    // Ẩn bàn 12 ⇒ dòng "Đã ẩn"; thêm nhanh 2 bàn ⇒ 12, 13 (nối tiếp số lớn nhất đang dùng là 11); thêm bàn "Sân"
+    cy.get(tid('table-chip-12')).click();
+    cy.get(tid('table-hide')).click();
+    cy.get(tid('tables-hidden')).should('contain.text', 'Đã ẩn (1)');
+    cy.get(tid('tables-quick')).click();
+    cy.get(tid('tables-quick-minus')).click();
+    cy.get(tid('tables-quick-preview')).should('contain.text', 'sẽ thêm 12, 13');
+    cy.get(tid('tables-quick-save')).click();
+    cy.get(tid('table-chip-13')).should('be.visible');
+    cy.get(tid('tables-add')).click();
+    cy.get(tid('table-name')).should('have.value', '14').clear().type('Sân');
+    cy.get(tid('table-save')).click();
+    cy.get(tid('settings-card-tables')).should('contain.text', '14 bàn');
+    cy.task('db:tables', 'A').should('deep.equal', ['VIP', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12 (ẩn)', '12', '13', 'Sân']);
+
+    // Bàn đã ẩn trùng tên bàn đang dùng ⇒ không hiện lại được
+    cy.get('[data-testid^=table-hidden-]').filter('button').click();
+    cy.get(tid('tables-error')).should('contain.text', 'Không hiện lại được');
+
+    // Tablet: lưới bàn theo danh sách mới (đồng bộ lại danh mục)
+    cy.viewport(1280, 800);
+    cy.visit('/');
+    cy.openShift('Lan');
+    cy.get(tid('table-cell-VIP')).should('exist');
+    cy.get(tid('table-cell-Sân')).should('exist');
+    cy.get(tid('table-cell-1')).should('not.exist');
+  });
+
+  it('bàn: quầy chỉ còn 1 bàn ⇒ nút Ẩn bàn bị khóa, "Quầy cần ít nhất 1 bàn"', () => {
+    cy.loginOwner();
+    cy.ownerVisit(`/owner/settings/profiles/${SEED.tablets.B}`);
+    for (let i = 2; i <= 12; i++) {
+      cy.get(tid(`table-chip-${i}`)).click();
+      cy.get(tid('table-hide')).click();
+      cy.get(tid('tables-hidden')).should('contain.text', `Đã ẩn (${i - 1})`);
+    }
+    cy.get(tid('table-chip-1')).click();
+    cy.get(tid('table-hide')).should('be.disabled');
+    cy.get(tid('table-last')).should('contain.text', 'Quầy cần ít nhất 1 bàn');
+    cy.task('db:tables', 'B').should('include', '1');
+  });
+
   it('mẫu in: bỏ dòng / đổi chữ ⇒ xem trước đổi ngay; lưu; in thử tới Tablet A; tải lại vẫn giữ; nhật ký "In"', () => {
     cy.activateTablet('A');
     cy.window().then((w) => w.localStorage.setItem('laodai-fake-printer', '1'));

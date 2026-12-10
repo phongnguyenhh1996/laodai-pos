@@ -17,6 +17,7 @@ import { applyTagsPlan, loadOwnerCatalog, loadPriceHistory, saveSetting, saveSta
 import { PrintTemplatePage } from './PrintTemplatePage';
 import { ProductImageCard } from './ProductImageCard';
 import { TagCard, initialTagValue } from './TagCard';
+import { NewProfileTablesNote, TablesCard } from './TablesCard';
 import { ImageUploadError, KEEP, saveProductWithImage, supabaseImageStore, type ImageDraft } from './productImage';
 import { entityByKey, type EntityDef, type FieldDef, type Form, type FormValue } from './entities';
 
@@ -438,6 +439,8 @@ function EntityForm({
   const side = isTablet ? cards.filter((c) => c.side) : [];
   // Figma AM3 / AMP3: tablet đầu cột phải, điện thoại ngay dưới thẻ đầu.
   const tagCard = def.tag ? <TagCard cat={cat} value={tag} onChange={changeTag} disabled={busy} /> : null;
+  // Figma CDO1 / CDOP1: ngay sau thẻ "Bán hàng".
+  const tablesCard = def.tables ? id ? <TablesCard client={client} profileId={id} initial={cat.tables} isTablet={isTablet} /> : <NewProfileTablesNote /> : null;
   const imageCard = def.image ? (
     <ProductImageCard
       currentUrl={productImageSrc((row as Product | null)?.image_path)}
@@ -464,7 +467,9 @@ function EntityForm({
             {main.slice(0, 1).map(renderCard)}
             {!isTablet && imageCard}
             {!isTablet && tagCard}
-            {main.slice(1).map(renderCard)}
+            {main.slice(1, tablesCard ? 2 : undefined).map(renderCard)}
+            {tablesCard}
+            {tablesCard && main.slice(2).map(renderCard)}
             {preview && (
               <p data-testid="settings-preview" className="rounded-xl bg-[#f8f8f8] px-3.5 py-3 text-[13px] leading-[19px] text-[#6d6d6d]">
                 {preview}
