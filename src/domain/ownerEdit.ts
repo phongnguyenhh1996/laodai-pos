@@ -18,11 +18,21 @@ export interface PaidOrderSnapshot {
   ship_payout?: Money;
 }
 
+/** Khách nợ mới chủ thêm lúc sửa đơn (như tablet: tên bắt buộc, mô tả / SĐT tùy chọn). Server tạo khi lưu. */
+export interface NewDebtCustomer {
+  id: string;
+  name: string;
+  description: string;
+  phone: string;
+}
+
 export interface OwnerEditDraft {
   items: OrderItem[];
   payment_method: PaymentMethod;
   /** Giữ lại khi tạm chuyển sang TM / CK để quay lại Ghi nợ không phải chọn lại; chỉ gửi khi Ghi nợ. */
   customer_id: string | null;
+  /** Có ⇒ `customer_id` là id của khách mới này. */
+  new_customer: NewDebtCustomer | null;
   ship_mode: ShipMode;
   ship_fee: Money;
   /** 0 = chưa chọn (shipper ngoài bắt buộc chọn). */
@@ -37,6 +47,8 @@ export interface OwnerEditPayload {
   p_ship_mode: ShipMode | null;
   p_ship_fee: Money | null;
   p_ship_payout: Money | null;
+  /** Ghi nợ cho khách mới: server tạo khách rồi gắn đơn (khi đó `p_customer_id` là null). */
+  p_new_customer: { id: string; name: string; description: string | null; phone: string | null } | null;
 }
 
 export function editDraftFrom(o: PaidOrderSnapshot): OwnerEditDraft {
@@ -44,6 +56,7 @@ export function editDraftFrom(o: PaidOrderSnapshot): OwnerEditDraft {
     items: o.items.map((it) => ({ ...it, toppings_snap: [...it.toppings_snap] })),
     payment_method: o.payment_method,
     customer_id: o.customer_id,
+    new_customer: null,
     ship_mode: o.ship_mode ?? 'shop',
     ship_fee: o.ship_fee ?? 0,
     ship_payout: o.ship_payout ?? 0,
@@ -69,8 +82,14 @@ export function setEditMethod(d: OwnerEditDraft, method: PaymentMethod): OwnerEd
   return { ...d, payment_method: method };
 }
 
+/** Chọn khách có sẵn (hoặc bỏ chọn) ⇒ bỏ khách mới đang nhập. */
 export function setEditCustomer(d: OwnerEditDraft, customerId: string | null): OwnerEditDraft {
-  return { ...d, customer_id: customerId };
+  return { ...d, customer_id: customerId, new_customer: null };
+}
+
+/** Chọn khách mới (id do máy chủ tạo sẵn, như tablet) làm khách nợ. */
+export function setEditNewCustomer(d: OwnerEditDraft, c: NewDebtCustomer): OwnerEditDraft {
+  return { ...d, customer_id: c.id, new_customer: c };
 }
 
 const lineKey = (it: OrderItem) =>
@@ -81,6 +100,10 @@ export function itemsChanged(a: readonly OrderItem[], b: readonly OrderItem[]): 
   return a.some((it, i) => lineKey(it) !== lineKey(b[i]));
 }
 
+/** Khách mới thực sự gửi đi: chỉ khi Ghi nợ và đang chọn đúng khách mới đó. */
+const newDebtCustomer = (d: OwnerEditDraft) =>
+  d.payment_method === 'debt' && d.new_customer && d.new_customer.id === d.customer_id ? d.new_customer : null;
+
 /** Khách nợ thực sự gửi đi: chỉ khi Ghi nợ. */
 const debtCustomer = (d: Pick<OwnerEditDraft, 'payment_method' | 'customer_id'>) => (d.payment_method === 'debt' ? d.customer_id : null);
 
@@ -88,6 +111,8 @@ const debtCustomer = (d: Pick<OwnerEditDraft, 'payment_method' | 'customer_id'>)
 export function editProblem(d: OwnerEditDraft, original: PaidOrderSnapshot): string | null {
   if (d.items.length === 0) return 'Đơn phải còn ít nhất một món';
   if (d.payment_method === 'debt' && !d.customer_id) return 'Ghi nợ cần chọn khách';
+  const fresh = newDebtCustomer(d);
+  if (fresh && !fresh.name.trim()) return 'Khách mới cần tên';
   // Cùng luật ship với tablet và server (`orderWrite.ts`): mức phí hợp lệ, shipper ngoài bắt buộc tiền trả shipper.
   const ship = original.dine_type === 'delivery' ? shipProblem({ ...d, dine_type: 'delivery' }) : null;
   if (ship) return SHIP_MESSAGES[ship];
@@ -106,13 +131,17 @@ export function editPayload(d: OwnerEditDraft, original: PaidOrderSnapshot): Own
   const fee = ship && d.ship_fee !== (original.ship_fee ?? 0);
   const payout = ship && d.ship_mode === 'external' && d.ship_payout !== (original.ship_payout ?? 0);
   if (!items && !method && !customer && !mode && !fee && !payout) return null;
+  const fresh = newDebtCustomer(d);
   return {
     p_items: items ? d.items : null,
     p_payment_method: method ? d.payment_method : null,
-    p_customer_id: customer ? debtCustomer(d) : null,
+    p_customer_id: customer && !fresh ? debtCustomer(d) : null,
     p_ship_mode: mode ? d.ship_mode : null,
     p_ship_fee: fee ? d.ship_fee : null,
     p_ship_payout: payout ? d.ship_payout : null,
+    p_new_customer: fresh
+      ? { id: fresh.id, name: fresh.name.trim(), description: fresh.description.trim() || null, phone: fresh.phone.trim() || null }
+      : null,
   };
 }
 

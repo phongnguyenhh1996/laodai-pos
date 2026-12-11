@@ -11,10 +11,12 @@ import {
   editProblem,
   editSummary,
   setEditCustomer,
+  setEditNewCustomer,
   setEditMethod,
   setEditShipMode,
   setEditShipPayout,
   toggleEditShipFee,
+  type NewDebtCustomer,
   type OwnerEditDraft,
 } from '@/domain/ownerEdit';
 import { SHIP_FEES, SHIP_PAYOUTS, externalShipBadge, lineTotal, selectableCombos, selectableProducts, selectableToppings, shipFeeLabel } from '@/domain/pricing';
@@ -25,8 +27,9 @@ import { useOwner } from '../OwnerContext';
 import { Chip, OwnerLayout } from '../OwnerLayout';
 import { btn, card, IconTile, PageHead, SearchBox, SelectBox, TONE, UnderlineTabs, type Tone } from '../ui';
 import { useIsTablet } from '@/app/useMediaQuery';
+import { FIELD } from '@/app/kit';
 import { DELETE_REASON_LABELS } from '@/domain/audit';
-import { Banknote, BookUser, CalendarDays, ChevronDown, CircleAlert, HandCoins, Landmark, Minus, Plus, ReceiptText, SlidersHorizontal, Store, UtensilsCrossed, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Banknote, BookUser, CalendarDays, ChevronDown, CircleAlert, HandCoins, Landmark, Minus, Plus, ReceiptText, SlidersHorizontal, Store, UserPlus, UtensilsCrossed, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { loadOwnerCatalog, type OwnerCatalog } from '../settings/api';
 import { listOrders, loadEditCatalog, loadEditableOrder, saveOwnerEdit, type EditCatalog, type EditableOrder, type OrderListRow } from './api';
 
@@ -525,7 +528,15 @@ function EditForm({ order, cat }: { order: EditableOrder; cat: EditCatalog }) {
           );
         })}
       </div>
-      {draft.payment_method === 'debt' && <CustomerPicker customers={cat.customers} chosenId={draft.customer_id} onPick={(id) => update((d) => setEditCustomer(d, id))} />}
+      {draft.payment_method === 'debt' && (
+        <CustomerPicker
+          cat={cat}
+          chosenId={draft.customer_id}
+          fresh={draft.new_customer}
+          onPick={(id) => update((d) => setEditCustomer(d, id))}
+          onFresh={(c) => update((d) => (c ? setEditNewCustomer(d, c) : setEditCustomer(d, null)))}
+        />
+      )}
       {order.dine_type === 'delivery' && (
         <div className="flex flex-col gap-2.5" data-testid="edit-ship">
           <h2 className={label}>Kiểu ship</h2>
@@ -673,30 +684,107 @@ function ToppingPicker({ product, toppings, onAdd }: { product: Product; topping
   );
 }
 
-function CustomerPicker({ customers, chosenId, onPick }: { customers: EditCatalog['customers']; chosenId: string | null; onPick: (id: string | null) => void }) {
-  const [q, setQ] = useState('');
-  const chosen = useMemo(() => customers.find((c) => c.id === chosenId) ?? null, [customers, chosenId]);
+/**
+ * Khách nợ (như tablet): chưa gõ ⇒ khách đang nợ; gõ ⇒ gợi ý khách có sẵn, không chọn ai ⇒ tạo khách mới theo tên đã gõ
+ * (+ mô tả, SĐT tùy chọn), server tạo khi lưu.
+ */
+function CustomerPicker({
+  cat,
+  chosenId,
+  fresh,
+  onPick,
+  onFresh,
+}: {
+  cat: EditCatalog;
+  chosenId: string | null;
+  fresh: NewDebtCustomer | null;
+  onPick: (id: string | null) => void;
+  onFresh: (c: NewDebtCustomer | null) => void;
+}) {
+  const [freshId] = useState(() => fresh?.id ?? uuidv7());
+  const [name, setName] = useState(fresh?.name ?? '');
+  const [desc, setDesc] = useState(fresh?.description ?? '');
+  const [phone, setPhone] = useState(fresh?.phone ?? '');
+  const chosen = useMemo(() => cat.customers.find((c) => c.id === chosenId) ?? null, [cat.customers, chosenId]);
+  const balance = (id: string) => cat.balances.get(id) ?? 0;
+
+  function edit(next: { name?: string; desc?: string; phone?: string }) {
+    const n = next.name ?? name;
+    const d = next.desc ?? desc;
+    const ph = next.phone ?? phone;
+    setName(n);
+    setDesc(d);
+    setPhone(ph);
+    onFresh(n.trim() ? { id: freshId, name: n, description: d, phone: ph } : null);
+  }
+
   if (chosen)
     return (
       <p className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-white px-3.5 py-2.5">
-        <span className="flex items-center gap-2 text-sm font-semibold" data-testid="edit-customer-chosen">
-          <BookUser aria-hidden className="h-4 w-4 text-[#6d6d6d]" />
-          {customerLabel(chosen)}
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex items-center gap-2 text-sm font-semibold" data-testid="edit-customer-chosen">
+            <BookUser aria-hidden className="h-4 w-4 shrink-0 text-[#6d6d6d]" />
+            <span className="truncate">{customerLabel(chosen)}</span>
+          </span>
+          {balance(chosen.id) > 0 && (
+            <span className="num pl-6 text-xs text-[#a16207]" data-testid="edit-customer-balance">
+              Đang nợ {formatVnd(balance(chosen.id))}
+            </span>
+          )}
         </span>
-        <button type="button" className={btn('outline', 'min-h-9 px-3 text-[13px]')} onClick={() => onPick(null)} data-testid="edit-customer-clear">
+        <button
+          type="button"
+          className={btn('outline', 'min-h-9 shrink-0 px-3 text-[13px]')}
+          onClick={() => {
+            setName('');
+            setDesc('');
+            setPhone('');
+            onPick(null);
+          }}
+          data-testid="edit-customer-clear"
+        >
           Đổi khách
         </button>
       </p>
     );
-  const list = suggestCustomers(customers, q);
+  const list = name.trim()
+    ? suggestCustomers(cat.customers, name)
+    : cat.customers.filter((c) => !c.merged_into_id && balance(c.id) > 0).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
   return (
     <div className="flex flex-col gap-2">
-      <SearchBox value={q} onChange={setQ} placeholder="Khách nợ (gõ tên / mô tả)" testId="edit-customer-search" />
+      <SearchBox value={name} onChange={(v) => edit({ name: v })} placeholder="Tên khách nợ (gõ tên / mô tả)" testId="edit-customer-search" />
+      {!name.trim() && list.length > 0 && <p className="text-xs text-[#888]">Khách đang nợ</p>}
       {list.map((c) => (
-        <button key={c.id} type="button" className={choice(false)} onClick={() => onPick(c.id)} data-testid={`edit-customer-${c.id}`}>
-          {customerLabel(c)}
+        <button key={c.id} type="button" className={`${choice(false)} flex items-center justify-between gap-2`} onClick={() => onPick(c.id)} data-testid={`edit-customer-${c.id}`}>
+          <span className="truncate">{customerLabel(c)}</span>
+          {balance(c.id) > 0 && <span className="num shrink-0 text-xs text-[#a16207]">{formatVnd(balance(c.id))}</span>}
         </button>
       ))}
+      {name.trim() && (
+        <div className="flex flex-col gap-2 rounded-[14px] bg-[#f8f8f8] p-3" data-testid="edit-customer-new">
+          <p className="flex items-start gap-2 text-[13px] leading-[18px] text-[#6d6d6d]">
+            <UserPlus aria-hidden className="mt-px h-4 w-4 shrink-0" />
+            <span>Không chọn ai trong danh sách ⇒ tạo khách mới “{name.trim()}” khi lưu</span>
+          </p>
+          <input
+            className={FIELD}
+            placeholder="Mô tả (vd. giáo viên, 20 Lê Lợi) – tùy chọn"
+            maxLength={80}
+            value={desc}
+            onChange={(e) => edit({ desc: e.target.value })}
+            data-testid="edit-customer-desc"
+          />
+          <input
+            className={FIELD}
+            placeholder="Số điện thoại – tùy chọn"
+            inputMode="tel"
+            maxLength={20}
+            value={phone}
+            onChange={(e) => edit({ phone: e.target.value })}
+            data-testid="edit-customer-phone"
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -196,7 +196,7 @@ Chọn khách → thấy dư nợ của khách đó → nhập số tiền + hì
 4. Server tính đối soát (mục 5) → Telegram báo cáo ca.
 
 ### 4.7 Chủ sửa đơn đã thanh toán
-Chỉ trên chế độ chủ. Sửa món / hình thức thanh toán / khách nợ, có log trước/sau, `owner_edited = true`. Với đơn ship, chủ sửa được thêm **kiểu ship, phí ship / phụ thu, tiền trả shipper** (cùng luật như 4.2; tổng mới = tiền món mới + phí ship mới). Không sửa những thứ này thì giữ nguyên. Nếu ca đã đóng → **tính lại** đối soát, đánh dấu "đã điều chỉnh".
+Chỉ trên chế độ chủ. Sửa món / hình thức thanh toán / khách nợ (chọn khách đang nợ, tìm khách có sẵn, hoặc thêm khách nợ mới như tablet: tên bắt buộc, mô tả / SĐT tùy chọn, tạo khi lưu), có log trước/sau, `owner_edited = true`. Với đơn ship, chủ sửa được thêm **kiểu ship, phí ship / phụ thu, tiền trả shipper** (cùng luật như 4.2; tổng mới = tiền món mới + phí ship mới). Không sửa những thứ này thì giữ nguyên. Nếu ca đã đóng → **tính lại** đối soát, đánh dấu "đã điều chỉnh".
 
 Chủ cũng **xóa được đơn** ở màn chi tiết đơn (mọi trạng thái trừ đã xóa), chọn lý do 1 chạm như tablet. Đơn đã thanh toán: bỏ thông tin thanh toán khỏi đơn (bản trước nằm trong nhật ký), doanh thu / nợ khách không còn tính đơn này; ca đã đóng → **tính lại** đối soát, đánh dấu "đã điều chỉnh". Telegram báo "Chủ xóa đơn …".
 

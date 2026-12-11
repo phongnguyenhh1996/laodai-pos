@@ -8,6 +8,7 @@ import {
   itemsChanged,
   setEditCustomer,
   setEditMethod,
+  setEditNewCustomer,
   setEditShipMode,
   setEditShipPayout,
   toggleEditShipFee,
@@ -25,12 +26,12 @@ const line: OrderItem = {
   toppings_snap: [{ id: 't-trung', name: 'Trứng', price: 6_000, extra_box: false }],
 };
 const paid: PaidOrderSnapshot = { items: [line], payment_method: 'cash', customer_id: null, total: 62_000 };
-const NO_SHIP = { p_ship_mode: null, p_ship_fee: null, p_ship_payout: null };
+const NO_SHIP = { p_ship_mode: null, p_ship_fee: null, p_ship_payout: null, p_new_customer: null };
 
 describe('chủ sửa đơn đã thanh toán (bản nháp)', () => {
   it('bản nháp ban đầu = đơn, không đổi gì ⇒ không gửi', () => {
     const d = editDraftFrom(paid);
-    expect(d).toEqual({ items: [line], payment_method: 'cash', customer_id: null, ship_mode: 'shop', ship_fee: 0, ship_payout: 0 });
+    expect(d).toEqual({ items: [line], payment_method: 'cash', customer_id: null, new_customer: null, ship_mode: 'shop', ship_fee: 0, ship_payout: 0 });
     expect(d.items[0]).not.toBe(line);
     expect(editPayload(d, paid)).toBeNull();
     expect(editProblem(d, paid)).toBe('Chưa thay đổi gì');
@@ -68,7 +69,7 @@ describe('chủ sửa đơn đã thanh toán (bản nháp)', () => {
     expect(editProblem(ext, ship)).toBe('Chưa chọn tiền trả shipper');
     const d = setEditShipPayout(toggleEditShipFee(ext, 5_000), 10_000);
     expect(editProblem(d, ship)).toBeNull();
-    expect(editPayload(d, ship)).toEqual({ p_items: null, p_payment_method: null, p_customer_id: null, p_ship_mode: 'external', p_ship_fee: 5_000, p_ship_payout: 10_000 });
+    expect(editPayload(d, ship)).toEqual({ p_items: null, p_payment_method: null, p_customer_id: null, p_ship_mode: 'external', p_ship_fee: 5_000, p_ship_payout: 10_000, p_new_customer: null });
     // Trả shipper không nằm trong tổng.
     expect(editSummary(d, ship)).toEqual({ before: 72_000, after: 67_000, diff: -5_000 });
     // Bấm lại phụ thu ⇒ 0; trả shipper bấm lại không bỏ.
@@ -77,10 +78,10 @@ describe('chủ sửa đơn đã thanh toán (bản nháp)', () => {
 
     // Đơn shipper ngoài: chỉ đổi trả shipper ⇒ chỉ gửi payout; về quán ship ⇒ gửi kiểu, payout về 0 (không gửi).
     const paidExt: PaidOrderSnapshot = { ...ship, total: 67_000, ship_mode: 'external', ship_fee: 5_000, ship_payout: 10_000 };
-    expect(editPayload(setEditShipPayout(editDraftFrom(paidExt), 15_000), paidExt)).toEqual({ p_items: null, p_payment_method: null, p_customer_id: null, p_ship_mode: null, p_ship_fee: null, p_ship_payout: 15_000 });
+    expect(editPayload(setEditShipPayout(editDraftFrom(paidExt), 15_000), paidExt)).toEqual({ p_items: null, p_payment_method: null, p_customer_id: null, p_ship_mode: null, p_ship_fee: null, p_ship_payout: 15_000, p_new_customer: null });
     const back = setEditShipMode(editDraftFrom(paidExt), 'shop');
     expect(back.ship_payout).toBe(0);
-    expect(editPayload(back, paidExt)).toEqual({ p_items: null, p_payment_method: null, p_customer_id: null, p_ship_mode: 'shop', p_ship_fee: null, p_ship_payout: null });
+    expect(editPayload(back, paidExt)).toEqual({ p_items: null, p_payment_method: null, p_customer_id: null, p_ship_mode: 'shop', p_ship_fee: null, p_ship_payout: null, p_new_customer: null });
     expect(editPayload(editDraftFrom(paidExt), paidExt)).toBeNull();
   });
 
@@ -115,6 +116,26 @@ describe('chủ sửa đơn đã thanh toán (bản nháp)', () => {
     expect(toCash.customer_id).toBe('c-a');
     expect(editPayload(toCash, debt)).toEqual({ p_items: null, p_payment_method: 'cash', p_customer_id: null, ...NO_SHIP });
     expect(editPayload(setEditMethod(toCash, 'debt'), debt)).toBeNull();
+  });
+
+  it('ghi nợ cho khách mới: gửi khách mới (tên / mô tả / SĐT đã cắt khoảng trắng), không gửi p_customer_id', () => {
+    const d = setEditNewCustomer(setEditMethod(editDraftFrom(paid), 'debt'), { id: 'c-new', name: ' Cô Hoa ', description: ' giáo viên ', phone: '' });
+    expect(d.customer_id).toBe('c-new');
+    expect(editProblem(d, paid)).toBeNull();
+    expect(editPayload(d, paid)).toEqual({
+      p_items: null, p_payment_method: 'debt', p_customer_id: null, ...NO_SHIP,
+      p_new_customer: { id: 'c-new', name: 'Cô Hoa', description: 'giáo viên', phone: null },
+    });
+  });
+
+  it('khách mới: tên trống ⇒ chưa lưu được; chọn lại khách có sẵn ⇒ bỏ khách mới; sang tiền mặt ⇒ không gửi khách mới', () => {
+    const debt = setEditMethod(editDraftFrom(paid), 'debt');
+    expect(editProblem(setEditNewCustomer(debt, { id: 'c-new', name: '  ', description: '', phone: '' }), paid)).toBe('Khách mới cần tên');
+    const fresh = setEditNewCustomer(debt, { id: 'c-new', name: 'Hoa', description: '', phone: '' });
+    const picked = setEditCustomer(fresh, 'c-dung');
+    expect(picked.new_customer).toBeNull();
+    expect(editPayload(picked, paid)?.p_new_customer).toBeNull();
+    expect(editPayload(setEditMethod(fresh, 'transfer'), paid)).toEqual({ p_items: null, p_payment_method: 'transfer', p_customer_id: null, ...NO_SHIP });
   });
 
   it('itemsChanged: so cả số lượng, topping, giá, thứ tự', () => {

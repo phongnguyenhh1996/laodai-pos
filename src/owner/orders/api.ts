@@ -81,6 +81,8 @@ export interface EditCatalog {
   toppings: Topping[];
   combos: Combo[];
   customers: Customer[];
+  /** Dư nợ theo khách gốc (`customer_balances`): ô chọn khách nợ chưa gõ ⇒ hiện khách đang nợ. */
+  balances: Map<string, Money>;
 }
 
 export async function loadEditableOrder(client: SupabaseClient, orderId: string): Promise<EditableOrder | null> {
@@ -137,18 +139,20 @@ export async function loadEditableOrder(client: SupabaseClient, orderId: string)
 }
 
 export async function loadEditCatalog(client: SupabaseClient, menuId: string): Promise<EditCatalog> {
-  const [p, t, c, cu] = await Promise.all([
+  const [p, t, c, cu, b] = await Promise.all([
     client.from('products').select('id,menu_id,name,price,sort,active,boxes_takeaway,boxes_dinein,plates_dinein,cans,image_path').eq('menu_id', menuId),
     client.from('toppings').select('id,menu_id,name,price,extra_box_takeaway,sort,active').eq('menu_id', menuId),
     client.from('combos').select('id,menu_id,name,product_id,topping_ids,sort,active').eq('menu_id', menuId),
     client.from('customers').select('id,name,description,phone,address,merged_into_id'),
+    client.rpc('customer_balances'),
   ]);
-  for (const r of [p, t, c, cu]) if (r.error) throw new OrdersError(`Không tải được danh mục: ${r.error.message}`);
+  for (const r of [p, t, c, cu, b]) if (r.error) throw new OrdersError(`Không tải được danh mục: ${r.error.message}`);
   return {
     products: (p.data ?? []) as Product[],
     toppings: (t.data ?? []) as Topping[],
     combos: (c.data ?? []) as Combo[],
     customers: (cu.data ?? []) as Customer[],
+    balances: new Map(((b.data ?? []) as Array<{ customer_id: string; balance: number }>).map((r) => [r.customer_id, r.balance])),
   };
 }
 
@@ -162,6 +166,7 @@ export async function saveOwnerEdit(client: SupabaseClient, orderId: string, pay
     p_ship_mode: payload.p_ship_mode,
     p_ship_fee: payload.p_ship_fee,
     p_ship_payout: payload.p_ship_payout,
+    p_new_customer: payload.p_new_customer,
   });
   if (error) throw new OrdersError(`Không lưu được: ${error.message}`);
 }
