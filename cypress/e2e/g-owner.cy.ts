@@ -290,6 +290,16 @@ describe('G. Chủ', () => {
     cy.get(tid('orders-empty')).should('be.visible');
     cy.get(tid('orders-filter-method')).select('');
     cy.get(tid('orders-row')).should('have.length', 1).and('have.attr', 'data-status', 'deleted');
+
+    // Lọc loại đơn (đơn mẫu đều là Mang về)
+    cy.get(tid('orders-tab-paid')).click();
+    cy.get(tid('orders-filter-dine')).select('delivery');
+    cy.location('search').should('contain', 'dine=delivery');
+    cy.get(tid('orders-empty')).should('be.visible');
+    cy.get(tid('orders-sum')).should('have.text', '0');
+    cy.get(tid('orders-filter-dine')).select('takeaway');
+    cy.get(tid('orders-row')).should('have.length', 3);
+    cy.get(tid('orders-sum')).should('have.text', '60.000');
   });
 
   it('G36: nhật ký: lọc theo nhân viên và loại sự kiện ra đúng kết quả', () => {

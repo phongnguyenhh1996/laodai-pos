@@ -19,14 +19,14 @@ import {
 } from '@/domain/ownerEdit';
 import { SHIP_FEES, SHIP_PAYOUTS, externalShipBadge, lineTotal, selectableCombos, selectableProducts, selectableToppings, shipFeeLabel } from '@/domain/pricing';
 import { businessDate, hhmm } from '@/domain/time';
-import { DINE_LABELS, SHIP_MODE_LABELS, type OrderStatus, type PaymentMethod, type Product } from '@/domain/types';
+import { DINE_LABELS, SHIP_MODE_LABELS, type DineType, type OrderStatus, type PaymentMethod, type Product } from '@/domain/types';
 import { OrderDetailPage } from './OrderDetail';
 import { useOwner } from '../OwnerContext';
 import { Chip, OwnerLayout } from '../OwnerLayout';
 import { btn, card, IconTile, PageHead, SearchBox, SelectBox, TONE, UnderlineTabs, type Tone } from '../ui';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { DELETE_REASON_LABELS } from '@/domain/audit';
-import { Banknote, BookUser, CalendarDays, ChevronDown, CircleAlert, HandCoins, Landmark, Minus, Plus, ReceiptText, SlidersHorizontal, Store, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Banknote, BookUser, CalendarDays, ChevronDown, CircleAlert, HandCoins, Landmark, Minus, Plus, ReceiptText, SlidersHorizontal, Store, UtensilsCrossed, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { loadOwnerCatalog, type OwnerCatalog } from '../settings/api';
 import { listOrders, loadEditCatalog, loadEditableOrder, saveOwnerEdit, type EditCatalog, type EditableOrder, type OrderListRow } from './api';
 
@@ -71,6 +71,12 @@ function tabOf(raw: string | null): StatusTab {
   return '';
 }
 
+const DINE_ORDER: DineType[] = ['dinein', 'takeaway', 'delivery'];
+
+function dineOf(raw: string | null): DineType | '' {
+  return DINE_ORDER.find((d) => d === raw) ?? '';
+}
+
 function dayLabel(date: string, today: string): string {
   if (!date) return 'Mọi ngày';
   if (date === today) return 'Hôm nay';
@@ -84,8 +90,8 @@ function matches(o: OrderListRow, q: string): boolean {
 }
 
 /**
- * `/owner/orders?date=YYYY-MM-DD&profile=…&staff=…&method=…&status=paid|waiting|deleted` (không có `date` ⇒ hôm nay; `date=` ⇒ mọi ngày).
- * Figma R22 / T21: tìm kiếm, lọc ngày + điểm (nút ⚙ mở thêm lọc nhân viên / hình thức), tab trạng thái có số đếm, thẻ đơn.
+ * `/owner/orders?date=YYYY-MM-DD&profile=…&staff=…&method=…&dine=dinein|takeaway|delivery&status=paid|waiting|deleted` (không có `date` ⇒ hôm nay; `date=` ⇒ mọi ngày).
+ * Figma R22 / T21: tìm kiếm, lọc ngày + điểm (nút ⚙ mở thêm lọc nhân viên / hình thức / loại đơn), tab trạng thái có số đếm, thẻ đơn.
  */
 function OrderList() {
   const { client } = useOwner();
@@ -96,6 +102,7 @@ function OrderList() {
   const profileId = params.get('profile') ?? '';
   const staffId = params.get('staff') ?? '';
   const method = (params.get('method') ?? '') as PaymentMethod | '';
+  const dine = dineOf(params.get('dine'));
   const tab = tabOf(params.get('status'));
   const cat = useCatalog();
   /** Một quầy thì bỏ lọc / tên quầy (ADR 0009). */
@@ -103,7 +110,7 @@ function OrderList() {
   const [rows, setRows] = useState<OrderListRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [more, setMore] = useState(!!(staffId || method));
+  const [more, setMore] = useState(!!(staffId || method || dine));
   const key = `${date}|${profileId}|${staffId}|${method}`;
 
   useEffect(() => {
@@ -122,7 +129,7 @@ function OrderList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, key]);
 
-  function set(k: 'date' | 'profile' | 'staff' | 'method' | 'status', v: string) {
+  function set(k: 'date' | 'profile' | 'staff' | 'method' | 'dine' | 'status', v: string) {
     const next = new URLSearchParams(params);
     if (k === 'date') next.set('date', v);
     else if (v) next.set(k, v);
@@ -131,14 +138,16 @@ function OrderList() {
   }
 
   const needle = q.trim().toLocaleLowerCase('vi');
-  const found = rows && needle ? rows.filter((o) => matches(o, needle)) : rows;
+  /** Loại đơn lọc ở client (danh sách đã có `dine_type`); số đơn / đã thu theo lọc này. */
+  const ofDine = rows && dine ? rows.filter((o) => o.dine_type === dine) : rows;
+  const found = ofDine && needle ? ofDine.filter((o) => matches(o, needle)) : ofDine;
   const count = (t: StatusTab) => (found ? (t ? found.filter((o) => TAB_STATUSES[t].includes(o.status)).length : found.length) : undefined);
   const shown = found && tab ? found.filter((o) => TAB_STATUSES[tab].includes(o.status)) : found;
-  const paid = rows?.filter((o) => o.status === 'paid') ?? [];
+  const paid = ofDine?.filter((o) => o.status === 'paid') ?? [];
   const sum = paid.reduce((s, o) => s + o.total, 0);
   const subtitle = rows ? (
     <span data-testid="orders-summary">
-      {dayLabel(date, today)} · <span data-testid="orders-count">{rows.length} đơn</span> · đã thu <span data-testid="orders-sum">{formatVnd(sum)}</span>
+      {dayLabel(date, today)} · <span data-testid="orders-count">{ofDine?.length ?? 0} đơn</span> · đã thu <span data-testid="orders-sum">{formatVnd(sum)}</span>
     </span>
   ) : (
     dayLabel(date, today)
@@ -178,7 +187,7 @@ function OrderList() {
             aria-label="Lọc thêm"
             aria-expanded={more}
             onClick={() => setMore((m) => !m)}
-            className={`flex h-[42px] w-11 shrink-0 items-center justify-center rounded-xl border ${more || staffId || method ? 'border-brand bg-[#ffeee7] text-[#c2380a]' : 'border-line bg-white text-[#111]'}`}
+            className={`flex h-[42px] w-11 shrink-0 items-center justify-center rounded-xl border ${more || staffId || method || dine ? 'border-brand bg-[#ffeee7] text-[#c2380a]' : 'border-line bg-white text-[#111]'}`}
             data-testid="orders-filter-more"
           >
             <SlidersHorizontal aria-hidden className="h-[18px] w-[18px]" />
@@ -199,6 +208,14 @@ function OrderList() {
               {(['cash', 'transfer', 'debt'] as const).map((m) => (
                 <option key={m} value={m}>
                   {METHOD_LABEL[m]}
+                </option>
+              ))}
+            </SelectBox>
+            <SelectBox icon={UtensilsCrossed} value={dine} onChange={(e) => set('dine', e.target.value)} data-testid="orders-filter-dine" aria-label="Loại đơn">
+              <option value="">Mọi loại đơn</option>
+              {DINE_ORDER.map((d) => (
+                <option key={d} value={d}>
+                  {DINE_LABELS[d]}
                 </option>
               ))}
             </SelectBox>
