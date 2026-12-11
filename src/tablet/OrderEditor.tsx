@@ -160,7 +160,13 @@ export function OrderEditor({
   const conn = useSyncExternalStore(tabletStore.subscribe, tabletStore.getSnapshot).conn;
   /** Gọi món bằng giọng nói (mục 4.12): chỉ tạo đơn mới, cần có mạng. Kết quả đi qua `voiceResult` (bản mới nhất của giỏ). */
   const voiceResult = useRef<(r: VoiceOrderResult) => Promise<VoiceSaved>>(async () => ({ ok: false, speech: VOICE_FAILED }));
-  const mic = useVoiceMic({ disabled: !!orderId || !!saved || conn === 'offline' || busy, onResult: (r) => voiceResult.current(r) });
+  const mic = useVoiceMic({
+    disabled: !!orderId || !!saved || conn === 'offline' || busy,
+    onResult: (r) => voiceResult.current(r),
+    // Chỉ tablet đọc to (app Android); điện thoại / trình duyệt chỉ hiện toast.
+    speak: isTablet,
+    profileId: catalog?.profile.id ?? null,
+  });
   /** Trang giỏ: dòng neo (dòng nằm trên trang đang xem) và chiều cao khung dòng món đo được (null = chưa đo, vd. jsdom ⇒ hiện hết). */
   const [anchor, setAnchor] = useState(0);
   const [linesEl, setLinesEl] = useState<HTMLDivElement | null>(null);
@@ -209,6 +215,8 @@ export function OrderEditor({
       // Từ đây đơn đã có trên server (savedRef bên dưới): bước sau lỗi rồi bấm lại là sửa chứ không tạo đơn thứ hai.
       o = await pos.createOrder({ id: newIdRef.current, ...fields });
       createdHere.current = o.id;
+      // Điện thoại tạo đơn (bấm tay, giọng nói, thu tiền ngay) ⇒ tablet cùng quầy kêu báo (mục 4.12). Không đụng gì tới giỏ của tablet.
+      if (!isTablet) mic.announceCreated();
     } else if (draftChanged(x, s)) {
       o = await pos.updateOrder(s.id, fields);
     } else {
@@ -968,8 +976,8 @@ export function OrderEditor({
               <span className="text-xs leading-[15px] text-[#888]">{empty ? 'Chưa có món' : 'Chưa lưu'}</span>
             </span>
           )}
-          {mic.available && isTablet && !paying && (
-            <VoiceMicButton mic={mic} disabled={!!orderId || !!saved || conn === 'offline' || busy} offline={conn === 'offline'} compact={!!saved || !!orderId} />
+          {mic.available && !paying && (isTablet || (!saved && !orderId)) && (
+            <VoiceMicButton mic={mic} disabled={!!orderId || !!saved || conn === 'offline' || busy} offline={conn === 'offline'} compact={!isTablet || !!saved || !!orderId} />
           )}
           {(saved || newTable) && (
             <span className="flex shrink-0 items-center gap-2">
@@ -1010,7 +1018,7 @@ export function OrderEditor({
             <div className="contents md:relative md:flex md:min-h-0 md:flex-1 md:flex-col">
               <div className="contents md:flex md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto">
                 <div className="contents md:flex md:shrink-0 md:flex-col md:gap-2.5 md:px-4 md:py-3.5">
-                  {mic.available && isTablet && <VoiceNotice mic={mic} />}
+                  {mic.available && <VoiceNotice mic={mic} />}
                   {dineSegment}
                   {/* Mọi thông tin ship gom vào một dòng tóm tắt, bấm mở Bảng giao hàng (Figma GB1–GB3 / GBP1–GBP3). */}
                   {isShip && <ShipSummary draft={d} onOpen={() => setShipOpen(true)} />}
@@ -1029,7 +1037,7 @@ export function OrderEditor({
                 </div>
                 {cartLines}
               </div>
-              {mic.available && isTablet && <VoicePanel mic={mic} />}
+              {mic.available && <VoicePanel mic={mic} phone={!isTablet} />}
             </div>
             {/* Chân giỏ (Figma GT1–GT3 / GTP1–GTP3): chỉ nút. Tổng nằm trên nút Thanh toán; số món, phí ship, hình thức thanh toán chỉ hiện khi bấm Thanh toán. */}
             <div className="contents md:relative md:flex md:shrink-0 md:flex-col md:gap-2.5 md:border-t md:border-line md:bg-white md:px-4 md:pb-4 md:pt-3">

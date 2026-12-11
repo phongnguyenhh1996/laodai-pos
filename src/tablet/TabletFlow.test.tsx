@@ -10,8 +10,9 @@ import { App } from '@/app/App';
 import { CHA, COMBO_XOI_FULL, COM_GA, TRUNG, XOI_GA, XOI_MENU, XOI_XEO } from '@/domain/fixtures';
 import { businessDate, dayTime } from '@/domain/time';
 import { VOICE_FAILED, type VoiceOrderResult } from '@/domain/voiceOrder';
-import { setVoice, supabaseVoiceApi } from '@/lib/voice';
+import { audioChime, setVoice, supabaseVoiceApi, supabaseVoiceBus } from '@/lib/voice';
 import { Pos, TabletStore } from '@/pos';
+import { FakeBusHub } from '@/voice/announce';
 import { FakeVoice, VoiceError } from '@/voice/voice';
 import { CATALOG, activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
 
@@ -1520,16 +1521,36 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
   let mic: FakeVoice;
   let understand: ReturnType<typeof vi.fn<(audio: Blob) => Promise<VoiceOrderResult>>>;
   let restoreTablet: () => void;
+  let hub: FakeBusHub;
+  /** Âm "tạo đơn" giả: ghi lại số lần kêu mỗi lượt; `release` cho lượt đang kêu xong. */
+  let chimes: number[];
+  let chimeStops: number;
+  let release: () => void;
+  const said = (text: string) => ({ kind: 'said' as const, text });
   const heard = (r: Partial<VoiceOrderResult>): VoiceOrderResult => ({ text: '…', lines: [], dropped: [], dine_type: null, table: null, ...r });
 
   beforeEach(() => {
     restoreTablet = asTablet();
     mic = new FakeVoice();
     understand = vi.fn<(audio: Blob) => Promise<VoiceOrderResult>>();
-    setVoice({ device: mic, api: { understand } });
+    hub = new FakeBusHub();
+    chimes = [];
+    chimeStops = 0;
+    release = () => undefined;
+    const chime = {
+      play: (times: number) => {
+        chimes.push(times);
+        return new Promise<void>((res) => (release = res));
+      },
+      stop: () => {
+        chimeStops += 1;
+        release();
+      },
+    };
+    setVoice({ device: mic, api: { understand }, bus: hub.device('may-nay'), chime });
   });
   afterEach(() => {
-    setVoice({ device: null, api: supabaseVoiceApi });
+    setVoice({ device: null, api: supabaseVoiceApi, bus: supabaseVoiceBus, chime: audioChime });
     restoreTablet();
   });
 
@@ -1667,5 +1688,129 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
     fireEvent.pointerUp(tid('voice-mic'));
     expect(mic.recording).toBe(false);
     expect(understand).not.toHaveBeenCalled();
+  });
+  it('lưu xong ⇒ phát câu "Đã lưu" lên kênh của quầy; lỗi thì không phát', async () => {
+    understand.mockResolvedValueOnce(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }] }));
+    understand.mockRejectedValueOnce(new Error('stt_failed'));
+    await startShift();
+    await speakOrder();
+    // Tablet tự tạo đơn: chỉ phát câu đọc, không báo "điện thoại tạo đơn".
+    await waitFor(() => expect(hub.sent).toEqual([{ profileId: 'tab-a', from: 'may-nay', ...said('Đã lưu: 1 Xôi gà, mang về') }]));
+    await waitFor(() => expect(tid('voice-mic')).toHaveAttribute('data-state', 'idle'));
+    await speakOrder();
+    await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về', VOICE_FAILED]));
+    expect(hub.sent).toHaveLength(1);
+  });
+
+  it('tablet app Android: đọc to + toast câu do máy khác cùng quầy phát; quầy khác thì không', async () => {
+    await startShift();
+    await waitFor(() => expect(hub.listeners('tab-a')).toBe(1));
+    await act(() => hub.device('dien-thoai').announce('tab-b', said('Đã lưu: 3 Xôi gà, mang về')));
+    await act(() => hub.device('dien-thoai').announce('tab-a', said('Đã lưu: 1 Xôi xéo, mang về')));
+    expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi xéo, mang về']);
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Đã lưu: 1 Xôi xéo, mang về');
+  });
+
+  it('tablet đang ghi âm khi máy khác phát ⇒ đọc sau khi lượt của mình xong', async () => {
+    understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }] }));
+    await startShift();
+    fireEvent.pointerDown(tid('voice-mic'));
+    await waitFor(() => expect(mic.recording).toBe(true));
+    await act(() => hub.device('dien-thoai').announce('tab-a', said('Đã lưu: 1 Xôi xéo, mang về')));
+    expect(mic.spoken).toEqual([]);
+    fireEvent.pointerUp(tid('voice-mic'));
+    // Thứ tự hai câu không quan trọng (lưu xong giỏ dựng lại có thể đọc câu để dành trước), miễn là sau khi thả nút.
+    await waitFor(() => expect([...mic.spoken].sort()).toEqual(['Đã lưu: 1 Xôi gà, mang về', 'Đã lưu: 1 Xôi xéo, mang về']));
+  });
+
+  it('tablet mở bằng trình duyệt (không đọc to được): vẫn có mic, chỉ toast, không nghe kênh', async () => {
+    setVoice({ device: mic, speaks: false });
+    understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }] }));
+    await startShift();
+    await speakOrder();
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Đã lưu: 1 Xôi gà, mang về');
+    expect(hub.sent).toHaveLength(1);
+    expect(hub.listeners('tab-a')).toBe(0);
+    expect(mic.spoken).toEqual([]);
+  });
+
+  it('tablet: điện thoại cùng quầy tạo đơn ⇒ kêu 3 lần rồi mới đọc câu "Đã lưu"; giỏ đang làm không đổi', async () => {
+    await startShift();
+    addProduct(XOI_XEO.id);
+    await waitFor(() => expect(hub.listeners('tab-a')).toBe(1));
+    const phone = hub.device('dien-thoai');
+    await act(() => phone.announce('tab-a', { kind: 'created' }));
+    await act(() => phone.announce('tab-a', said('Đã lưu: 2 Xôi gà, mang về')));
+    expect(chimes).toEqual([3]);
+    expect(await screen.findByTestId('toast')).toHaveTextContent('Điện thoại vừa tạo đơn mới');
+    expect(mic.spoken).toEqual([]);
+    await act(async () => release());
+    await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 2 Xôi gà, mang về']));
+    // Giỏ của tablet giữ nguyên món đang bấm, vẫn là đơn mới.
+    expect(within(tid('cart')).getByText('Xôi xéo')).toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).get('order')).toBeNull();
+  });
+
+  it('tablet bấm mic lúc đang kêu ⇒ ngắt tiếng kêu; tin tới lúc đang ghi âm thì để sau lượt của tablet', async () => {
+    understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }] }));
+    await startShift();
+    await waitFor(() => expect(hub.listeners('tab-a')).toBe(1));
+    const phone = hub.device('dien-thoai');
+    await act(() => phone.announce('tab-a', { kind: 'created' }));
+    expect(chimes).toEqual([3]);
+    fireEvent.pointerDown(tid('voice-mic'));
+    await waitFor(() => expect(mic.recording).toBe(true));
+    expect(chimeStops).toBe(1);
+    await act(() => phone.announce('tab-a', { kind: 'created' }));
+    expect(chimes).toEqual([3]);
+    fireEvent.pointerUp(tid('voice-mic'));
+    await waitFor(() => expect(server.kinds).toEqual(['open_shift', 'create_order']));
+    await waitFor(() => expect(chimes).toEqual([3, 3]));
+    expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về']);
+  });
+
+  it('tablet mở bằng trình duyệt: không kêu khi điện thoại tạo đơn', async () => {
+    setVoice({ device: mic, speaks: false });
+    await startShift();
+    await act(() => hub.device('dien-thoai').announce('tab-a', { kind: 'created' }));
+    expect(chimes).toEqual([]);
+  });
+
+  describe('điện thoại', () => {
+    beforeEach(() => restoreTablet());
+
+    it('có nút mic (chỉ icon) ở đầu giỏ; giữ – nói – thả ⇒ lưu đơn, toast, không đọc to, phát cho tablet', async () => {
+      understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 2, topping_ids: [] }] }));
+      await startShift();
+      expect(tid('voice-mic')).toHaveAttribute('aria-label', 'Giữ để nói (gọi món bằng giọng nói)');
+      fireEvent.pointerDown(tid('voice-mic'));
+      await waitFor(() => expect(mic.recording).toBe(true));
+      expect(tid('voice-panel')).toBeInTheDocument();
+      fireEvent.pointerUp(tid('voice-mic'));
+      await waitFor(() => expect(server.kinds).toEqual(['open_shift', 'create_order']));
+      expect(await screen.findByTestId('toast')).toHaveTextContent('Đã lưu: 2 Xôi gà, mang về');
+      expect(hub.sent).toEqual([
+        { profileId: 'tab-a', from: 'may-nay', kind: 'created' },
+        { profileId: 'tab-a', from: 'may-nay', ...said('Đã lưu: 2 Xôi gà, mang về') },
+      ]);
+      expect(mic.spoken).toEqual([]);
+      expect(hub.listeners('tab-a')).toBe(0);
+    });
+
+    it('tạo đơn bằng tay ⇒ báo tablet cùng quầy (kêu), máy mình không kêu lặp', async () => {
+      await startShift();
+      addProduct(XOI_GA.id);
+      click('order-save');
+      await waitFor(() => expect(hub.sent).toEqual([{ profileId: 'tab-a', from: 'may-nay', kind: 'created' }]));
+      expect(chimes).toEqual([]);
+    });
+
+    it('đang chọn đơn có sẵn ⇒ không có nút mic', async () => {
+      await startShift();
+      addProduct(XOI_GA.id);
+      click('order-save');
+      await waitFor(() => expect(new URLSearchParams(window.location.search).get('order')).toBeTruthy());
+      await waitFor(() => expect(screen.queryByTestId('voice-mic')).toBeNull());
+    });
   });
 });

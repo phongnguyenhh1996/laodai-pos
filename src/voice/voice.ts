@@ -1,14 +1,15 @@
 /**
- * Phần máy của "gọi món bằng giọng nói" (SPEC 4.12): ghi âm + đọc to. Hai bản:
- * - plugin Capacitor `LaodaiVoice` (app Android, `native.ts`),
- * - giả (test / trình duyệt: trả bản ghi dựng sẵn, lưu lại câu đã đọc).
- * Không có plugin (APK cũ, PWA) ⇒ không có `VoiceDevice` ⇒ không có nút mic.
+ * Phần máy của "gọi món bằng giọng nói" (SPEC 4.12): ghi âm + đọc to. Các bản:
+ * - plugin Capacitor `LaodaiVoice` (app Android, `native.ts`): ghi âm + đọc to,
+ * - trình duyệt (`web.ts`, `MediaRecorder`): chỉ ghi âm,
+ * - giả (test: trả bản ghi dựng sẵn, lưu lại câu đã đọc).
+ * Không có cả hai ⇒ không có `VoiceDevice` ⇒ không có nút mic.
  */
 
 export interface Recording {
   /** Thời gian giữ nút (ms). */
   ms: number;
-  /** File m4a (AAC, 16 kHz, mono) để gửi lên `voice-order`. */
+  /** File ghi âm gửi lên `voice-order`: m4a (app Android, Safari) / webm, ogg (trình duyệt khác). */
   audio: Blob;
 }
 
@@ -40,7 +41,7 @@ export interface VoiceDevice {
   stopRecording(): Promise<Recording>;
   /** Bỏ bản ghi đang dở, không lấy file. */
   cancelRecording(): Promise<void>;
-  /** Đọc to tiếng Việt, ngắt câu đang đọc. Lỗi: `no-vi-voice`, `failed`. */
+  /** Đọc to tiếng Việt, nối sau câu đang đọc. Lỗi: `no-vi-voice`, `failed`. Web không đọc (luôn lỗi). */
   speak(text: string): Promise<void>;
   /** Biên độ lớn nhất 0–32767, mỗi 150 ms trong lúc ghi. Trả hàm hủy. */
   onLevel(fn: (level: number) => void): () => void;

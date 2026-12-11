@@ -100,6 +100,8 @@ public class LaodaiVoicePlugin extends Plugin {
             requestPermissionForAlias("microphone", call, "startPermission");
             return;
         }
+        // Đang đọc to (câu "Đã lưu" của điện thoại cùng quầy) mà nhân viên bấm mic ⇒ ngắt tiếng đọc, để tiếng loa không lọt vào file ghi âm.
+        if (tts != null) tts.stop();
         synchronized (lock) {
             releaseRecorder();
             try {
@@ -243,13 +245,16 @@ public class LaodaiVoicePlugin extends Plugin {
         speakNow(call);
     }
 
-    /** Đọc ngay, ngắt câu đang đọc dở. Resolve khi đã đưa vào hàng đọc (không chờ đọc xong). */
+    /**
+     * Đưa vào hàng đọc, nối sau câu đang đọc (không ngắt: tablet đọc cả câu "Đã lưu" của điện thoại cùng quầy, hai đơn liền nhau phải nghe đủ).
+     * Resolve khi đã đưa vào hàng đọc (không chờ đọc xong).
+     */
     private void speakNow(PluginCall call) {
         if (!Boolean.TRUE.equals(viVoice)) {
             call.reject("Máy chưa có giọng đọc tiếng Việt", "NO_VI_VOICE");
             return;
         }
-        int r = tts.speak(call.getString("text"), TextToSpeech.QUEUE_FLUSH, null, "laodai-voice");
+        int r = tts.speak(call.getString("text"), TextToSpeech.QUEUE_ADD, null, "laodai-voice");
         if (r == TextToSpeech.SUCCESS) call.resolve();
         else call.reject("Không đọc được", "FAILED");
     }

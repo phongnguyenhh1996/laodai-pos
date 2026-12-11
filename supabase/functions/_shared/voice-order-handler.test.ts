@@ -82,6 +82,7 @@ describe('voice-order', () => {
     expect(form.get('temperature')).toBe('0');
     expect(form.get('prompt')).toBe(STT_USE_PROMPT ? 'Bàn số 5, 2 cơm gà, 1 trứng.' : null);
     expect((form.get('file') as File).size).toBe(2000);
+    expect((form.get('file') as File).name).toBe('voice.m4a');
 
     const jevInit = jev.mock.calls[0][0];
     expect((jevInit.headers as Record<string, string>).authorization).toBe('Bearer ts_test');
@@ -104,6 +105,18 @@ describe('voice-order', () => {
     expect(await call(request({ noFile: true }), deps)).toEqual({ status: 400, body: { error: 'bad_audio' } });
     expect(await call(request({ size: 0 }), deps)).toEqual({ status: 400, body: { error: 'bad_audio' } });
     expect(stt).not.toHaveBeenCalled();
+  });
+
+  it('file ghi trên trình duyệt (webm / ogg, có codecs) ⇒ nhận, đặt đuôi tên file theo kiểu', async () => {
+    for (const [type, name] of [
+      ['audio/webm;codecs=opus', 'voice.webm'],
+      ['audio/ogg; codecs=opus', 'voice.ogg'],
+      ['audio/mp4', 'voice.m4a'],
+    ]) {
+      const { deps, stt } = setup();
+      expect(await call(request({ type }), deps)).toMatchObject({ status: 200 });
+      expect(((stt.mock.calls[0][0].body as FormData).get('file') as File).name).toBe(name);
+    }
   });
 
   it('STT trả chữ rỗng ⇒ không gọi Jev', async () => {

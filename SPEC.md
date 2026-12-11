@@ -35,7 +35,7 @@ Chi phí vận hành dự kiến: 0đ/tháng (gói free), cộng phí Groq STT v
   - ⇒ "Nhân viên không thấy doanh thu" được đảm bảo ở **tầng dữ liệu**, không chỉ ẩn giao diện.
 - **Chế độ chủ** (mọi thiết bị): nhập lại mật khẩu chủ, hoặc **mã PIN 6 số của riêng máy đó** (vào bằng mật khẩu trên máy chưa có PIN ⇒ hỏi cài PIN; mỗi máy một PIN, sai 5 lần liền ⇒ PIN máy đó bị xóa, phải nhập mật khẩu; chủ xem / xóa PIN từng máy ở màn "Quầy của máy này") → phiên chủ tạm thời (chỉ trong bộ nhớ, tải lại trang là mất), **tự thoát sau 2 phút** không thao tác, trở lại phiên `tablet`. Mỗi lần vào đều báo Telegram.
 - Nhân viên: **chọn tên**, không PIN.
-- **Secret dịch vụ ngoài** chỉ nằm trong secret của Edge Function (`supabase secrets set`), không bao giờ trong web hay APK: `TELEGRAM_BOT_TOKEN`, `TYPESAFE_API_KEY` (Jev), `STT_API_KEY` (Groq, mục 4.12). Edge Function `voice-order` chỉ nhận phiên vai trò `tablet` có **ca đang mở**, đọc menu theo quầy của phiên (không tin menu tablet gửi lên), file ghi âm ≤ 1 MB, chữ STT trả về cắt còn ≤ 300 ký tự, không lưu file ghi âm. Giới hạn tần suất đặt ở console TypeSafe và Groq (theo tổ chức).
+- **Secret dịch vụ ngoài** chỉ nằm trong secret của Edge Function (`supabase secrets set`), không bao giờ trong web hay APK: `TELEGRAM_BOT_TOKEN`, `TYPESAFE_API_KEY` (Jev), `STT_API_KEY` (Groq, mục 4.12). Edge Function `voice-order` chỉ nhận phiên vai trò `tablet` có **ca đang mở**, đọc menu theo quầy của phiên (không tin menu tablet gửi lên), file ghi âm (m4a / webm / ogg) ≤ 1 MB, chữ STT trả về cắt còn ≤ 300 ký tự, không lưu file ghi âm. Giới hạn tần suất đặt ở console TypeSafe và Groq (theo tổ chức).
 
 ---
 
@@ -238,15 +238,29 @@ Nhóm chủ tự đặt để lọc thực đơn ở màn bán ("Chiên mắm", 
 ---
 
 ### 4.12 Gọi món bằng giọng nói
-Chốt ngày 2026-12-10 (ADR 0011). Kế hoạch: [`docs/plans/goi-mon-giong-noi.md`](docs/plans/goi-mon-giong-noi.md). Figma: frame VO1–VO6 trang Tablet.
-- **Chỉ tablet quầy chạy app Android** có plugin giọng nói. Điện thoại, PWA, trình duyệt, APK cũ: không có nút mic, luồng bấm tay như cũ.
+Chốt ngày 2026-12-10 (ADR 0011), mở rộng 2026-12-11. Kế hoạch: [`docs/plans/goi-mon-giong-noi.md`](docs/plans/goi-mon-giong-noi.md),
+[`docs/plans/goi-mon-giong-noi-moi-may.md`](docs/plans/goi-mon-giong-noi-moi-may.md). Figma: frame VO1–VO7 trang Tablet (điện thoại chưa vẽ).
+- **Mọi máy có phiên `tablet`** (tablet / điện thoại, app Android / trình duyệt / PWA) có nút mic:
+  - app Android có plugin giọng nói ⇒ ghi âm bằng plugin (m4a);
+  - còn lại ⇒ ghi âm bằng trình duyệt (`MediaRecorder`, 32 kbps: webm ở Chrome, mp4 ở Safari). Trình duyệt không ghi âm được (không có `MediaRecorder`, không phải HTTPS) ⇒ không có nút mic.
+  - Điện thoại: nút mic chỉ có icon, cạnh hàng tóm tắt giỏ, chỉ hiện khi giỏ là đơn mới; đang ghi / đang hiểu hiện tấm từ đáy màn.
+- **Chỉ tablet chạy app Android đọc to** (máy có plugin, bố cục tablet). Điện thoại và máy mở bằng trình duyệt chỉ hiện toast kết quả.
 - **Chỉ tạo đơn mới**: điền món, combo, topping, số lượng, loại đơn, bàn. Không sửa / bớt món đơn có sẵn; không điền ship (địa chỉ, phí, kiểu ship), thanh toán, nhãn.
 - Luồng:
   1. **Nhấn giữ** nút mic ở đầu giỏ ⇒ ghi âm ra file m4a (AAC 16 kHz mono); trong lúc giữ hiện thanh âm lượng. Giữ dưới 0,4 giây ⇒ báo "Giữ nút lâu hơn khi nói", không gửi; quá 30 giây ⇒ tự dừng.
   2. Thả nút ⇒ tablet gửi file lên Edge Function `voice-order`; giỏ hiện **"Đang hiểu…"**.
   3. Function đọc menu của quầy (món, combo, topping, hết món, bàn đang dùng, loại đơn mặc định), gửi file lên **Groq `whisper-large-v3`** (`language=vi`, `prompt` là tên món / combo / topping của quầy) lấy chữ, rồi gọi **Jev** một request: hỏi theo **từng món / combo trong menu** (có gọi không, mấy phần, thêm topping nào), không bắt Jev đếm hay xếp thứ tự món; danh sách bàn ≤ 255.
   4. Tablet điền giỏ và **lưu ngay** bằng đúng hàm lưu đơn hiện có (`open`, vào hàng đợi, tự in phiếu bếp nếu quầy bật). Không đếm ngược, không bấm xác nhận, không có thẻ kết quả. Lưu xong giỏ về đơn mới.
-  5. **Đọc to** bằng giọng tiếng Việt của Android, vd. "Đã lưu: 2 xôi mặn, 1 cơm gà, bàn 5", kèm câu báo phần bị bỏ; cùng lúc hiện toast "Đã lưu: …".
+  5. Hiện toast "Đã lưu: …", vd. "Đã lưu: 2 xôi mặn, 1 cơm gà, bàn 5", kèm câu báo phần bị bỏ. Máy là tablet app Android ⇒ **đọc to** câu đó bằng giọng tiếng Việt của Android.
+  6. Lưu được ⇒ máy phát câu "Đã lưu: …" lên **kênh báo của quầy** (Supabase Realtime broadcast, kênh `counter-announce-<quầy>`). Lỗi / không ra món thì không phát.
+- **Kênh báo của quầy**: mọi tablet app Android **cùng quầy** đang mở màn Bán hàng nghe (máy phát không nhận lại tin của chính nó). Hai loại tin:
+  - **điện thoại vừa tạo đơn** (mọi đơn: bấm tay, giọng nói, thu tiền ngay) ⇒ tablet hiện toast "Điện thoại vừa tạo đơn mới" và kêu **âm "tạo đơn" 3 lần**;
+  - **"Đã lưu: …"** của đơn giọng nói (máy nào gọi cũng phát) ⇒ tablet toast + đọc to.
+  Tin phát lần lượt, đơn giọng nói của điện thoại thì kêu 3 lần xong mới đọc. Tablet chỉ ở bố cục tablet, chạy trình duyệt ⇒ không kêu, không đọc.
+  Tablet mất mạng lúc đó ⇒ lỡ, không báo bù (không qua DB).
+- **Điện thoại gọi món không được ảnh hưởng việc gọi món trên tablet**: tin chỉ kêu / đọc / toast, không đổi giỏ, đơn đang chọn, bàn đang chọn của tablet.
+  Tablet đang ghi âm / đang hiểu ⇒ để dành tin, phát sau khi xong lượt đó; tablet bấm mic lúc đang kêu / đọc ⇒ ngắt tiếng ngay để tiếng loa không lọt vào file ghi âm.
+  Câu đọc của nhiều máy nối nhau, không ngắt nhau.
 - Trường hợp biên:
 
 | Trường hợp | Xử lý | Đọc to |
@@ -263,7 +277,7 @@ Chốt ngày 2026-12-10 (ADR 0011). Kế hoạch: [`docs/plans/goi-mon-giong-noi
 
 - Ngưỡng 0,5 / 0,3 (món) / 0,5 (topping), giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ STT 10 giây / Jev 6 giây (tablet chờ cả lượt tối đa 18 giây) là hằng số trong code.
 - **Nút mic mờ** khi: đang chọn một đơn có sẵn (chỉ còn icon), mất kết nối. Chưa mở ca thì không có giỏ nên không có mic.
-- **Quyền mic**: xin `RECORD_AUDIO` lần đầu bấm mic; bị từ chối ⇒ giỏ báo cần cấp quyền mic.
+- **Quyền mic**: app xin `RECORD_AUDIO`, trình duyệt hỏi quyền micro lần đầu bấm mic; bị từ chối ⇒ giỏ báo cần cấp quyền mic (câu hướng dẫn riêng cho Android / trình duyệt).
 - Đơn giọng nói **giống hệt đơn bấm tay**: không đánh dấu nguồn, không lưu câu nói, `sync_push` và hợp đồng ghi đơn không đổi.
 - File ghi âm được gửi ra ngoài (Groq chuyển giọng thành chữ), chữ và tên món gửi cho TypeSafe (Jev). Không lưu file ghi âm, không log chữ nghe được kèm thông tin nhân viên.
 

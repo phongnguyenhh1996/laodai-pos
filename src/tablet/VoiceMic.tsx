@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type R
 import { CircleAlert, LoaderCircle, Mic, MicOff, WifiOff } from 'lucide-react';
 import { VOICE_FAILED, VOICE_TIMEOUT_MS, VOICE_TOO_SHORT, type VoiceOrderResult } from '@/domain/voiceOrder';
 import { useVoice } from '@/lib/voice';
+import type { Announce } from '@/voice/announce';
 import { MAX_RECORD_MS, MIN_RECORD_MS, VoiceError, type VoiceDevice } from '@/voice/voice';
 import { useToast, type ToastTone } from './Toast';
 
@@ -17,6 +18,16 @@ const NOTICE_MS = 3000;
 const BARS = 30;
 /** Biên độ mic (0–32767) coi là to hết cột. */
 const LEVEL_FULL = 12_000;
+
+/** Số lần kêu âm "tạo đơn" khi điện thoại cùng quầy vừa tạo đơn. */
+export const CREATED_CHIMES = 3;
+
+/**
+ * Tin của máy khác tới tablet (kêu / đọc), phát lần lượt khi tablet rảnh. Để ngoài component vì lưu đơn xong giỏ có thể dựng lại
+ * (component mới phát nốt).
+ */
+const pending: Announce[] = [];
+let draining = false;
 
 /** Kết quả giỏ xử lý xong: câu đọc to + có lưu được không. */
 export interface VoiceSaved {
@@ -49,11 +60,24 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 /**
  * Gọi món bằng giọng nói trong giỏ (SPEC 4.12, Figma VO1–VO7): nhấn giữ nút mic ⇒ ghi âm; thả ⇒ gửi file lên `voice-order`,
- * `onResult` điền giỏ + lưu đơn; đọc to + toast câu kết quả. Lỗi / quá 18 giây ⇒ không lưu, đọc to câu báo lỗi.
- * Máy không có plugin giọng nói (PWA, APK cũ) ⇒ `available = false`, giỏ không vẽ gì.
+ * `onResult` điền giỏ + lưu đơn; toast câu kết quả. Lỗi / quá 18 giây ⇒ không lưu, báo lỗi.
+ * Lưu xong ⇒ phát câu kết quả lên kênh của quầy (`profileId`).
+ * `speak` (app Android ở bố cục tablet): đọc to câu của chính máy này **và** câu do máy khác cùng quầy phát; đang ghi / đang hiểu thì để dành, đọc sau.
+ * Máy không ghi âm được ⇒ `available = false`, giỏ không vẽ nút mic (vẫn nghe kênh để đọc to nếu `speak`).
  */
-export function useVoiceMic({ disabled, onResult }: { disabled: boolean; onResult: (r: VoiceOrderResult) => Promise<VoiceSaved> }) {
-  const { device, api } = useVoice();
+export function useVoiceMic({
+  disabled,
+  onResult,
+  speak,
+  profileId,
+}: {
+  disabled: boolean;
+  onResult: (r: VoiceOrderResult) => Promise<VoiceSaved>;
+  speak: boolean;
+  profileId: string | null;
+}) {
+  const { device, api, bus, speaks, chime } = useVoice();
+  const reader = speak && speaks ? device : null;
   const toast = useToast();
   const [phase, setPhase] = useState<MicPhase>('idle');
   const [notice, setNotice] = useState<MicNotice>(null);
@@ -64,6 +88,38 @@ export function useVoiceMic({ disabled, onResult }: { disabled: boolean; onResul
   const resultRef = useRef(onResult);
   resultRef.current = onResult;
   const live = useRef(true);
+  const profileRef = useRef(profileId);
+  profileRef.current = profileId;
+  const readerRef = useRef(reader);
+  readerRef.current = reader;
+  const chimeRef = useRef(chime);
+  chimeRef.current = chime;
+  const tell = (text: string, tone: ToastTone) => {
+    toast(text, tone);
+    if (readerRef.current) say(readerRef.current, text, toast);
+  };
+
+  /**
+   * Phát lần lượt tin của máy khác, chỉ khi tablet rảnh: đang ghi / đang hiểu thì để dành (tiếng loa không lọt vào file ghi âm,
+   * không chen vào lượt gọi món của tablet). Tin chỉ kêu / đọc / toast, không bao giờ đụng giỏ.
+   */
+  const drainRef = useRef<() => Promise<void>>(async () => undefined);
+  drainRef.current = async () => {
+    if (draining) return;
+    draining = true;
+    try {
+      while (pending.length > 0 && phaseRef.current === 'idle' && live.current) {
+        const m = pending.shift()!;
+        if (m.kind === 'said') tell(m.text, 'speak');
+        else {
+          toast('Điện thoại vừa tạo đơn mới', 'info');
+          await chimeRef.current.play(CREATED_CHIMES);
+        }
+      }
+    } finally {
+      draining = false;
+    }
+  };
 
   const go = (p: MicPhase) => {
     phaseRef.current = p;
@@ -94,14 +150,14 @@ export function useVoiceMic({ disabled, onResult }: { disabled: boolean; onResul
       r = await withTimeout(api.understand(audio), VOICE_TIMEOUT_MS);
     } catch {
       go('idle');
-      toast(VOICE_FAILED, 'error');
-      say(device, VOICE_FAILED, toast);
+      tell(VOICE_FAILED, 'error');
       return;
     }
     const out = await resultRef.current(r).catch(() => ({ ok: false, speech: VOICE_FAILED }));
     go('idle');
-    toast(out.speech, out.ok ? 'speak' : 'error');
-    say(device, out.speech, toast);
+    tell(out.speech, out.ok ? 'speak' : 'error');
+    // Báo các tablet cùng quầy đọc to. Lỗi kênh không ảnh hưởng đơn đã lưu.
+    if (out.ok && profileRef.current) void bus.announce(profileRef.current, { kind: 'said', text: out.speech }).catch(() => undefined);
   };
 
   function begin() {
@@ -110,6 +166,8 @@ export function useVoiceMic({ disabled, onResult }: { disabled: boolean; onResul
     setLevels([]);
     setElapsed(0);
     go('recording');
+    // Đang kêu báo đơn của điện thoại ⇒ ngắt (tiếng đọc to thì plugin tự ngắt khi bắt đầu ghi).
+    chimeRef.current.stop();
     const p = device.startRecording().then(
       () => true,
       (e: unknown) => {
@@ -144,6 +202,19 @@ export function useVoiceMic({ disabled, onResult }: { disabled: boolean; onResul
     };
   }, [device]);
 
+  // Tablet (app Android): nghe tin của máy khác cùng quầy.
+  useEffect(() => {
+    if (!reader || !profileId) return;
+    return bus.listen(profileId, (m) => {
+      pending.push(m);
+      void drainRef.current();
+    });
+  }, [reader, profileId, bus]);
+
+  useEffect(() => {
+    if (phase === 'idle') void drainRef.current();
+  }, [phase]);
+
   // Đồng hồ ghi âm.
   useEffect(() => {
     if (phase !== 'recording') return;
@@ -171,7 +242,13 @@ export function useVoiceMic({ disabled, onResult }: { disabled: boolean; onResul
   }, [device]);
 
   return {
+    /** Điện thoại vừa tạo đơn ⇒ báo tablet cùng quầy kêu. Lỗi kênh bỏ qua. */
+    announceCreated: () => {
+      if (profileRef.current) void bus.announce(profileRef.current, { kind: 'created' }).catch(() => undefined);
+    },
     available: !!device,
+    /** Ghi âm bằng plugin app Android (khác câu hướng dẫn cấp quyền). */
+    native: speaks,
     phase,
     notice,
     levels,
@@ -237,11 +314,15 @@ const clock = (ms: number) => {
 };
 
 /** Tấm phủ thân giỏ khi đang ghi âm (VO2: thanh âm lượng + đồng hồ) / đang hiểu (VO3). */
-export function VoicePanel({ mic }: { mic: VoiceMicState }) {
+export function VoicePanel({ mic, phone }: { mic: VoiceMicState; phone?: boolean }) {
   if (mic.phase === 'idle') return null;
   const rec = mic.phase === 'recording';
+  // Điện thoại: tấm riêng từ đáy màn, phủ lên giỏ thu gọn (giỏ không đủ cao cho thanh âm lượng).
+  const box = phone
+    ? 'fixed inset-x-0 bottom-0 z-40 rounded-t-3xl px-4 pb-[max(24px,env(safe-area-inset-bottom))] shadow-raised'
+    : 'absolute inset-0 z-10 px-4';
   return (
-    <div className="absolute inset-0 z-10 flex flex-col gap-4 bg-white px-4 pt-6" data-testid="voice-panel">
+    <div className={`${box} flex flex-col gap-4 bg-white pt-6`} data-testid="voice-panel">
       <div
         className={`flex flex-col items-center gap-4 rounded-2xl border px-5 py-6 ${rec ? 'border-[#ffd5c4] bg-[#ffeee7]' : 'border-line bg-[#f8f8f8]'}`}
         data-testid={rec ? undefined : 'voice-busy'}
@@ -295,7 +376,11 @@ export function VoiceNotice({ mic }: { mic: VoiceMicState }) {
         <CircleAlert aria-hidden className="h-[18px] w-[18px] shrink-0 text-[#b91c1c]" />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-sm font-semibold leading-[18px] text-[#b91c1c]">Chưa cấp quyền micro</span>
-          <span className="text-[13px] leading-[18px] text-[#7f1d1d]">Bấm “Cấp quyền mic” rồi chọn Cho phép. Đã chặn hẳn thì vào Cài đặt Android › Ứng dụng › Laodai › Quyền › Micro.</span>
+          <span className="text-[13px] leading-[18px] text-[#7f1d1d]">
+            {mic.native
+              ? 'Bấm “Cấp quyền mic” rồi chọn Cho phép. Đã chặn hẳn thì vào Cài đặt Android › Ứng dụng › Laodai › Quyền › Micro.'
+              : 'Bấm “Cấp quyền mic” rồi chọn Cho phép. Đã chặn hẳn thì bấm biểu tượng cạnh địa chỉ trang › Quyền › Micro › Cho phép, rồi tải lại trang.'}
+          </span>
         </span>
       </div>
     );

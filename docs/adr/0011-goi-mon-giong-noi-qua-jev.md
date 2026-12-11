@@ -25,6 +25,16 @@ Nhân viên quầy hay đang bốc xôi / chặt gà khi khách gọi, không r�
 - `sync_push`, hợp đồng ghi đơn, schema đơn **không đổi**: đơn giọng nói giống hệt đơn bấm tay, không đánh dấu nguồn,
   không lưu câu nói.
 
+## Sửa đổi 2026-12-11: mic trên mọi máy, chỉ tablet đọc to
+([docs/plans/goi-mon-giong-noi-moi-may.md](../plans/goi-mon-giong-noi-moi-may.md))
+- Điện thoại và trình duyệt cũng có nút mic: không có plugin thì ghi âm bằng `MediaRecorder` của trình duyệt (webm / mp4), `voice-order` nhận thêm webm / ogg.
+- **Đọc to chỉ ở tablet chạy app Android.** Máy lưu xong đơn giọng nói phát câu "Đã lưu: …" qua **Supabase Realtime broadcast** theo quầy;
+  tablet app Android cùng quầy nghe và đọc. Chọn broadcast thay vì đánh dấu đơn trong DB để **giữ nguyên `sync_push`, schema đơn và quyết định
+  "đơn giọng nói giống hệt đơn bấm tay"**. Đổi lại: tablet mất mạng đúng lúc phát thì lỡ câu đọc, không đọc bù (đơn vẫn hiện trong cột đơn).
+- TTS của plugin đổi từ ngắt câu đang đọc sang đọc nối tiếp, để hai đơn liền nhau từ hai máy đều được đọc đủ; bắt đầu ghi âm thì ngắt tiếng đọc.
+- Cùng kênh báo: điện thoại tạo **bất kỳ** đơn nào ⇒ tablet kêu âm "tạo đơn" 3 lần. Ràng buộc: điện thoại không được ảnh hưởng việc gọi món
+  trên tablet — tin chỉ phát âm / toast, để dành khi tablet đang ghi âm / đang hiểu, bị ngắt khi tablet bấm mic.
+
 ## Hệ quả
 - Rảnh tay khi ghi đơn. Đối soát, nhật ký, phiếu bếp không có trường hợp đặc biệt.
 - **Có thể có đơn sai** trong hàng đợi / phiếu bếp. Chấp nhận vì: nhân viên nghe app đọc lại ngay, đơn sai sửa / xóa

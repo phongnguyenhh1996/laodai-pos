@@ -19,6 +19,7 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 ### Phạm vi
 
 - [ ] Chỉ **tablet quầy** chạy app Android (Capacitor). Điện thoại, PWA, trình duyệt: không có nút mic.
+      *(Sửa 2026-12-11: mọi máy có mic, chỉ tablet app Android đọc to — xem [goi-mon-giong-noi-moi-may.md](goi-mon-giong-noi-moi-may.md).)*
 - [ ] Người dùng: nhân viên đứng quầy, khách gọi trực tiếp. Không nghe cuộc gọi điện thoại, không dùng cho chủ.
 - [ ] Mic chỉ **tạo đơn mới**. Đang chọn một đơn có sẵn ⇒ nút mic mờ.
 - [ ] Giọng nói điền: **món, combo, topping, số lượng, loại đơn, bàn**.

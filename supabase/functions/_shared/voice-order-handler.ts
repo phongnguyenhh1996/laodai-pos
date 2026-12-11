@@ -25,7 +25,8 @@ export const STT_TIMEOUT_MS = 10_000;
 export const JEV_TIMEOUT_MS = 6_000;
 /** 30 giây ở 32 kbps ≈ 120 KB; 1 MB là trần. */
 export const MAX_AUDIO_BYTES = 1024 * 1024;
-export const AUDIO_TYPE = 'audio/mp4';
+/** Kiểu file nhận được ⇒ đuôi tên file gửi STT (Groq đoán định dạng theo đuôi). App Android: m4a; trình duyệt: webm (Chrome) / mp4 (Safari) / ogg. */
+export const AUDIO_TYPES: Record<string, string> = { 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg' };
 
 /** Phiên gọi function: không phải tablet ⇒ forbidden; tablet chưa mở ca ⇒ shift_closed; còn lại ⇒ menu của quầy. */
 export type VoiceContext = { status: 'forbidden' } | { status: 'shift_closed' } | { status: 'ok'; menu: VoiceMenu };
@@ -121,6 +122,8 @@ async function fetchJson(
   }
 }
 
+const audioExt = (audio: File) => AUDIO_TYPES[audio.type.split(';')[0].trim().toLowerCase()];
+
 async function readAudio(req: Request): Promise<File> {
   const length = Number(req.headers.get('content-length') ?? 0);
   // Phần đầu / ranh giới multipart chỉ vài trăm byte.
@@ -129,13 +132,13 @@ async function readAudio(req: Request): Promise<File> {
   const audio = form?.get('audio');
   if (!audio || typeof audio === 'string' || audio.size === 0) throw new Fail('bad_audio');
   if (audio.size > MAX_AUDIO_BYTES) throw new Fail('audio_too_large');
-  if (audio.type.split(';')[0].trim() !== AUDIO_TYPE) throw new Fail('audio_type');
+  if (!audioExt(audio)) throw new Fail('audio_type');
   return audio;
 }
 
 async function transcribe(deps: VoiceOrderDeps, audio: File, menu: VoiceMenu): Promise<string> {
   const body = new FormData();
-  body.append('file', audio, 'voice.m4a');
+  body.append('file', audio, `voice.${audioExt(audio)}`);
   body.append('model', STT_MODEL);
   body.append('language', 'vi');
   body.append('temperature', '0');
