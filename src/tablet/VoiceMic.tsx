@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { CircleAlert, LoaderCircle, Mic, MicOff, WifiOff } from 'lucide-react';
 import { VOICE_FAILED, VOICE_TIMEOUT_MS, VOICE_TOO_SHORT, type VoiceOrderResult } from '@/domain/voiceOrder';
 import { useVoice } from '@/lib/voice';
@@ -6,18 +6,22 @@ import type { Announce } from '@/voice/announce';
 import { MAX_RECORD_MS, MIN_RECORD_MS, VoiceError, type VoiceDevice } from '@/voice/voice';
 import { useToast, type ToastTone } from './Toast';
 
-/** Nút mic: rảnh / đang giữ (ghi âm) / đã thả (đang hiểu). */
+/** Nút mic: rảnh / đang ghi âm / đã dừng (đang hiểu). */
 export type MicPhase = 'idle' | 'recording' | 'busy';
 
-/** Dải báo trong giỏ: giữ quá ngắn (VO7, tự ẩn) / chưa cấp quyền mic (VO6). */
+/** Dải báo trong giỏ: ghi quá ngắn (VO7, tự ẩn) / chưa cấp quyền mic (VO6). */
 type MicNotice = 'too-short' | 'denied' | null;
 
-/** Dải vàng "Giữ nút lâu hơn khi nói" tự ẩn sau bấy nhiêu. */
+/** Dải vàng "ghi quá ngắn" tự ẩn sau bấy nhiêu. */
 const NOTICE_MS = 3000;
 /** Số cột của thanh âm lượng (Figma VO2). */
 const BARS = 30;
 /** Biên độ mic (0–32767) coi là to hết cột. */
 const LEVEL_FULL = 12_000;
+/** Biên độ mic (0–32767) từ mức này trở lên coi là có tiếng nói; thấp hơn là im. */
+export const SILENCE_LEVEL = 1500;
+/** Im liền bấy nhiêu (kể cả ngay từ lúc bấm) ⇒ tự dừng ghi, gửi như bấm lần hai. */
+export const SILENCE_MS = 3000;
 
 /** Số lần kêu âm "tạo đơn" khi điện thoại cùng quầy vừa tạo đơn. */
 export const CREATED_CHIMES = 3;
@@ -59,7 +63,8 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Gọi món bằng giọng nói trong giỏ (SPEC 4.12, Figma VO1–VO7): nhấn giữ nút mic ⇒ ghi âm; thả ⇒ gửi file lên `voice-order`,
+ * Gọi món bằng giọng nói trong giỏ (SPEC 4.12, Figma VO1–VO7): bấm nút mic ⇒ ghi âm; bấm lần hai / im 3 giây / đủ 30 giây
+ * ⇒ dừng, gửi file lên `voice-order`,
  * `onResult` điền giỏ + lưu đơn; toast câu kết quả. Lỗi / quá 18 giây ⇒ không lưu, báo lỗi.
  * Lưu xong ⇒ phát câu kết quả lên kênh của quầy (`profileId`).
  * `speak` (app Android ở bố cục tablet): đọc to câu của chính máy này **và** câu do máy khác cùng quầy phát; đang ghi / đang hiểu thì để dành, đọc sau.
@@ -85,6 +90,8 @@ export function useVoiceMic({
   const [elapsed, setElapsed] = useState(0);
   const phaseRef = useRef<MicPhase>('idle');
   const startRef = useRef<{ at: number; p: Promise<boolean> } | null>(null);
+  /** Lúc cuối cùng mic nghe thấy tiếng (đếm im 3 giây). */
+  const loudRef = useRef(0);
   const resultRef = useRef(onResult);
   resultRef.current = onResult;
   const live = useRef(true);
@@ -126,7 +133,7 @@ export function useVoiceMic({
     if (live.current) setPhase(p);
   };
 
-  /** Thả nút / máy tự dừng ở 30 giây. */
+  /** Bấm lần hai / im 3 giây / máy tự dừng ở 30 giây. */
   const finishRef = useRef<() => Promise<void>>(async () => undefined);
   finishRef.current = async () => {
     const start = startRef.current;
@@ -179,21 +186,18 @@ export function useVoiceMic({
       },
     );
     startRef.current = { at: Date.now(), p };
+    loudRef.current = Date.now();
   }
 
-  function cancel() {
-    const start = startRef.current;
-    if (!device || phaseRef.current !== 'recording' || !start) return;
-    startRef.current = null;
-    go('idle');
-    void start.p.then((ok) => (ok ? device.cancelRecording() : undefined)).catch(() => undefined);
-  }
-
-  // Thanh âm lượng + máy tự dừng ở 30 giây.
+  // Thanh âm lượng + tự dừng khi im 3 giây / ở 30 giây.
   useEffect(() => {
     if (!device) return;
     const offLevel = device.onLevel((l) => {
-      if (phaseRef.current === 'recording') setLevels((prev) => [...prev, l].slice(-BARS));
+      if (phaseRef.current !== 'recording') return;
+      setLevels((prev) => [...prev, l].slice(-BARS));
+      const now = Date.now();
+      if (l >= SILENCE_LEVEL) loudRef.current = now;
+      else if (now - loudRef.current >= SILENCE_MS) void finishRef.current();
     });
     const offLimit = device.onLimit(() => void finishRef.current());
     return () => {
@@ -228,7 +232,7 @@ export function useVoiceMic({
     return () => clearTimeout(t);
   }, [notice]);
 
-  // Rời giỏ giữa lúc giữ nút ⇒ bỏ bản ghi. (StrictMode chạy dọn dẹp rồi gắn lại ⇒ phải đặt lại `live`.)
+  // Rời giỏ giữa lúc ghi âm ⇒ bỏ bản ghi. (StrictMode chạy dọn dẹp rồi gắn lại ⇒ phải đặt lại `live`.)
   useEffect(() => {
     live.current = true;
     return () => {
@@ -254,19 +258,11 @@ export function useVoiceMic({
     levels,
     elapsed,
     handlers: {
-      onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
-        if (disabled) return;
-        e.preventDefault();
-        // Giữ nút: ngón tay trượt ra ngoài vẫn là "đang giữ", thả ở đâu cũng là thả nút.
-        try {
-          e.currentTarget.setPointerCapture?.(e.pointerId);
-        } catch {
-          // pointer đã nhả / không có (sự kiện tổng hợp): vẫn ghi âm, chỉ không bắt con trỏ.
-        }
-        begin();
+      // Bấm lần một ⇒ ghi âm; bấm lần hai ⇒ dừng và gửi. Đang hiểu thì bỏ qua.
+      onClick: () => {
+        if (phaseRef.current === 'recording') void finishRef.current();
+        else begin();
       },
-      onPointerUp: () => void finishRef.current(),
-      onPointerCancel: cancel,
       onContextMenu: (e: MouseEvent) => e.preventDefault(),
     },
   };
@@ -290,7 +286,7 @@ export function VoiceMicButton({ mic, disabled, offline, compact }: { mic: Voice
   const off = disabled && mic.phase === 'idle';
   const look = off ? 'off' : mic.phase !== 'idle' ? mic.phase : mic.notice === 'denied' ? 'denied' : 'idle';
   const Icon = mic.phase === 'busy' ? LoaderCircle : off && offline ? WifiOff : look === 'denied' ? MicOff : Mic;
-  const label = mic.phase === 'recording' ? 'Đang ghi âm…' : mic.phase === 'busy' ? 'Đang hiểu…' : off && offline ? 'Cần có mạng' : look === 'denied' ? 'Cấp quyền mic' : 'Giữ để nói';
+  const label = mic.phase === 'recording' ? 'Bấm để gửi' : mic.phase === 'busy' ? 'Đang hiểu…' : off && offline ? 'Cần có mạng' : look === 'denied' ? 'Cấp quyền mic' : 'Bấm để nói';
   return (
     <button
       type="button"
@@ -331,7 +327,7 @@ export function VoicePanel({ mic, phone }: { mic: VoiceMicState; phone?: boolean
           <>
             <span className="flex items-center gap-2 text-sm font-semibold leading-[18px] text-[#c2380a]">
               <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-[#dc2626]" />
-              Đang ghi âm — thả tay để gửi
+              Đang ghi âm — bấm lại hoặc ngừng nói 3 giây để gửi
             </span>
             <span className="flex h-12 items-center gap-1" data-testid="voice-level" data-count={mic.levels.length} aria-hidden>
               {Array.from({ length: BARS }, (_, i) => {
@@ -361,7 +357,7 @@ export function VoicePanel({ mic, phone }: { mic: VoiceMicState; phone?: boolean
   );
 }
 
-/** Dải báo đầu thân giỏ: giữ quá ngắn (VO7, vàng) / chưa cấp quyền mic (VO6, đỏ). */
+/** Dải báo đầu thân giỏ: ghi quá ngắn (VO7, vàng) / chưa cấp quyền mic (VO6, đỏ). */
 export function VoiceNotice({ mic }: { mic: VoiceMicState }) {
   if (mic.notice === 'too-short')
     return (

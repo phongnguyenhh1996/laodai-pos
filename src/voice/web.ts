@@ -124,7 +124,7 @@ export function webVoice(): VoiceDevice {
       await s.stopped;
       end(s);
       const audio = new Blob(s.chunks, { type: s.type });
-      if (ms < MIN_RECORD_MS || audio.size === 0) throw new VoiceError('too-short', 'Giữ nút lâu hơn khi nói');
+      if (ms < MIN_RECORD_MS || audio.size === 0) throw new VoiceError('too-short', 'Ghi quá ngắn');
       return { ms, audio };
     },
     async cancelRecording() {

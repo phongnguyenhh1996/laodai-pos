@@ -20,8 +20,8 @@ export const VOICE_TIMEOUT_MS = 18_000;
 
 /** Không lưu được gì (lỗi, quá giờ, chữ rỗng, không ra món nào). */
 export const VOICE_FAILED = 'Không nhận dạng được giọng nói, vui lòng thử lại sau';
-/** Giữ nút dưới 0,4 giây: giỏ báo, không gửi, không đọc to. */
-export const VOICE_TOO_SHORT = 'Giữ nút lâu hơn khi nói';
+/** Ghi dưới 0,4 giây: giỏ báo, không gửi, không đọc to. */
+export const VOICE_TOO_SHORT = 'Ghi quá ngắn, nói xong rồi mới bấm lại';
 
 export interface VoiceMenuContext {
   /** Bản nháp đơn mới của giỏ (loại đơn mặc định của quầy, ship theo ca, bàn đã tự gán). */

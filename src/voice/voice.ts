@@ -7,7 +7,7 @@
  */
 
 export interface Recording {
-  /** Thời gian giữ nút (ms). */
+  /** Thời gian ghi (ms). */
   ms: number;
   /** File ghi âm gửi lên `voice-order`: m4a (app Android, Safari) / webm, ogg (trình duyệt khác). */
   audio: Blob;
@@ -16,7 +16,7 @@ export interface Recording {
 export type VoiceErrorCode =
   /** Chưa cấp / từ chối quyền mic. */
   | 'permission'
-  /** Giữ dưới 0,4 giây hoặc chưa ghi được khung âm nào. */
+  /** Ghi dưới 0,4 giây hoặc chưa ghi được khung âm nào. */
   | 'too-short'
   /** `stopRecording` khi không ghi. */
   | 'not-recording'
@@ -45,7 +45,7 @@ export interface VoiceDevice {
   speak(text: string): Promise<void>;
   /** Biên độ lớn nhất 0–32767, mỗi 150 ms trong lúc ghi. Trả hàm hủy. */
   onLevel(fn: (level: number) => void): () => void;
-  /** Ghi đủ 30 giây, máy tự dừng: xử lý như thả nút. Trả hàm hủy. */
+  /** Ghi đủ 30 giây, máy tự dừng: xử lý như bấm dừng. Trả hàm hủy. */
   onLimit(fn: () => void): () => void;
 }
 

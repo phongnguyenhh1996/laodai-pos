@@ -247,8 +247,8 @@ Chốt ngày 2026-12-10 (ADR 0011), mở rộng 2026-12-11. Kế hoạch: [`docs
 - **Chỉ tablet chạy app Android đọc to** (máy có plugin, bố cục tablet). Điện thoại và máy mở bằng trình duyệt chỉ hiện toast kết quả.
 - **Chỉ tạo đơn mới**: điền món, combo, topping, số lượng, loại đơn, bàn. Không sửa / bớt món đơn có sẵn; không điền ship (địa chỉ, phí, kiểu ship), thanh toán, nhãn.
 - Luồng:
-  1. **Nhấn giữ** nút mic ở đầu giỏ ⇒ ghi âm ra file m4a (AAC 16 kHz mono); trong lúc giữ hiện thanh âm lượng. Giữ dưới 0,4 giây ⇒ báo "Giữ nút lâu hơn khi nói", không gửi; quá 30 giây ⇒ tự dừng.
-  2. Thả nút ⇒ tablet gửi file lên Edge Function `voice-order`; giỏ hiện **"Đang hiểu…"**.
+  1. **Bấm** nút mic ở đầu giỏ (một lần, không cần giữ) ⇒ ghi âm ra file m4a (AAC 16 kHz mono); trong lúc ghi hiện thanh âm lượng. Dừng khi: **bấm lần hai**, **im liền 3 giây** (biên độ mic dưới 1500/32767, tính cả từ lúc bấm), hoặc đủ 30 giây. Ghi dưới 0,4 giây ⇒ báo "Ghi quá ngắn, nói xong rồi mới bấm lại", không gửi.
+  2. Dừng ghi ⇒ tablet gửi file lên Edge Function `voice-order`; giỏ hiện **"Đang hiểu…"**.
   3. Function đọc menu của quầy (món, combo, topping, hết món, bàn đang dùng, loại đơn mặc định), gửi file lên **Groq `whisper-large-v3`** (`language=vi`, `prompt` là tên món / combo / topping của quầy) lấy chữ, rồi gọi **Jev** một request: hỏi theo **từng món / combo trong menu** (có gọi không, mấy phần, thêm topping nào), không bắt Jev đếm hay xếp thứ tự món; danh sách bàn ≤ 255.
   4. Tablet điền giỏ và **lưu ngay** bằng đúng hàm lưu đơn hiện có (`open`, vào hàng đợi, tự in phiếu bếp nếu quầy bật). Không đếm ngược, không bấm xác nhận, không có thẻ kết quả. Lưu xong giỏ về đơn mới.
   5. Hiện toast "Đã lưu: …", vd. "Đã lưu: 2 xôi mặn, 1 cơm gà, bàn 5", kèm câu báo phần bị bỏ. Máy là tablet app Android ⇒ **đọc to** câu đó bằng giọng tiếng Việt của Android.
