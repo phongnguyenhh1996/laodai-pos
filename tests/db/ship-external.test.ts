@@ -216,6 +216,17 @@ describe('shift_ship_defaults', () => {
     expect(Object.keys(doc)).not.toContain('ship_mode');
   });
 
+  it('print_doc: đơn ship có tên / SĐT khách + địa chỉ; đơn không ship không có các khóa này', async () => {
+    const o = await sim.createOrder([item('xoiGa')], SHIP);
+    const doc = async (id: string) => (await sql('select private.print_doc($1) d', [id]))[0].d;
+    expect(await doc(o.id)).toMatchObject({ ship_name: null, ship_phone: null, ship_address: '12 Lê Lợi' });
+    await sql('update public.orders set customer_id = $2 where id = $1', [o.id, SEED.customers.dungPhuongB]);
+    expect(await doc(o.id)).toMatchObject({ ship_name: 'Dũng', ship_phone: '0909000111', ship_address: '12 Lê Lợi' });
+    const take = await sim.createOrder([item('xoiGa')]);
+    await sql('update public.orders set customer_id = $2 where id = $1', [take.id, SEED.customers.dungPhuongB]);
+    expect(Object.keys(await doc(take.id)).filter((k) => k.startsWith('ship_') && k !== 'ship_fee')).toEqual([]);
+  });
+
   it('print_doc: cờ transfer theo hình thức thanh toán, không lộ payment_method', async () => {
     const o = await sim.createOrder([item('xoiGa')], EXT);
     const doc = async () => (await sql('select private.print_doc($1) d', [o.id]))[0].d;

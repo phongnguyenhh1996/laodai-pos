@@ -610,7 +610,7 @@ export function OrderEditor({
     ship_fee: shipFee,
     ship_mode: shipMode,
     ship_payout: payout,
-    customer_id: isShip && d.customer && !d.customer.is_new ? d.customer.id : null,
+    customer: isShip && d.customer ? { id: d.customer.id, name: d.customer.name, description: d.customer.description, phone: d.customer.phone } : null,
   };
   const cartQty = (productId: string) => d.items.reduce((s, it) => s + (it.product_id === productId ? it.qty : 0), 0);
 

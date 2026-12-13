@@ -79,6 +79,19 @@ describe('QR trên bill', () => {
     expect(linesToText(layoutBill({ doc: { ...doc, transfer: true }, template: tpl }))).toContain('[QR]');
   });
 
+  it('đơn ship: luôn in QR (kể cả chưa trả / tiền mặt); khách, SĐT, địa chỉ in trước món, thiếu dòng nào bỏ dòng đó', () => {
+    const ship = { ...doc, dine_type: 'delivery' as const, transfer: false, ship_name: 'Dũng', ship_phone: '0909000111', ship_address: '12 Lê Lợi' };
+    const text = linesToText(layoutBill({ doc: ship, template: tpl }));
+    expect(text).toContain('[QR]');
+    expect(text).toContain('- - -\nKhách: Dũng\nSĐT: 0909000111\nĐịa chỉ: 12 Lê Lợi\n- - -\n2 x Xôi gà');
+    const bare = linesToText(layoutBill({ doc: { ...ship, ship_name: null, ship_phone: null }, template: tpl }));
+    expect(bare).toContain('Địa chỉ: 12 Lê Lợi');
+    expect(bare).not.toMatch(/Khách:|SĐT:/);
+    expect(linesToText(layoutBill({ doc: ship, template: { ...tpl, bill: { ...tpl.bill, pay_qr: false } } }))).not.toContain('[QR]');
+    // Đơn không phải ship: không in khối khách dù dữ liệu lọt vào.
+    expect(linesToText(layoutBill({ doc: { ...ship, dine_type: 'takeaway' }, template: tpl }))).not.toMatch(/Khách:|SĐT:|Địa chỉ:/);
+  });
+
   it('ảnh QR vẽ ra quét lại được đúng chuỗi', () => {
     const lines = layoutBill({ doc, template: tpl });
     const qr = lines.find((l) => l.type === 'qr')!;

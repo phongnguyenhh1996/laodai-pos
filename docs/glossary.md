@@ -78,7 +78,7 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | Phiếu "ĐÃ SỬA" | `print_jobs.detail` | Phiếu bếp in lại khi sửa đơn, chỉ món thêm / bớt |
 | In từ xa | `print_jobs` | Máy không in được (điện thoại chủ) tạo lệnh, tablet của quầy nhận và in |
 | Mẫu in | `print_template` | Một mẫu chung cho phiếu bếp và bill |
-| QR thanh toán | `print_template.pay_qr` | VietQR tĩnh của quán; bill (chỉ đơn chuyển khoản) in kèm số tiền Tổng và mã đơn làm nội dung chuyển khoản |
+| QR thanh toán | `print_template.pay_qr` | VietQR tĩnh của quán; bill (đơn chuyển khoản và mọi đơn ship) in kèm số tiền Tổng và mã đơn làm nội dung chuyển khoản. Bill đơn ship in thêm tên khách, SĐT, địa chỉ ship (dòng nào có mới in) |
 | Sổ lương | `payroll_entries` | Thưởng / trừ / ứng / trả / ngày công; không sửa, ghi nhầm thì hủy |
 | Jev | `TYPESAFE_API_KEY` | Mô hình AI của dịch vụ ngoài **TypeSafe** (trả phí theo request), chỉ dùng cho gọi món bằng giọng nói. Key là secret Supabase, chỉ edge function `voice-order` đọc; web và APK không bao giờ thấy key |
 | Sao lưu đêm | `nightly-backup`, `backup_runs` | Zip mọi bảng gửi vào Telegram lúc 03:00 |

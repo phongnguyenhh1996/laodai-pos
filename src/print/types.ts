@@ -21,7 +21,7 @@ export interface PrintTemplate {
     unit_price: boolean;
     thanks: boolean;
     no_bill_free: boolean;
-    /** QR chuyển khoản (chỉ in khi đã có `pay_qr` và đơn trả bằng chuyển khoản). */
+    /** QR chuyển khoản (chỉ in khi đã có `pay_qr` và đơn trả bằng chuyển khoản hoặc là đơn ship). */
     pay_qr: boolean;
   };
   kitchen: {
@@ -101,6 +101,10 @@ export interface PrintDoc {
   total: Money;
   /** Đơn thanh toán bằng chuyển khoản ⇒ bill in QR. Chỉ là cờ, không phải hình thức thanh toán; server cũ không gửi ⇒ không in QR. */
   transfer?: boolean;
+  /** Chỉ đơn ship: tên / SĐT khách, địa chỉ ship (null nếu chưa có). Đơn khác server không gửi. */
+  ship_name?: string | null;
+  ship_phone?: string | null;
+  ship_address?: string | null;
   items: PrintDocItem[];
 }
 

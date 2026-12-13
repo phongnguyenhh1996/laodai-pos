@@ -9,7 +9,8 @@ import type { EditLine, FontSize, KitchenEdit, Line, PrintDoc, PrintDocItem, Pri
  *
  * Luôn in, không tắt được: mã đơn, món kèm số lượng, Tổng (bill), "ĐÃ SỬA" kèm giờ sửa (phiếu bếp).
  * Bill KHÔNG BAO GIỜ có hình thức thanh toán, tiền đưa / thối, nợ, nhân viên: `PrintDoc` không chứa các trường đó
- * (chỉ có cờ `transfer` để quyết định in QR chuyển khoản).
+ * (chỉ có cờ `transfer` để quyết định in QR chuyển khoản; đơn ship luôn in QR).
+ * Đơn ship in thêm tên / SĐT khách + địa chỉ ship (server chỉ gửi các trường này với đơn ship).
  */
 
 export interface KitchenInput {
@@ -88,6 +89,22 @@ export function itemUnitPrice(it: PrintDocItem): number {
   return it.unit_price + it.toppings.reduce((s, t) => s + t.price, 0);
 }
 
+/** Đơn ship: khách, SĐT, địa chỉ (dòng nào có mới in), luôn in, không tắt được. */
+function shipLines(doc: PrintDoc): Line[] {
+  if (doc.dine_type !== 'delivery') return [];
+  const rows: Array<[string, string | null | undefined]> = [
+    ['Khách', doc.ship_name],
+    ['SĐT', doc.ship_phone],
+    ['Địa chỉ', doc.ship_address],
+  ];
+  const out: Line[] = [];
+  for (const [k, v] of rows) {
+    const text = v?.trim();
+    if (text) out.push({ type: 'text', text: `${k}: ${text}`, size: 'normal', align: 'left', bold: k !== 'Địa chỉ' });
+  }
+  return out.length ? [{ type: 'rule', dashed: true }, ...out] : [];
+}
+
 export function layoutBill({ doc, template, tz = TZ }: BillInput): Line[] {
   const b = template.bill;
   const out: Line[] = [];
@@ -100,6 +117,7 @@ export function layoutBill({ doc, template, tz = TZ }: BillInput): Line[] {
   const label = labelText(doc);
   const meta = [b.dine ? DINE_LABELS[doc.dine_type] : null, b.label ? label : null].filter(Boolean).join(' · ');
   if (meta) out.push(center(meta, 'normal'));
+  out.push(...shipLines(doc));
   out.push({ type: 'rule', dashed: true });
   for (const it of doc.items) {
     const unit = itemUnitPrice(it);
@@ -115,7 +133,7 @@ export function layoutBill({ doc, template, tz = TZ }: BillInput): Line[] {
   out.push({ type: 'rule' });
   out.push({ type: 'row', left: 'TỔNG', right: formatVnd(doc.total), size: 'large', bold: true });
   out.push({ type: 'rule' });
-  if (b.pay_qr && template.pay_qr && doc.transfer) {
+  if (b.pay_qr && template.pay_qr && (doc.transfer || doc.dine_type === 'delivery')) {
     out.push({ type: 'qr', data: vietQrWithAmount(template.pay_qr, doc.total, doc.code), px: 330 });
     out.push(center('Quét mã để chuyển khoản', 'small'));
     out.push({ type: 'gap', px: 8 });

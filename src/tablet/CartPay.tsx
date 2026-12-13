@@ -18,7 +18,12 @@ export type PayMethod = 'cash' | 'transfer' | 'debt';
  * Đơn đang thanh toán, lấy từ bản nháp giỏ: đơn mới chưa có mã (`code` null) vì chỉ được tạo khi bấm xác nhận thu,
  * không phải khi bấm chọn hình thức (bấm nhầm TM / CK / Ghi nợ không được tạo đơn, in bill bếp).
  */
-export type PayOrder = Pick<Order, 'total' | 'ship_fee' | 'ship_mode' | 'ship_payout' | 'customer_id'> & { code: string | null; items: { qty: number }[] };
+export type PayOrder = Pick<Order, 'total' | 'ship_fee' | 'ship_mode' | 'ship_payout'> & {
+  code: string | null;
+  items: { qty: number }[];
+  /** Khách đã chọn ở đơn ship (kể cả khách mới gõ tên, chưa có trong danh sách): Ghi nợ chọn sẵn khách này. */
+  customer: Pick<Customer, 'id' | 'name' | 'description' | 'phone'> | null;
+};
 
 /** Xác nhận thanh toán: `toast(code)` là thông báo khi xong (mã đơn chỉ có sau khi lưu). */
 export type ConfirmPay = (payment: PaymentInput, toast: (code: string) => string) => void;
@@ -231,7 +236,11 @@ export function DebtSheet({ order, busy, error, onClose, onConfirm }: { order: P
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
   const [phone, setPhone] = useState('');
-  const [customer, setCustomer] = useState<Customer | null>(() => (o.customer_id && book?.customers.find((c) => c.id === o.customer_id)) || null);
+  const [customer, setCustomer] = useState<Customer | null>(() => {
+    if (!o.customer) return null;
+    // Khách mới của đơn ship chưa có trong sổ nợ: đơn được lưu (tạo khách) trước khi ghi nợ nên gửi id là đủ.
+    return book?.customers.find((c) => c.id === o.customer!.id) ?? { ...o.customer, address: null, merged_into_id: null };
+  });
 
   function confirm() {
     const label = customer ? customerLabel(customer) : customerLabel({ name: name.trim(), description: desc.trim() || null });

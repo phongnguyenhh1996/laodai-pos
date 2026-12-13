@@ -250,6 +250,29 @@ describe('tạo đơn & thanh toán', () => {
     expect(o).toMatchObject({ status: 'paid', payment_method: 'cash', customer_id: sent.id });
   });
 
+  it('đơn ship thêm khách mới rồi ghi nợ ngay: bảng Ghi nợ chọn sẵn khách đó, không phải gõ lại, không tạo khách thứ hai', async () => {
+    await startShift();
+    await newOrder();
+    addProduct(XOI_GA.id);
+    click('order-dine-delivery');
+    fireEvent.change(tid('ship-customer-search'), { target: { value: 'Anh Tú' } });
+    click('ship-customer-new');
+    click('ship-customer-new-ok');
+    fireEvent.change(tid('order-address'), { target: { value: '5 Hai Bà Trưng' } });
+    click('ship-sheet-done');
+    const before = server.catalog.customers.length;
+    openPay('debt');
+    await screen.findByTestId('pay-debt');
+    expect(tid('customer-chosen-label')).toHaveTextContent('Anh Tú');
+    click('pay-debt-confirm');
+    await cartIsNew();
+    const create = server.ops.find((op) => op.kind === 'create_order')!;
+    const sent = create.payload.customer as { id: string };
+    expect(server.order(create.entity_id)).toMatchObject({ status: 'paid', payment_method: 'debt', customer_id: sent.id });
+    expect(server.ops.find((op) => op.kind === 'pay_order')!.payload).toMatchObject({ customer: { id: sent.id, is_new: false } });
+    expect(server.catalog.customers.length).toBe(before + 1);
+  });
+
   it('đơn ship gõ tên không khớp khách nào, nhập địa chỉ rồi bấm Xong ⇒ tự thêm khách mới theo tên đó', async () => {
     await startShift();
     await newOrder();
