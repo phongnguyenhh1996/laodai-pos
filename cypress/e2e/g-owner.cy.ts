@@ -165,6 +165,8 @@ describe('G. Chủ', () => {
         cy.get(tid('shift-adjusted')).should('be.visible');
         cy.get(tid('rep-revenue')).should('have.text', '40.000');
         cy.get(tid('rep-revenue-split')).should('have.text', 'TM 15.000 · CK 25.000 · Nợ 0');
+        // Sau sửa: xôi gà 1 + xôi xéo 1 ⇒ 2 phần
+        cy.get(tid('rep-paid-portions')).should('have.text', ' (2 phần)');
         cy.get(tid('rep-cash-expected')).should('have.text', '515.000');
         cy.get(tid('rep-cash-counted')).should('have.text', '565.000');
         cy.get(tid('rep-cash-diff')).should('have.text', '+50.000').and('have.attr', 'data-alert', 'true');
@@ -222,13 +224,14 @@ describe('G. Chủ', () => {
     cy.get(tid('dash-revenue'), live).should('have.text', '25.000');
     // Seed có 3 quầy ⇒ thẻ "Theo quầy" hiện (ADR 0009)
     cy.get(tid(`dash-profile-${SEED.tablets.A}-total`)).should('have.text', '25.000');
-    cy.get(tid('dash-orders')).should('have.text', '1 đơn đã thu');
+    cy.get(tid('dash-orders')).should('have.text', '1 đơn đã thu (1 phần)');
 
     cy.task('sim:sell', { tablet: 'C', product: 'comGa', method: 'transfer' });
     cy.get(tid('dash-revenue'), live).should('have.text', '60.000');
     cy.get(tid('dash-revenue-split')).should('have.text', 'Tiền mặt 25.000 · CK 35.000 · Ghi nợ 0');
     cy.get(tid(`dash-profile-${SEED.tablets.C}-total`)).should('have.text', '35.000');
     cy.get(tid(`dash-profile-${SEED.tablets.C}-transfer`)).should('have.text', 'CK 35.000');
+    cy.get(tid('dash-orders')).should('have.text', '2 đơn đã thu (2 phần)');
 
     // Đơn mới đang chờ cũng hiện ngay
     cy.get(tid('dash-active-count')).should('have.text', '0');

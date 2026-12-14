@@ -57,7 +57,7 @@ describe('owner_dashboard (Tổng quan hôm nay)', () => {
     const { data, error } = await owner.rpc('owner_dashboard');
     expect(error).toBeNull();
     expect(data.date).toBe(today);
-    expect(data.revenue).toEqual({ total: 125_000, cash: 25_000, transfer: 80_000, debt: 20_000, orders: 5, ship_fee: 0,
+    expect(data.revenue).toEqual({ total: 125_000, cash: 25_000, transfer: 80_000, debt: 20_000, orders: 5, portions: 5, ship_fee: 0,
       ship: { shop_orders: 0, external_orders: 0, shop_fee: 0, external_fee: 0, payout: 0, external_profit: 0 } });
     const byProfile = Object.fromEntries(
       (data.by_profile as Array<{ profile_id: string; total: number; transfer: number }>).map((p) => [p.profile_id, [p.total, p.transfer]]),
@@ -108,6 +108,33 @@ describe('owner_report', () => {
     expect(data.bank_check).toEqual([]);
     const bad = await owner.rpc('owner_report', { p_from: '2020-01-02', p_to: '2020-01-01' });
     expect(bad.error?.code).toBe('22023');
+  });
+});
+
+describe('số phần (món có định mức hộp / dĩa)', () => {
+  it('mỗi suất món có hộp / dĩa của đơn đã thu = 1 phần; món không có định mức không tính', async () => {
+    // Đơn đã thu: xôi gà, xôi xéo (sửa 2 → 1), cơm gà, xôi pate, xôi thập cẩm ⇒ 5 phần; đơn mở / đơn xóa không tính.
+    await sql(`update public.products set boxes_takeaway = 0, boxes_dinein = 0, plates_dinein = 0 where id = '${SEED.products.xoiPate}'`);
+    try {
+      const { data } = await owner.rpc('owner_report', { p_from: today, p_to: today });
+      expect(data.revenue).toMatchObject({ orders: 5, portions: 4 });
+      const dash = await owner.rpc('owner_dashboard');
+      const byProfile = Object.fromEntries(
+        (dash.data.by_profile as Array<{ profile_id: string; portions: number }>).map((p) => [p.profile_id, p.portions]),
+      );
+      expect(byProfile).toEqual({ [SEED.tablets.A]: 2, [SEED.tablets.B]: 1, [SEED.tablets.C]: 1 });
+    } finally {
+      await sql(`update public.products set boxes_takeaway = 1, boxes_dinein = 1 where id = '${SEED.products.xoiPate}'`);
+    }
+  });
+
+  it('owner_shift_portions: số phần của đơn thu trong ca; tablet không gọi được', async () => {
+    const [{ id }] = await sql<{ id: string }>(`select paid_shift_id as id from public.orders where id = '${ids.cash}'`);
+    const { data, error } = await owner.rpc('owner_shift_portions', { p_shift: id });
+    expect(error).toBeNull();
+    expect(data).toBe(3);
+    const denied = await tabA.rpc('owner_shift_portions', { p_shift: id });
+    expect(denied.error?.code).toBe('42501');
   });
 });
 

@@ -65,6 +65,8 @@ export interface ShiftDetail {
   /** Khoản chi của ca (cả khoản đã hủy), theo giờ ghi. */
   expenses: ShiftExpense[];
   orders: ShiftOrderRow[];
+  /** Số phần của đơn thu trong ca (RPC `owner_shift_portions`); server cũ chưa có ⇒ null. */
+  portions: number | null;
   /** Số lần nhân viên sửa đơn đang mở trong ca (từ nhật ký). */
   edits: number;
   /** Đơn thu trong ca mà không có bill nào in thành công (SPEC 12.7). */
@@ -100,7 +102,7 @@ type RawOrder = Omit<ShiftOrderRow, 'items' | 'opened_by' | 'paid_by'> & {
 };
 
 export async function loadShiftDetail(client: SupabaseClient, shiftId: string): Promise<ShiftDetail | null> {
-  const [shiftRes, recRes, adjRes, ordRes, editRes, printRes, expRes] = await Promise.all([
+  const [shiftRes, recRes, adjRes, ordRes, editRes, printRes, expRes, portionsRes] = await Promise.all([
     client.from('shifts').select(SHIFT_COLUMNS).eq('id', shiftId),
     client.rpc('reconcile_shift', { p_shift: shiftId }),
     client.from('shift_adjustments').select('id,kind,qty,note,at').eq('shift_id', shiftId).order('at'),
@@ -115,6 +117,7 @@ export async function loadShiftDetail(client: SupabaseClient, shiftId: string): 
     client.from('audit_log').select('id', { count: 'exact', head: true }).eq('shift_id', shiftId).eq('action', 'order_update'),
     client.rpc('owner_shift_print_issues', { p_shift: shiftId }),
     client.from('shift_expenses').select('id,shift_id,amount,note,actor_kind,staff_id,at,voided_at,void_actor_kind').eq('shift_id', shiftId).order('at'),
+    client.rpc('owner_shift_portions', { p_shift: shiftId }),
   ]);
   if (shiftRes.error) fail('ca', shiftRes.error);
   const raw = (shiftRes.data as unknown as RawShift[] | null)?.[0];
@@ -145,6 +148,7 @@ export async function loadShiftDetail(client: SupabaseClient, shiftId: string): 
     adjustments: (adjRes.data ?? []) as AdjustmentRow[],
     expenses: (expRes.data ?? []) as ShiftExpense[],
     edits: editRes.count ?? 0,
+    portions: portionsRes.error ? null : (portionsRes.data as number),
     // Server chưa có tính năng in (chưa chạy migration) ⇒ coi như không có dòng này.
     billIssues: printRes.error ? [] : ((printRes.data ?? []) as ShiftDetail['billIssues']),
     orders: orders.map(({ order_items, ...o }) => ({

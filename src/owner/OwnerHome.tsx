@@ -19,7 +19,7 @@ import { ErrorText, Splash, errorMessage } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { useNow } from '@/app/useLive';
 import { formatVnd } from '@/domain/money';
-import { longWaiting, shortDate } from '@/domain/report';
+import { longWaiting, portionsLabel, shortDate } from '@/domain/report';
 import { hhmm, minutesBetween } from '@/domain/time';
 import { loadDashboard, type Dashboard } from './dashboard/api';
 import { useLiveReload, type LiveState } from './live';
@@ -105,6 +105,7 @@ function DashboardBody({ data }: { data: Dashboard }) {
           </span>
           <Chip className="bg-white text-[#c2380a]" testId="dash-orders">
             {r.orders} đơn đã thu
+            {portionsLabel(r.portions) && <span data-testid="dash-portions"> ({portionsLabel(r.portions)})</span>}
           </Chip>
         </div>
         <p className="flex items-end gap-1">

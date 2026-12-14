@@ -48,6 +48,7 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | TM / CK / Nợ | `payment_method` `cash` / `transfer` / `debt` | Hình thức thanh toán |
 | Tiền lẻ đầu ca | `open_float`, `default_float` | Tiền mặt có sẵn khi mở ca |
 | Bao bì | hộp `boxes`, dĩa `plates`, lon `cans` | Thứ được giao đầu ca và đếm lại cuối ca |
+| Phần | `portions`, `paid_portions` | 1 suất món có định mức hộp hoặc dĩa (`boxes_*`, `plates_dinein`) trong đơn đã thu; combo tính theo món gốc. Món thêm, nước (chỉ lon), topping không tính. Hiện cạnh số đơn: "50 đơn đã thu (120 phần)" ở trang chủ chủ, báo cáo, chi tiết ca. Tính theo định mức **hiện tại** của món |
 | Thứ phải đếm | `count_items` | Danh sách quầy bắt đếm khi đóng ca; ca chụp lại lúc mở, đổi công tắc chỉ áp dụng từ ca sau |
 | Đếm mù | — | Nhân viên đếm cuối ca mà không thấy số kỳ vọng |
 | Đối soát | `reconcile_shift` | So hàng giao – đơn bán – tiền thu của một ca, tính ở server |

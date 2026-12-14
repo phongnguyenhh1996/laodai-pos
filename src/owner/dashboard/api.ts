@@ -10,6 +10,8 @@ export class DashboardError extends Error {}
 export interface Revenue extends MethodSplit {
   total: Money;
   orders: number;
+  /** Số phần (món có định mức hộp / dĩa) của các đơn đã thu; thiếu khi server chưa áp migration. */
+  portions?: number;
   /** Phần phí ship nằm trong `total` (chỉ có ở tổng, không có ở từng ngày / điểm của báo cáo). */
   ship_fee?: Money;
   /** Thống kê ship (quán ship / shipper ngoài); thiếu khi server chưa áp migration. */

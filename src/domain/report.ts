@@ -20,6 +20,14 @@ export function shipStatLines(s: ShipStats | null | undefined): Array<{ key: key
   return out;
 }
 
+/**
+ * "120 phần": số phần của các đơn đã thu (món có định mức hộp / dĩa), đặt cạnh số đơn.
+ * Server cũ chưa trả số phần ⇒ null (UI không hiện).
+ */
+export function portionsLabel(portions: number | null | undefined): string | null {
+  return typeof portions === 'number' ? `${portions} phần` : null;
+}
+
 export interface MethodSplit {
   cash: Money;
   transfer: Money;

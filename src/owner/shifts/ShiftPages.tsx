@@ -6,7 +6,7 @@ import { useIsTablet } from '@/app/useMediaQuery';
 import { parseCountInput } from '@/domain/catalog';
 import { MoneyInput } from '@/app/MoneyInput';
 import { formatSigned, formatVnd } from '@/domain/money';
-import { shiftDate, shortDate } from '@/domain/report';
+import { portionsLabel, shiftDate, shortDate } from '@/domain/report';
 import { businessDate, hhmm } from '@/domain/time';
 import { DEFAULT_COUNT_ITEMS, type AdjustmentKind } from '@/domain/types';
 import { useOwner } from '../OwnerContext';
@@ -310,7 +310,21 @@ function ShiftBody({ detail, onChanged }: { detail: ShiftDetail; onChanged: () =
       </div>
       <div className="grid grid-cols-3 items-center gap-2">
         <Tile tone="bg-[#ffeee7]" value={<span data-testid="rep-revenue">{formatVnd(r.revenue.total)}</span>} label="Doanh thu" />
-        <Tile tone="bg-[#f8f8f8]" value={<span data-testid="rep-paid-orders">{r.paid_orders}</span>} label="Đơn đã thu" />
+        <Tile
+          tone="bg-[#f8f8f8]"
+          value={
+            <>
+              <span data-testid="rep-paid-orders">{r.paid_orders}</span>
+              {portionsLabel(detail.portions) && (
+                <span className="text-xs font-medium text-[#888]" data-testid="rep-paid-portions">
+                  {' '}
+                  ({portionsLabel(detail.portions)})
+                </span>
+              )}
+            </>
+          }
+          label="Đơn đã thu"
+        />
         {closed && countsCash ? (
           <Tile tone={diff ? 'bg-[#fdecec]' : 'bg-[#e8f7ee]'} value={formatSigned(diff)} label="Chênh lệch tiền" />
         ) : (

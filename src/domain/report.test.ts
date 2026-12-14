@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShipStats } from './reconcile';
-import { longWaiting, methodShares, shiftDate, shipStatLines, shortDate } from './report';
+import { longWaiting, methodShares, portionsLabel, shiftDate, shipStatLines, shortDate } from './report';
 
 const EMPTY_SHIP_STATS: ShipStats = { shop_orders: 0, external_orders: 0, shop_fee: 0, external_fee: 0, payout: 0, external_profit: 0 };
 
@@ -81,5 +81,16 @@ describe('shipStatLines (thống kê ship, chỉ chủ)', () => {
       shipStatLines({ shop_orders: 0, external_orders: 3, shop_fee: 0, external_fee: 15_000, payout: 30_000, external_profit: -15_000 }).map((l) => `${l.label} ${l.value}`),
     ).toEqual(['Shipper ngoài 3 đơn', 'Phụ thu ship ngoài 15.000', 'Trả shipper ngoài 30.000', 'Lãi/lỗ ship ngoài −15.000']);
     expect(shipStatLines({ ...EMPTY_SHIP_STATS, external_orders: 1, payout: 10_000, external_fee: 10_000 }).at(-1)).toMatchObject({ value: '0' });
+  });
+});
+
+describe('portionsLabel (số phần cạnh số đơn đã thu)', () => {
+  it('có số ⇒ "N phần", kể cả 0', () => {
+    expect(portionsLabel(120)).toBe('120 phần');
+    expect(portionsLabel(0)).toBe('0 phần');
+  });
+  it('server cũ chưa có số phần ⇒ null', () => {
+    expect(portionsLabel(undefined)).toBeNull();
+    expect(portionsLabel(null)).toBeNull();
   });
 });

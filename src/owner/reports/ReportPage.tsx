@@ -4,7 +4,7 @@ import { CalendarDays, CircleCheck, Landmark, ReceiptText, Wallet, type LucideIc
 import { ErrorText, Splash, errorMessage } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { formatSigned, formatVnd } from '@/domain/money';
-import { methodShares, shiftDate, shortDate } from '@/domain/report';
+import { methodShares, portionsLabel, shiftDate, shortDate } from '@/domain/report';
 import { businessDate, hhmm } from '@/domain/time';
 import { useOwner } from '../OwnerContext';
 import { Chip, OwnerLayout } from '../OwnerLayout';
@@ -378,7 +378,7 @@ function ReportBody({ r, rangeLabel, isToday }: { r: Report; rangeLabel: string;
           tone={TONE.blue}
           label="Đơn đã thu"
           value={<span data-testid="report-orders">{r.revenue.orders}</span>}
-          foot={r.revenue.orders > 0 ? `TB ${formatVnd(avg)} / đơn` : undefined}
+          foot={[portionsLabel(r.revenue.portions), r.revenue.orders > 0 ? `TB ${formatVnd(avg)} / đơn` : null].filter(Boolean).join(' · ') || undefined}
         />
       </div>
       {/* Điện thoại: một cột theo thứ tự hình thức → quầy → nhân viên → CK. Tablet: hai cột. */}
