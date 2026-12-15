@@ -106,7 +106,7 @@ orders            id, device_seq, tablet_profile_id, code,   -- code: "3F5"
 order_items       id, order_id, product_id, name_snap, unit_price_snap, qty,
                   toppings_snap jsonb  -- [{id,name,price,extra_box}]
 
-customers         id, name, description, phone, merged_into_id, created_by_shift_id
+customers         id, name, description, phone, address, merged_into_id, hidden_at (khách ẩn), created_by_shift_id
 debt_payments     id, customer_id, amount, method (cash|transfer), shift_id, at
 
 audit_log         id, at, synced_at, actor_kind (staff|owner), staff_id,
@@ -375,7 +375,11 @@ Thiết kế: nút ≥ 56px, chữ to, tối đa 4 chạm cho một đơn một 
 2. **Ca**: danh sách ca → chi tiết đối soát (mục 5), đơn của ca, bổ sung hộp/dĩa/tiền giữa ca, khoản chi (ghi / sửa / hủy, mục 4.9).
 3. **Đơn**: lọc theo ngày/điểm/nhân viên/hình thức/trạng thái (bao gồm đã xóa); sửa đơn đã thanh toán. Dòng đơn ship hiện kiểu ship (badge "Ship ngoài · trả 10k" như hàng đợi); chi tiết đơn có dòng phí ship / phụ thu và "Trả shipper".
 4. **Báo cáo**: doanh thu theo ngày/điểm/ca/nhân viên; tỷ lệ TM/CK/Nợ theo nhân viên; **tổng CK theo ngày/điểm** để đối chiếu app ngân hàng; món bán chạy; số lần sửa/xóa theo nhân viên; **thống kê ship** và **khoản chi theo ghi chú** (mục 5).
-5. **Sổ nợ**: khách, dư nợ, lịch sử; **chuyển khoản nợ** sang khách khác; ghi thu nợ.
+5. **Sổ nợ**: khách, dư nợ, lịch sử nợ; **chuyển khoản nợ** sang khách khác; ghi thu nợ.
+   - Danh sách lọc **Tất cả** (mặc định, không gồm khách ẩn) / **Đang nợ** / **Đã ẩn**, nợ nhiều nhất ở trên.
+   - **Sửa khách**: tên (bắt buộc), mô tả, SĐT, địa chỉ. Đơn cũ hiện tên / SĐT mới, địa chỉ giao của đơn cũ giữ nguyên. SĐT trùng khách khác thì cảnh báo, vẫn cho lưu. Đơn ship sau có địa chỉ mới thì ghi đè địa chỉ khách.
+   - **Ẩn khách**: chỉ khi dư nợ = 0. Khách ẩn không hiện ở mọi chỗ chọn khách (tablet, nhận chuyển nợ, chủ sửa đơn); đơn cũ và báo cáo không đổi. Chủ hiện lại được; khách ẩn có đơn mới hoặc phát sinh nợ thì tự hiện lại.
+   - **Đơn đã mua**: số đơn, tổng tiền (gồm phí ship), lần mua gần nhất, danh sách đơn đã thanh toán. Chỉ gồm đơn ship và đơn ghi nợ vì đơn khác không gắn khách.
 6. **Nhật ký**.
 7. **Lương** (theo tháng, **chỉ tính theo ngày**, không tính theo giờ): ngày công = số ngày nhân viên có mở ca (giờ VN, mở nhiều ca trong ngày vẫn là 1 ngày; ca tính vào tháng của ngày mở ca) + ngày chủ đánh "có làm" trên lịch (không trùng ngày có ca) ± ngày công chủ chỉnh (khi nhân viên làm mà không mở ca, hoặc mở ca nhầm). Lương tháng = ngày công × lương một ngày + thưởng − trừ; còn phải trả = lương tháng − ứng − đã trả. Sinh nhật trong tháng. Lịch tháng của từng nhân viên: ngày có mở ca (tổng giờ), bấm ngày để xem ca hoặc đánh dấu "nghỉ" / "có làm" kèm lý do không bắt buộc (đổi qua lại / bỏ được; nghỉ không đổi lương, có làm +1 công; đánh trước được cho ngày sắp tới).
 8. **Cài đặt**: menu / món (có **ảnh món**, mục 4.10, và **tag món**, mục 4.11) / topping (cờ "thêm hộp") / combo (có tag món) / giá (có lịch sử), nhân viên (SĐT, CCCD, sinh nhật, lương một ngày), điểm bán, hồ sơ tablet + mặc định đầu ca + 3 công tắc in tự động + **bàn của quầy** (card Bàn ở Sửa quầy: chip tên bàn theo thứ tự tự gán; Thêm bàn, Thêm nhanh n bàn nối tiếp số lớn nhất; bấm chip để đổi tên / ẩn, bấm bàn đã ẩn để hiện lại; không xóa bàn; chặn ẩn bàn cuối cùng; mỗi thao tác ghi ngay, có nhật ký), **mẫu in** (xem trước, in thử — mục 12.5), Telegram, ngưỡng màu chờ, giờ tổng kết ngày, mật khẩu.

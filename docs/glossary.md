@@ -56,7 +56,9 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | Khoản chi | `shift_expenses` | Tiền mặt lấy từ két của một ca để mua đồ (đá, ga…). Nhân viên ghi trên tablet (nút **"Chi tiền"**) hoặc chủ ghi ở chi tiết ca. Có số tiền + ghi chú bắt buộc, không có danh mục. Trừ vào tiền mặt kỳ vọng. Ghi nhầm thì hủy (`voided_at`) |
 | Ghi chú gần đây | — | Các ghi chú khoản chi dùng nhiều nhất 30 ngày qua, hiện thành nút để bấm lại. Tính từ lịch sử, không có bảng riêng |
 | Nhập theo nghìn | `MoneyInput` | Cách nhập mọi ô tiền: gõ `50` = 50.000đ, đuôi `.000đ` cố định |
-| Khách nợ | `customers` | Có thể gộp (`merged_into_id`) |
+| Khách nợ | `customers` | Khách của đơn ship hoặc đơn ghi nợ, kể cả khi chưa từng nợ. Tự tạo từ đơn; chủ xem, sửa, ẩn ở **Sổ nợ**. DB có cột gộp (`merged_into_id`) nhưng chưa có chức năng gộp |
+| Khách ẩn | `customers.hidden_at` | Khách chủ đã ẩn ở Sổ nợ: không hiện ở các chỗ chọn khách, đơn cũ và báo cáo không đổi. Chỉ ẩn được khi dư nợ = 0; có đơn mới thì tự hiện lại |
+| Đơn đã mua | — | Thẻ trong trang khách ở Sổ nợ: mọi đơn đã thanh toán có gắn khách (đơn ship và đơn ghi nợ), gồm phí ship. Khác **Lịch sử nợ** (chỉ khoản nợ và lần trả) |
 | Thu nợ | `debt_payments` | Khách trả nợ, bằng TM hoặc CK |
 | Dư nợ | — | Σ đơn ghi nợ − Σ thu nợ, tính trên khách gốc sau khi gộp |
 
