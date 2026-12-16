@@ -58,6 +58,7 @@ describe('I. In phiếu', () => {
     cy.window().its('__laodaiFakePrinter.writes.length').should('be.greaterThan', 0);
 
     cy.get('[data-testid^=queue-card-]').first().click();
+    cy.get(tid('order-code')).invoke('text').should('match', /^[A-Z]\d{2}$/); // giỏ đã chuyển sang đơn này rồi mới thêm món
     cy.get(tid(`menu-product-${SEED.products.xoiXeo}`)).click();
     // Đơn đang chọn tự lưu; các lần tự lưu được gom thành MỘT phiếu "ĐÃ SỬA" (chờ yên vài giây).
     waitJobs(['kitchen:auto:printed', 'kitchen:auto:printed']).then((js) => {

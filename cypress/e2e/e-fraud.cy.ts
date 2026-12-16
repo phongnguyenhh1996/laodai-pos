@@ -20,6 +20,7 @@ function sellAsTransfer(item: SetItemKey) {
   cy.addSet(item);
   cy.openPay('transfer');
   cy.get(tid('pay-transfer-confirm')).click();
+  cy.get(tid('pay-transfer-confirm')).should('not.exist');
   cy.get(tid('toast')).should('be.visible');
 }
 
@@ -62,6 +63,7 @@ describe('E. Kịch bản gian lận', () => {
     cy.addSet('xoiGa');
     cy.createOrder();
     cy.get(tid('order-serve')).should('be.enabled').click();
+    cy.newOrder(); // ra món xong giỏ mới về đơn mới; bấm thẻ khi đang ghi thì app bỏ qua
     cy.get('[data-testid^=queue-code-]').invoke('text').then((code) => {
       cy.get('[data-testid^=queue-card-]').click();
       cy.get(tid('order-delete')).click();
@@ -108,6 +110,7 @@ describe('E. Kịch bản gian lận', () => {
     cy.get(tid('order-total')).should('have.text', '50.000');
     cy.createOrder();
     cy.get(tid('order-serve')).should('be.enabled').click();
+    cy.newOrder(); // ra món xong giỏ mới về đơn mới; bấm thẻ khi đang ghi thì app bỏ qua
     cy.get('[data-testid^=queue-card-]').click();
     cy.get('[data-testid^=cart-line-][data-testid$=-minus]').click();
     cy.get(tid('order-total')).should('have.text', '25.000');

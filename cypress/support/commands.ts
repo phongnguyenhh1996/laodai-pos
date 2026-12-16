@@ -167,6 +167,8 @@ Cypress.Commands.add('createOrder', () => {
   cy.get('[data-testid=order-save]').click();
   cy.get('[data-testid=order-save]').should('not.exist');
   cy.location('search').should('match', /order=/);
+  // URL đổi trước, giỏ dựng lại sau: chờ thẻ của đơn được chọn trong hàng đợi, không thì nút vừa bấm có thể bị thay.
+  cy.get('[data-order-id][data-selected=true]').should('exist');
   return cy
     .get('[data-testid=order-code]')
     .invoke('text')
@@ -190,5 +192,7 @@ Cypress.Commands.add('payExact', () => {
   cy.openPay();
   cy.get('[data-testid=cash-exact]').click();
   cy.get('[data-testid=pay-confirm]').click();
+  // Thu xong hẳn mới đi tiếp: đang ghi thì app bỏ qua cú bấm chuyển đơn / chuyển màn.
+  cy.get('[data-testid=pay-confirm]').should('not.exist');
   return cy.wrap(null, { log: false });
 });

@@ -23,14 +23,17 @@ describe('H. Tổng kết ngày', () => {
     cy.addSet('comGa');
     cy.openPay('transfer');
     cy.get(tid('pay-transfer-confirm')).click();
+    cy.get(tid('pay-transfer-confirm')).should('not.exist');
     cy.newOrder();
     cy.setTabletMenu('A', 'xoi', 'takeaway');
     cy.addSet('xoiXeo');
     cy.createOrder();
     cy.get(tid('order-serve')).should('be.enabled').click();
+    cy.newOrder(); // ra món xong giỏ mới về đơn mới; bấm thẻ khi đang ghi thì app bỏ qua
     cy.get('[data-testid^=queue-card-]').click();
     cy.get(tid('order-delete')).click();
     cy.get(tid('delete-reason-mistake')).click();
+    cy.newOrder();
     cy.get(tid('open-close-shift')).click();
     cy.get(tid('close-boxes')).type('199'); // dùng 1 = theo đơn 1 (cơm tại chỗ dùng dĩa)
     cy.get(tid('close-plates')).type('59');
