@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { productImageUrl } from '@/domain/productImage';
+import { createSessionRetryFetch, refreshAccessToken } from './sessionRetryFetch';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -13,8 +14,10 @@ export const productImageSrc = (path: string | null | undefined): string | null 
 export const AUTH_STORAGE_KEY = 'laodai-auth';
 
 /** Client chính: trên tablet giữ phiên vai trò `tablet`, trên điện thoại giữ phiên chủ. */
-export const supabase = createClient(url ?? 'http://127.0.0.1:54321', anon ?? 'missing-anon-key', {
+export const supabase: SupabaseClient = createClient(url ?? 'http://127.0.0.1:54321', anon ?? 'missing-anon-key', {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_STORAGE_KEY },
+  // Token hết hạn mà supabase-js không tự làm mới (đồng hồ máy lệch…) ⇒ làm mới rồi gửi lại: tablet chỉ đăng nhập một lần.
+  global: { fetch: createSessionRetryFetch(() => refreshAccessToken(supabase)) },
 });
 
 let ephemeralCount = 0;
