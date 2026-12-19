@@ -9,7 +9,7 @@ import '@testing-library/jest-dom/vitest';
 import { App } from '@/app/App';
 import { CHA, COMBO_XOI_FULL, COM_GA, TRUNG, XOI_GA, XOI_MENU, XOI_XEO } from '@/domain/fixtures';
 import { businessDate, dayTime } from '@/domain/time';
-import { VOICE_FAILED, VOICE_TOO_SHORT, type VoiceOrderResult } from '@/domain/voiceOrder';
+import { VOICE_FAILED, type VoiceOrderResult } from '@/domain/voiceOrder';
 import { audioChime, setVoice, supabaseVoiceApi, supabaseVoiceBus } from '@/lib/voice';
 import { Pos, TabletStore } from '@/pos';
 import { FakeBusHub } from '@/voice/announce';
@@ -1621,16 +1621,16 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
     restoreTablet();
   });
 
-  /** Bấm nút mic, mic nghe thấy tiếng, rồi bấm lại. */
+  /** Nhấn giữ nút mic, mic nghe thấy tiếng, rồi thả. */
   async function speakOrder() {
-    fireEvent.click(tid('voice-mic'));
+    fireEvent.pointerDown(tid('voice-mic'));
     await waitFor(() => expect(mic.recording).toBe(true));
     act(() => mic.emitLevel(9000));
     expect(tid('voice-level')).toHaveAttribute('data-count', '1');
-    fireEvent.click(tid('voice-mic'));
+    fireEvent.pointerUp(tid('voice-mic'));
   }
 
-  it('StrictMode (bản dev): nút vẫn đổi sang "Đang ghi âm…" khi bấm', async () => {
+  it('StrictMode (bản dev): nút vẫn đổi sang "Đang ghi âm…" khi giữ', async () => {
     activateDevice();
     window.history.pushState({}, '', '/');
     render(
@@ -1640,7 +1640,7 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
     );
     fireEvent.click(await screen.findByTestId('staff-s1'));
     click('open-shift');
-    fireEvent.click(await screen.findByTestId('voice-mic'));
+    fireEvent.pointerDown(await screen.findByTestId('voice-mic'));
     await waitFor(() => expect(tid('voice-mic')).toHaveAttribute('data-state', 'recording'));
     expect(tid('voice-panel')).toBeInTheDocument();
   });
@@ -1651,7 +1651,7 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
     expect(screen.queryByTestId('voice-mic')).toBeNull();
   });
 
-  it('bấm – nói – bấm lại ⇒ tạo đơn bằng đường Tạo đơn, giỏ về đơn mới, đọc to + toast', async () => {
+  it('giữ – nói – thả ⇒ tạo đơn bằng đường Tạo đơn, giỏ về đơn mới, đọc to + toast', async () => {
     let answer!: (r: VoiceOrderResult) => void;
     understand.mockReturnValue(new Promise((res) => (answer = res)));
     await startShift();
@@ -1702,34 +1702,15 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
     expect(await screen.findByTestId('toast')).toHaveAttribute('data-tone', 'error');
   });
 
-  it('bấm hai lần liền ⇒ báo ghi quá ngắn, không gửi, không đọc to', async () => {
-    mic.next = new VoiceError('too-short', 'Ghi quá ngắn');
+  it('giữ quá ngắn ⇒ báo "Giữ nút lâu hơn khi nói", không gửi, không đọc to', async () => {
+    mic.next = new VoiceError('too-short', 'Giữ nút lâu hơn khi nói');
     await startShift();
-    fireEvent.click(tid('voice-mic'));
-    fireEvent.click(tid('voice-mic'));
-    expect(await screen.findByTestId('voice-too-short')).toHaveTextContent(VOICE_TOO_SHORT);
+    fireEvent.pointerDown(tid('voice-mic'));
+    fireEvent.pointerUp(tid('voice-mic'));
+    expect(await screen.findByTestId('voice-too-short')).toHaveTextContent('Giữ nút lâu hơn khi nói');
     expect(understand).not.toHaveBeenCalled();
     expect(mic.spoken).toEqual([]);
     expect(server.kinds).toEqual(['open_shift']);
-  });
-
-  it('im 3 giây ⇒ tự dừng và gửi như bấm lần hai; còn nói thì chưa dừng', async () => {
-    understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }] }));
-    await startShift();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    fireEvent.click(tid('voice-mic'));
-    await waitFor(() => expect(mic.recording).toBe(true));
-    act(() => vi.advanceTimersByTime(2500));
-    act(() => mic.emitLevel(9000)); // còn nói ⇒ đếm lại từ đây
-    act(() => vi.advanceTimersByTime(2500));
-    act(() => mic.emitLevel(200));
-    expect(mic.recording).toBe(true);
-    expect(understand).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(600));
-    act(() => mic.emitLevel(200)); // im đủ 3 giây
-    await waitFor(() => expect(server.kinds).toEqual(['open_shift', 'create_order']));
-    expect(understand).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về']));
   });
 
   it('lỗi function ⇒ không lưu, đọc câu báo lỗi', async () => {
@@ -1757,21 +1738,21 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
   it('chưa cấp quyền mic ⇒ nút "Cấp quyền mic" + dải đỏ', async () => {
     mic.failStart = new VoiceError('permission', 'Cần quyền mic');
     await startShift();
-    fireEvent.click(tid('voice-mic'));
+    fireEvent.pointerDown(tid('voice-mic'));
     expect(await screen.findByTestId('voice-denied')).toHaveTextContent('Chưa cấp quyền micro');
     expect(tid('voice-mic')).toHaveAttribute('data-state', 'denied');
-    fireEvent.click(tid('voice-mic'));
+    fireEvent.pointerUp(tid('voice-mic'));
     expect(understand).not.toHaveBeenCalled();
   });
 
-  it('đang chọn đơn có sẵn ⇒ mic mờ (chỉ icon), bấm không ghi âm', async () => {
+  it('đang chọn đơn có sẵn ⇒ mic mờ (chỉ icon), giữ không ghi âm', async () => {
     await startShift();
     addProduct(XOI_GA.id);
     click('order-save');
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('order')).toBeTruthy());
     await waitFor(() => expect(tid('voice-mic')).toHaveAttribute('data-state', 'off'));
-    fireEvent.click(tid('voice-mic'));
-    fireEvent.click(tid('voice-mic'));
+    fireEvent.pointerDown(tid('voice-mic'));
+    fireEvent.pointerUp(tid('voice-mic'));
     expect(mic.recording).toBe(false);
     expect(understand).not.toHaveBeenCalled();
   });
@@ -1800,11 +1781,11 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
   it('tablet đang ghi âm khi máy khác phát ⇒ đọc sau khi lượt của mình xong', async () => {
     understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }] }));
     await startShift();
-    fireEvent.click(tid('voice-mic'));
+    fireEvent.pointerDown(tid('voice-mic'));
     await waitFor(() => expect(mic.recording).toBe(true));
     await act(() => hub.device('dien-thoai').announce('tab-a', said('Đã lưu: 1 Xôi xéo, mang về')));
     expect(mic.spoken).toEqual([]);
-    fireEvent.click(tid('voice-mic'));
+    fireEvent.pointerUp(tid('voice-mic'));
     // Thứ tự hai câu không quan trọng (lưu xong giỏ dựng lại có thể đọc câu để dành trước), miễn là sau khi thả nút.
     await waitFor(() => expect([...mic.spoken].sort()).toEqual(['Đã lưu: 1 Xôi gà, mang về', 'Đã lưu: 1 Xôi xéo, mang về']));
   });
@@ -1844,12 +1825,12 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
     const phone = hub.device('dien-thoai');
     await act(() => phone.announce('tab-a', { kind: 'created' }));
     expect(chimes).toEqual([3]);
-    fireEvent.click(tid('voice-mic'));
+    fireEvent.pointerDown(tid('voice-mic'));
     await waitFor(() => expect(mic.recording).toBe(true));
     expect(chimeStops).toBe(1);
     await act(() => phone.announce('tab-a', { kind: 'created' }));
     expect(chimes).toEqual([3]);
-    fireEvent.click(tid('voice-mic'));
+    fireEvent.pointerUp(tid('voice-mic'));
     await waitFor(() => expect(server.kinds).toEqual(['open_shift', 'create_order']));
     await waitFor(() => expect(chimes).toEqual([3, 3]));
     expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về']);
@@ -1865,14 +1846,14 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
   describe('điện thoại', () => {
     beforeEach(() => restoreTablet());
 
-    it('có nút mic (chỉ icon) ở đầu giỏ; bấm – nói – bấm lại ⇒ lưu đơn, toast, không đọc to, phát cho tablet', async () => {
+    it('có nút mic (chỉ icon) ở đầu giỏ; giữ – nói – thả ⇒ lưu đơn, toast, không đọc to, phát cho tablet', async () => {
       understand.mockResolvedValue(heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 2, topping_ids: [] }] }));
       await startShift();
-      expect(tid('voice-mic')).toHaveAttribute('aria-label', 'Bấm để nói (gọi món bằng giọng nói)');
-      fireEvent.click(tid('voice-mic'));
+      expect(tid('voice-mic')).toHaveAttribute('aria-label', 'Giữ để nói (gọi món bằng giọng nói)');
+      fireEvent.pointerDown(tid('voice-mic'));
       await waitFor(() => expect(mic.recording).toBe(true));
       expect(tid('voice-panel')).toBeInTheDocument();
-      fireEvent.click(tid('voice-mic'));
+      fireEvent.pointerUp(tid('voice-mic'));
       await waitFor(() => expect(server.kinds).toEqual(['open_shift', 'create_order']));
       expect(await screen.findByTestId('toast')).toHaveTextContent('Đã lưu: 2 Xôi gà, mang về');
       expect(hub.sent).toEqual([
