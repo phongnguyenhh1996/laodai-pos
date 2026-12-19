@@ -161,6 +161,9 @@ describe('nhật ký', () => {
     const cans = { count_items: ['cash', 'cans'], open_cans: 48, open_float: 200_000, close_cans_left: 40, close_cash_counted: 260_000, open_boxes: 0 };
     expect(d('shift_open', cans)).toEqual(['Đầu ca: lon 48 · tiền lẻ 200.000']);
     expect(d('shift_close', cans)).toEqual(['Đếm: lon 40 · tiền 260.000']);
+    expect(d('shift_close', { ...cans, auto_closed: true, close_cans_left: null, close_cash_counted: null })).toEqual([
+      'Tự đóng theo giờ của quầy · không đếm',
+    ]);
     expect(d('debt_payment', { amount: 50_000, method: 'cash' })).toEqual(['50.000 · tiền mặt']);
     expect(d('debt_payment', { amount: 1, method: 'transfer' })).toEqual(['1 · chuyển khoản']);
     expect(d('customer_create', { name: 'Tú', description: 'bán vé số', phone: null })).toEqual(['Tú · bán vé số']);

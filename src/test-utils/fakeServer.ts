@@ -20,7 +20,7 @@ import {
   type WireOp,
 } from '@/pos';
 
-type ServerShift = TabletShift & { status: 'open' | 'closed'; close?: Record<string, unknown> };
+type ServerShift = TabletShift & { status: 'open' | 'closed'; close?: Record<string, unknown>; auto_closed?: boolean };
 
 const clone = <T>(v: T): T => structuredClone(v);
 
@@ -98,6 +98,11 @@ export class FakeServer {
       loadRecentExpenseNotes: async () => {
         this.net();
         return this.recentExpenseNotes();
+      },
+      loadClosedShift: async (shiftId) => {
+        this.net();
+        const s = this.shifts.find((x) => x.id === shiftId && x.tablet_profile_id === profileId && x.status === 'closed');
+        return s ? { id: s.id, closed_at: String(s.close?.closed_at ?? ''), auto_closed: s.auto_closed === true } : null;
       },
       subscribe: (pid, onPulse, onStatus: (s: ChannelStatus) => void) => {
         const l = { profileId: pid, onPulse };
@@ -271,6 +276,16 @@ export class FakeServer {
 
   openShift(profileId = this.catalog.profile.id): ServerShift | undefined {
     return this.shifts.find((x) => x.tablet_profile_id === profileId && x.status === 'open');
+  }
+
+  /** Như `private.auto_close_tick`: server tự đóng ca đang mở của quầy, không có số đếm. */
+  autoClose(profileId = this.catalog.profile.id, at = '2026-11-18T16:00:00.000Z'): void {
+    const s = this.openShift(profileId);
+    if (!s) throw new Error('Không có ca mở');
+    s.status = 'closed';
+    s.auto_closed = true;
+    s.close = { closed_at: at };
+    this.pulse('open', profileId);
   }
 
   /** Báo thay đổi cho mọi máy đang nghe (như trigger live_pulse). */

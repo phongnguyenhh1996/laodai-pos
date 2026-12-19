@@ -23,6 +23,7 @@ class ManualBackend implements PosBackend {
   loadDebtHistory = vi.fn();
   loadShipDefaults = vi.fn();
   loadRecentExpenseNotes = vi.fn();
+  loadClosedShift = vi.fn(async (_id: string) => null as { id: string; closed_at: string; auto_closed: boolean } | null);
   loadOpenState = () => new Promise<OpenState>((resolve, reject) => this.openCalls.push({ resolve, reject }));
   loadCatalog = () => new Promise<typeof CATALOG>((resolve, reject) => this.catalogCalls.push({ resolve, reject }));
   subscribe(_p: string, onPulse: (s: PulseScope) => void, onStatus: (s: ChannelStatus) => void) {
@@ -111,6 +112,33 @@ describe('TabletStore', () => {
     expect(store.getSnapshot().conn).toBe('live');
     // Vừa nối kênh ⇒ tải lại (có thể đã lỡ thay đổi)
     expect(backend.openCalls).toHaveLength(1);
+  });
+
+  it('ca đang mở biến mất ⇒ hỏi server; tự đóng ⇒ autoClosedAt; ca mới (tải về hoặc máy này mở) ⇒ hết', async () => {
+    const { backend, store } = setup();
+    store.start('tab-a');
+    await backend.answer();
+    expect(backend.loadClosedShift).not.toHaveBeenCalled();
+
+    backend.loadClosedShift.mockResolvedValueOnce({ id: 'sh1', closed_at: '2026-11-18T16:00:00Z', auto_closed: true });
+    void store.refreshOpen();
+    await backend.answer({ shift: null, orders: [] });
+    expect(backend.loadClosedShift).toHaveBeenCalledWith('sh1');
+    expect(store.getSnapshot().autoClosedAt).toBe('2026-11-18T16:00:00Z');
+
+    void store.refreshOpen();
+    await backend.answer({ shift: null, orders: [] });
+    expect(backend.loadClosedShift).toHaveBeenCalledTimes(1); // không còn ca nào biến mất
+    expect(store.getSnapshot().autoClosedAt).toBe('2026-11-18T16:00:00Z');
+
+    store.setShift({ ...SHIFT, id: 'sh2' });
+    expect(store.getSnapshot().autoClosedAt).toBeNull();
+
+    // Đóng không phải tự đóng (máy khác đóng) ⇒ không báo
+    backend.loadClosedShift.mockResolvedValueOnce({ id: 'sh2', closed_at: '2026-11-18T17:00:00Z', auto_closed: false });
+    void store.refreshOpen();
+    await backend.answer({ shift: null, orders: [] });
+    expect(store.getSnapshot().autoClosedAt).toBeNull();
   });
 
   it('server báo thay đổi ⇒ gom lại rồi tải đúng phần đổi', async () => {

@@ -47,6 +47,8 @@ export interface TabletProfile {
   auto_print_kitchen?: boolean;
   auto_reprint_kitchen_on_edit?: boolean;
   auto_print_bill?: boolean;
+  /** Giờ tự đóng ca ("HH:MM" hoặc "HH:MM:SS", giờ quán); null / thiếu = tắt. */
+  auto_close_at?: string | null;
 }
 
 export interface Staff {

@@ -31,7 +31,7 @@ const COLUMNS: Record<SettingsTable, string> = {
   staff: 'id,name,active,sort',
   tables: 'id,tablet_profile_id,name,sort,active',
   tablet_profiles:
-    'id,name,menu_id,default_dine_type,default_boxes,default_plates,default_cans,default_float,count_items,auto_print_kitchen,auto_reprint_kitchen_on_edit,auto_print_bill',
+    'id,name,menu_id,default_dine_type,default_boxes,default_plates,default_cans,default_float,count_items,auto_close_at,auto_print_kitchen,auto_reprint_kitchen_on_edit,auto_print_bill',
 };
 
 export class SettingsError extends Error {}

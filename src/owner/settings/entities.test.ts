@@ -54,3 +54,29 @@ describe('cài đặt quầy (ADR 0009)', () => {
     expect(menus.summary(XOI, cat)).toBe('0 món');
   });
 });
+
+describe('giờ tự đóng ca (docs/plans/tu-dong-ca.md)', () => {
+  it('tắt ⇒ null; ô giờ chỉ hiện khi bật, mặc định 23:00', () => {
+    const form = profiles.toForm(PROFILE, cat);
+    expect(form).toMatchObject({ auto_close_on: false, auto_close_at: '23:00' });
+    expect(profiles.fromForm(form, cat, PROFILE.id)).toMatchObject({ auto_close_at: null });
+    const time = profiles.fields.find((f) => f.key === 'auto_close_at')!;
+    expect(time.kind).toBe('time');
+    expect(time.when!({ auto_close_on: false })).toBe(false);
+    expect(time.when!({ auto_close_on: true })).toBe(true);
+  });
+
+  it('bật ⇒ lưu HH:MM; giờ từ DB (HH:MM:SS) hiện HH:MM; tóm tắt ghi giờ', () => {
+    const p = { ...PROFILE, auto_close_at: '22:30:00' };
+    const form = profiles.toForm(p, cat);
+    expect(form).toMatchObject({ auto_close_on: true, auto_close_at: '22:30' });
+    expect(profiles.fromForm({ ...form, auto_close_at: '01:15' }, cat, PROFILE.id)).toMatchObject({ auto_close_at: '01:15' });
+    expect(profiles.summary(p, cat)).toMatch(/ · tự đóng 22:30$/);
+  });
+
+  it('bật mà giờ trống / sai ⇒ lỗi', () => {
+    const form = { ...profiles.toForm(PROFILE, cat), auto_close_on: true };
+    expect(() => profiles.fromForm({ ...form, auto_close_at: '' }, cat, PROFILE.id)).toThrow(CatalogError);
+    expect(() => profiles.fromForm({ ...form, auto_close_at: '25:00' }, cat, PROFILE.id)).toThrow(CatalogError);
+  });
+});

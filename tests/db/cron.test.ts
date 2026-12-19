@@ -8,9 +8,9 @@ describe('tổng kết ngày (pg_cron)', () => {
   it('cron được lên lịch', async () => {
     const jobs = await sql<{ jobname: string; schedule: string; command: string }>('select jobname, schedule, command from cron.job order by jobname');
     // Tổng kết ngày không tự chạy nữa (chủ quán xem trong app); hàm vẫn giữ để bật lại khi cần.
-    // Sao lưu hằng đêm: tests/db/backup.test.ts.
+    // Sao lưu hằng đêm: tests/db/backup.test.ts. Tự đóng ca: tests/db/auto-close.test.ts.
     expect(jobs.map((j) => j.jobname)).toEqual([
-      'laodai-backup-watchdog', 'laodai-expire-print-jobs', 'laodai-nightly-backup', 'laodai-retry-notifications',
+      'laodai-auto-close-shifts', 'laodai-backup-watchdog', 'laodai-expire-print-jobs', 'laodai-nightly-backup', 'laodai-retry-notifications',
     ]);
     // Lệnh in quá 2 phút không ai nhận ⇒ hết hạn (SPEC 12.6), chạy mỗi phút.
     expect(jobs.find((j) => j.jobname === 'laodai-expire-print-jobs')).toMatchObject({

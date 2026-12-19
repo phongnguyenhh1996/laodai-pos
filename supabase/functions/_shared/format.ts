@@ -100,7 +100,7 @@ export type Notification =
   | { kind: 'tablet_login'; payload: Base & { tablet_name: string } }
   | { kind: 'owner_mode'; payload: Base & { tablet_name: string } }
   | { kind: 'shift_open'; payload: Base & ShiftCtx }
-  | { kind: 'shift_close'; payload: Base & ShiftCtx & { reconcile: StoredReconcile; adjusted: boolean } }
+  | { kind: 'shift_close'; payload: Base & ShiftCtx & { reconcile: StoredReconcile; adjusted: boolean; /** Server tự đóng theo giờ của quầy, không đếm. */ auto?: boolean } }
   | {
       kind: 'order_deleted';
       payload: Base &
@@ -346,7 +346,9 @@ export function formatNotification(n: Notification, opts: FormatOptions): string
       const q = n.payload;
       const range = `${hhmm(q.opened_at!)}–${hhmm(q.closed_at ?? p.performed_at)}`;
       lines = [
-        `${shiftIcon(q.reconcile)} Đóng ca – ${who(q)} (${range})${q.adjusted ? ' · đã điều chỉnh' : ''}`,
+        q.auto
+          ? `🔴 Tự đóng ca – ${who(q)} (${range}) · không đếm${q.adjusted ? ' · đã điều chỉnh' : ''}`
+          : `${shiftIcon(q.reconcile)} Đóng ca – ${who(q)} (${range})${q.adjusted ? ' · đã điều chỉnh' : ''}`,
         ...shiftReport(q.reconcile),
       ];
       link = `${app}/owner/shifts/${q.shift_id}`;

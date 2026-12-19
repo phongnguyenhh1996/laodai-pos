@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import { PosNetworkError, createSupabaseBackend, loadOpenStateFrom, parsePushResult, parseShipDefaults } from './backend';
+import { PosNetworkError, createSupabaseBackend, loadOpenStateFrom, parseClosedShift, parsePushResult, parseShipDefaults } from './backend';
 
 const ORDER = {
   id: 'o1', device_seq: 1, tablet_profile_id: 'tab-a', code: 'ABC', label: null, table_no: null,
@@ -162,6 +162,17 @@ describe('loadOpenStateFrom', () => {
     expect(await createSupabaseBackend(fakeClient({ rpc: async () => ({ data: null, error: null }) }).client).loadRecentExpenseNotes()).toEqual([]);
     const bad = createSupabaseBackend(fakeClient({ rpc: async () => ({ data: null, error: { message: 'x' } }) }).client);
     await expect(bad.loadRecentExpenseNotes()).rejects.toThrow(PosNetworkError);
+  });
+
+  it('ca vừa đóng: RPC tablet_closed_shift; sai dạng / null ⇒ null; lỗi ⇒ PosNetworkError', async () => {
+    const f = fakeClient({ rpc: async () => ({ data: { id: 'sh1', closed_at: '2026-11-18T16:00:00Z', auto_closed: true }, error: null }) });
+    expect(await createSupabaseBackend(f.client).loadClosedShift('sh1')).toEqual({ id: 'sh1', closed_at: '2026-11-18T16:00:00Z', auto_closed: true });
+    expect(f.raw.rpc).toHaveBeenCalledWith('tablet_closed_shift', { p_shift: 'sh1' });
+    expect(parseClosedShift(null)).toBeNull();
+    expect(parseClosedShift({ id: 'sh1' })).toBeNull();
+    expect(parseClosedShift({ id: 'sh1', closed_at: 't' })).toEqual({ id: 'sh1', closed_at: 't', auto_closed: false });
+    const bad = createSupabaseBackend(fakeClient({ rpc: async () => ({ data: null, error: { message: 'x' } }) }).client);
+    await expect(bad.loadClosedShift('sh1')).rejects.toThrow(PosNetworkError);
   });
 
   it('lỗi đọc ⇒ PosNetworkError', async () => {

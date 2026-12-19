@@ -3,7 +3,7 @@ import type { DebtHistory } from '@/domain/debt';
 import { DEFAULT_COUNT_ITEMS, type Order, type OrderItem, type ShiftExpense, type ShipDefaults } from '@/domain/types';
 import { parseRejectReason } from '@/domain/orderWrite';
 import { createSupabaseCatalogSource, type CatalogData } from './catalog';
-import type { OpenState, PushResult, TabletShift, WireOp } from './types';
+import type { ClosedShiftInfo, OpenState, PushResult, TabletShift, WireOp } from './types';
 
 /** Phạm vi thay đổi server báo về: ca + đơn của hồ sơ tablet, hoặc danh mục (menu, giá, nhân viên, dư nợ…). */
 export type PulseScope = 'open' | 'catalog';
@@ -23,6 +23,8 @@ export interface PosBackend {
   loadShipDefaults(shiftId: string): Promise<ShipDefaults | null>;
   /** Ghi chú gần đây của khoản chi (RPC `recent_expense_notes`): tối đa 8 chữ, không số tiền. */
   loadRecentExpenseNotes(): Promise<string[]>;
+  /** Ca của quầy mình đã đóng (RPC `tablet_closed_shift`); chưa đóng / không phải của quầy ⇒ null. */
+  loadClosedShift(shiftId: string): Promise<ClosedShiftInfo | null>;
   /** Nghe thay đổi của hồ sơ tablet + danh mục. Trả hàm hủy đăng ký. */
   subscribe(profileId: string, onPulse: (scope: PulseScope) => void, onStatus: (s: ChannelStatus) => void): () => void;
 }
@@ -197,6 +199,11 @@ export function createSupabaseBackend(client: SupabaseClient): PosBackend {
       if (error) throw new PosNetworkError(`Không tải được ghi chú gần đây: ${error.message}`, error.code ?? null);
       return Array.isArray(data) ? data.filter((x): x is string => typeof x === 'string') : [];
     },
+    async loadClosedShift(shiftId) {
+      const { data, error } = await client.rpc('tablet_closed_shift', { p_shift: shiftId });
+      if (error) throw new PosNetworkError(`Không đọc được ca vừa đóng: ${error.message}`, error.code ?? null);
+      return parseClosedShift(data);
+    },
     subscribe(profileId, onPulse, onStatus) {
       const openKey = `profile:${profileId}`;
       onStatus('connecting');
@@ -215,4 +222,12 @@ export function createSupabaseBackend(client: SupabaseClient): PosBackend {
       return () => void client.removeChannel(ch);
     },
   };
+}
+
+/** Kết quả RPC `tablet_closed_shift`; thiếu / sai dạng ⇒ null. */
+export function parseClosedShift(data: unknown): ClosedShiftInfo | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  if (typeof d.id !== 'string' || typeof d.closed_at !== 'string') return null;
+  return { id: d.id, closed_at: d.closed_at, auto_closed: d.auto_closed === true };
 }

@@ -161,7 +161,7 @@ function Stat({ icon, tone, value, label }: { icon: ReactNode; tone: string; val
   );
 }
 
-function StatusChip({ s, diff }: { s: Pick<ShiftRow, 'status'>; diff: number | null }) {
+function StatusChip({ s, diff }: { s: Pick<ShiftRow, 'status' | 'auto_closed'>; diff: number | null }) {
   if (s.status === 'open')
     return (
       <Chip className={TONE.green}>
@@ -169,6 +169,7 @@ function StatusChip({ s, diff }: { s: Pick<ShiftRow, 'status'>; diff: number | n
         Đang mở
       </Chip>
     );
+  if (s.auto_closed) return <AutoClosedChip />;
   if (diff === null)
     return (
       <Chip className={TONE.gray}>
@@ -265,10 +266,22 @@ function ShiftDetailPage() {
   );
 }
 
+/** Ca server tự đóng theo giờ của quầy: không có số đếm nên không có chênh lệch. */
+function AutoClosedChip() {
+  return (
+    <Chip className={TONE.amber} testId="shift-auto-closed">
+      <Clock aria-hidden className="h-3.5 w-3.5" />
+      Tự đóng – không đếm
+    </Chip>
+  );
+}
+
 function ShiftBody({ detail, onChanged }: { detail: ShiftDetail; onChanged: () => Promise<void> }) {
   const { shift: s, reconcile: r, adjustments } = detail;
   const adj = (k: AdjustmentKind) => adjustments.filter((a) => a.kind === k).reduce((n, a) => n + a.qty, 0);
   const closed = s.status === 'closed';
+  /** Đã đóng VÀ có số đếm (ca tự đóng không có) ⇒ mới có Đếm được / Còn lại / Chênh lệch. */
+  const counted = closed && !s.auto_closed;
   const diff = r.cash.diff ?? 0;
   // Thứ ca này không đếm ⇒ ẩn hẳn (thẻ tiền mặt, cột bao bì, nút bổ sung).
   const counts = s.count_items ?? DEFAULT_COUNT_ITEMS;
@@ -293,7 +306,9 @@ function ShiftBody({ detail, onChanged }: { detail: ShiftDetail; onChanged: () =
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
-          {closed ? (
+          {s.auto_closed ? (
+            <AutoClosedChip />
+          ) : closed ? (
             <Chip className={TONE.gray}>
               <CircleCheck aria-hidden className="h-3.5 w-3.5" />
               Đã đóng
@@ -325,7 +340,7 @@ function ShiftBody({ detail, onChanged }: { detail: ShiftDetail; onChanged: () =
           }
           label="Đơn đã thu"
         />
-        {closed && countsCash ? (
+        {counted && countsCash ? (
           <Tile tone={diff ? 'bg-[#fdecec]' : 'bg-[#e8f7ee]'} value={formatSigned(diff)} label="Chênh lệch tiền" />
         ) : (
           <Tile tone="bg-[#f8f8f8]" value={formatVnd(r.cash.expected)} label="Tiền mặt kỳ vọng" />
@@ -379,12 +394,12 @@ function ShiftBody({ detail, onChanged }: { detail: ShiftDetail; onChanged: () =
         <KV roomy label="Kỳ vọng">
           <span data-testid="rep-cash-expected">{formatVnd(r.cash.expected)}</span>
         </KV>
-        {closed && (
+        {counted && (
           <KV roomy label="Đếm được">
             <span data-testid="rep-cash-counted">{formatVnd(r.cash.counted ?? 0)}</span>
           </KV>
         )}
-        {closed && (
+        {counted && (
           <p className="mt-0 flex items-center justify-between gap-2.5 border-t border-line pt-3 text-sm leading-[18px]">
             <span className="font-semibold">Chênh lệch</span>
             <Chip className={`num ${diff ? TONE.red : TONE.green}`}>
@@ -447,9 +462,9 @@ function ShiftBody({ detail, onChanged }: { detail: ShiftDetail; onChanged: () =
         ))}
       </div>
       {packRow('Đầu ca + bổ sung', 'supply')}
-      {closed && packRow('Còn lại', 'left')}
+      {counted && packRow('Còn lại', 'left')}
       {packRow('Thực dùng / theo đơn', 'used')}
-      {closed && packRow('Chênh lệch', 'diff')}
+      {counted && packRow('Chênh lệch', 'diff')}
     </section>
   );
 

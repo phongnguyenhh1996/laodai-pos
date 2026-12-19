@@ -26,6 +26,8 @@ export interface ShiftRow {
   close_cans_left: number | null;
   close_cash_counted: Money | null;
   recalculated_at: string | null;
+  /** Server tự đóng theo giờ tự đóng ca của quầy: không có số đếm. */
+  auto_closed?: boolean;
 }
 
 export interface AdjustmentRow {
@@ -75,7 +77,7 @@ export interface ShiftDetail {
 
 const SHIFT_COLUMNS =
   'id,tablet_profile_id,staff_id,opened_at,closed_at,status,open_boxes,open_plates,open_cans,open_float,count_items,' +
-  'close_boxes_left,close_plates_left,close_cans_left,close_cash_counted,recalculated_at,staff(name),tablet_profiles(name)';
+  'close_boxes_left,close_plates_left,close_cans_left,close_cash_counted,recalculated_at,auto_closed,staff(name),tablet_profiles(name)';
 
 type RawShift = Omit<ShiftRow, 'staff_name' | 'tablet_name'> & { staff: { name: string } | null; tablet_profiles: { name: string } | null };
 

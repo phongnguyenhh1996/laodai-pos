@@ -18,6 +18,8 @@ export interface TabletSnapshot {
   conn: ConnState;
   /** Lỗi của lần tải / gửi gần nhất (null khi đã ổn). */
   error: string | null;
+  /** Ca đang mở vừa bị server tự đóng theo giờ của quầy: giờ đóng, hiện ở màn mở ca tới khi mở ca mới. */
+  autoClosedAt?: string | null;
 }
 
 /** Nguồn trạng thái mạng (trình duyệt: `navigator.onLine` + sự kiện online/offline). */
@@ -227,6 +229,7 @@ export class TabletStore {
   setShift(shift: TabletShift | null): void {
     // Ca khác ⇒ khoản chi của ca cũ không còn thuộc ca đang mở.
     this.patchOpen((o) => ({ ...o, shift, expenses: shift && shift.id === o.shift?.id ? o.expenses : [] }));
+    if (shift && this.snap.autoClosedAt) this.emit({ autoClosedAt: null });
   }
 
   /** Khoản chi vừa ghi / hủy ⇒ thêm / thay ngay trong danh sách của ca đang mở. */
@@ -286,13 +289,26 @@ export class TabletStore {
         const open = await this.backend.loadOpenState(profileId);
         if (this.profileId !== profileId) return;
         if (rev !== this.localRev) continue; // có thao tác ghi xen vào giữa lúc tải ⇒ dữ liệu vừa tải có thể đã cũ
-        this.emit({ open, error: null });
+        const gone = this.snap.open?.shift && !open.shift ? this.snap.open.shift.id : null;
+        this.emit({ open, error: null, ...(open.shift && this.snap.autoClosedAt ? { autoClosedAt: null } : {}) });
+        // Ca đang mở biến mất mà máy này không đóng ⇒ hỏi server có phải tự đóng không.
+        if (gone) void this.checkAutoClosed(profileId, gone);
       } catch (e) {
         if (this.profileId === profileId) this.emit({ error: errText(e) });
       }
       break;
     }
     this.plan('poll-open', this.pollMs, () => void this.refreshOpen());
+  }
+
+  private async checkAutoClosed(profileId: string, shiftId: string): Promise<void> {
+    try {
+      const info = await this.backend.loadClosedShift(shiftId);
+      if (this.profileId !== profileId || this.snap.open?.shift || !info?.auto_closed) return;
+      this.emit({ autoClosedAt: info.closed_at });
+    } catch {
+      // Không quan trọng: máy vẫn về màn mở ca, chỉ thiếu dòng báo.
+    }
   }
 
   private async loadCatalog(): Promise<void> {

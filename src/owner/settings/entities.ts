@@ -1,5 +1,5 @@
 // Mô tả từng loại cài đặt cho màn danh sách + màn sửa dùng chung (SettingsPages.tsx).
-import { ListChecks, Printer, type LucideIcon } from 'lucide-react';
+import { Clock, ListChecks, Printer, type LucideIcon } from 'lucide-react';
 import {
   CatalogError, checkCombo, checkMenu, checkProduct, checkStaff, checkTabletProfile, checkTopping,
   parseCountInput,
@@ -20,7 +20,7 @@ export interface Option {
 export interface FieldDef {
   key: string;
   label: string;
-  kind: 'text' | 'money' | 'count' | 'bool' | 'select' | 'multi' | 'date';
+  kind: 'text' | 'money' | 'count' | 'bool' | 'select' | 'multi' | 'date' | 'time';
   options?: (form: Form, cat: OwnerCatalog) => Option[];
   /** Chỉ chọn lúc tạo mới (vd. menu của món: đổi về sau làm combo / đơn cũ lệch menu). */
   createOnly?: boolean;
@@ -77,6 +77,12 @@ export interface EntityDef {
 // ---------------------------------------------------------------- đọc form
 
 const str = (f: Form, k: string) => String(f[k] ?? '');
+/** Giờ tự đóng ca "HH:MM" (ô `type="time"`). */
+function autoCloseAt(f: Form): string {
+  const v = str(f, 'auto_close_at').trim();
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new CatalogError('Giờ tự đóng: chọn giờ, vd. 23:00');
+  return v;
+}
 const bool = (f: Form, k: string) => f[k] === true;
 const list = (f: Form, k: string) => (Array.isArray(f[k]) ? (f[k] as string[]) : []);
 
@@ -363,7 +369,8 @@ const profiles: EntityDef = {
       counts.includes('cans') && `${p.default_cans ?? 0} lon`,
       counts.includes('cash') && `${formatVnd(p.default_float)} tiền lẻ`,
     ].filter(Boolean);
-    return `Menu ${menuName(c, p.menu_id)} · ${start.length ? `đầu ca ${start.join(', ')}` : 'không đếm khi đóng ca'}`;
+    const auto = p.auto_close_at ? ` · tự đóng ${p.auto_close_at.slice(0, 5)}` : '';
+    return `Menu ${menuName(c, p.menu_id)} · ${start.length ? `đầu ca ${start.join(', ')}` : 'không đếm khi đóng ca'}${auto}`;
   },
   fields: [
     { key: 'name', label: 'Tên quầy', kind: 'text' },
@@ -395,6 +402,17 @@ const profiles: EntityDef = {
     { key: 'count_boxes', label: 'Số hộp còn lại', kind: 'bool' },
     { key: 'count_plates', label: 'Số dĩa sạch còn lại', kind: 'bool' },
     { key: 'count_cans', label: 'Số lon còn lại', kind: 'bool' },
+    // Quên đóng ca ⇒ server tự đóng ở giờ này, không có số đếm (docs/plans/tu-dong-ca.md).
+    {
+      key: 'auto_close_on',
+      label: 'Tự đóng ca',
+      kind: 'bool',
+      section: 'Tự đóng ca',
+      sectionHint: 'Ca còn mở tới giờ này thì tự đóng, không có số đếm',
+      sectionIcon: Clock,
+      side: true,
+    },
+    { key: 'auto_close_at', label: 'Giờ tự đóng', kind: 'time', when: (f) => f.auto_close_on === true },
     // SPEC 12.2: chỉ bật / tắt in TỰ ĐỘNG; bấm in tay lúc nào cũng in được.
     {
       key: 'auto_print_kitchen',
@@ -422,6 +440,8 @@ const profiles: EntityDef = {
       auto_print_kitchen: p?.auto_print_kitchen !== false,
       auto_reprint_kitchen_on_edit: p?.auto_reprint_kitchen_on_edit !== false,
       auto_print_bill: p?.auto_print_bill !== false,
+      auto_close_on: !!p?.auto_close_at,
+      auto_close_at: p?.auto_close_at ? p.auto_close_at.slice(0, 5) : '23:00',
     };
   },
   fromForm: (f, c, selfId) => {
@@ -437,6 +457,7 @@ const profiles: EntityDef = {
       auto_print_kitchen: f.auto_print_kitchen === true,
       auto_reprint_kitchen_on_edit: f.auto_reprint_kitchen_on_edit === true,
       auto_print_bill: f.auto_print_bill === true,
+      auto_close_at: f.auto_close_on === true ? autoCloseAt(f) : null,
     };
     checkTabletProfile(v, c, selfId);
     return v;

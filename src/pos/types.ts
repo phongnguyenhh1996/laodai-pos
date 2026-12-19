@@ -68,6 +68,13 @@ export type PushResult =
   | { status: 'ok' | 'duplicate'; order?: Order; shift?: TabletShift; expense?: ShiftExpense }
   | { status: 'rejected'; reason: RejectReason };
 
+/** Ca vừa đóng của quầy (RPC `tablet_closed_shift`): chỉ giờ đóng + cờ tự đóng, không có số (đếm mù). */
+export interface ClosedShiftInfo {
+  id: string;
+  closed_at: string;
+  auto_closed: boolean;
+}
+
 /** Trạng thái hiện tại của hồ sơ tablet trên server. */
 export interface OpenState {
   shift: TabletShift | null;

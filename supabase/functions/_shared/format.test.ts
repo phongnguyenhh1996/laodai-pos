@@ -91,6 +91,19 @@ const samples: Notification[] = [
       reconcile: { ...rec, ship: { shop_orders: 2, external_orders: 3, shop_fee: 20_000, external_fee: 15_000, payout: 30_000, external_profit: -15_000 } },
     },
   },
+  // Tự đóng ca theo giờ của quầy: không có số đếm.
+  {
+    kind: 'shift_close',
+    payload: {
+      ...base, ...ctx, closed_at: '2026-11-18T16:00:00Z', adjusted: false, auto: true,
+      reconcile: {
+        ...rec,
+        cash: { ...rec.cash, counted: null, diff: null },
+        boxes: { ...rec.boxes, used: null, diff: null },
+        plates: { ...rec.plates, used: null, diff: null },
+      },
+    },
+  },
   // Khoản chi (SPEC 4.9 / 6).
   { kind: 'expense_created', payload: { ...base, ...ctx, expense: exp, actor: 'staff', before: null, recalculated: null } },
   { kind: 'expense_voided', payload: { ...base, ...ctx, expense: exp, actor: 'staff', before: null, recalculated: null } },

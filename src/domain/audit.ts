@@ -225,8 +225,9 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'before' | 'after' 
   switch (e.action) {
     case 'shift_close':
       // Nhật ký chỉ ghi số nhân viên đếm; đối soát xem ở báo cáo ca.
-      // Chỉ những thứ ca này đếm (bản ghi cũ: tiền, hộp, dĩa).
-      lines.push(`Đếm: ${shiftCounts(after, 'close').join(' · ') || 'không đếm gì'}`);
+      // Chỉ những thứ ca này đếm (bản ghi cũ: tiền, hộp, dĩa). Ca server tự đóng theo giờ ⇒ không có số đếm.
+      if (after.auto_closed === true) lines.push('Tự đóng theo giờ của quầy · không đếm');
+      else lines.push(`Đếm: ${shiftCounts(after, 'close').join(' · ') || 'không đếm gì'}`);
       break;
     case 'shift_open':
       lines.push(`Đầu ca: ${shiftCounts(after, 'open').join(' · ') || 'không đếm gì'}`);

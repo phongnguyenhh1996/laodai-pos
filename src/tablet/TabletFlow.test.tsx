@@ -1217,6 +1217,32 @@ describe('đóng ca', () => {
     await screen.findByTestId('shift-closed');
     expect(server.ops.at(-1)!.payload).toEqual({ shift_id: expect.any(String), boxes_left: 186, cans_left: 40, cash_counted: 545_000 });
   });
+
+  it('server tự đóng ca theo giờ của quầy ⇒ về màn mở ca, báo giờ tự đóng; mở ca mới thì hết báo', async () => {
+    await startShift('s1');
+    act(() => server.autoClose('tab-a', '2026-11-18T16:00:00.000Z'));
+    expect(await screen.findByTestId('auto-closed-notice')).toHaveTextContent('Ca trước đã tự đóng lúc 23:00');
+    expect(tid('open-shift-screen')).toBeInTheDocument();
+    click('staff-s2');
+    click('open-shift');
+    await screen.findByTestId('queue-screen');
+    // Ca mới mở ⇒ hết báo; ca này tự đóng tiếp thì báo lại đúng giờ mới.
+    act(() => server.autoClose('tab-a', '2026-11-19T16:30:00.000Z'));
+    expect(await screen.findByTestId('auto-closed-notice')).toHaveTextContent('lúc 23:30');
+  });
+
+  it('máy khác đóng ca (không phải tự đóng) ⇒ về màn mở ca, không báo tự đóng', async () => {
+    await startShift('s1');
+    const s = server.openShift('tab-a')!;
+    act(() => {
+      s.status = 'closed';
+      s.close = { closed_at: '2026-11-18T16:00:00.000Z' };
+      server.pulse('open', 'tab-a');
+    });
+    await screen.findByTestId('open-shift-screen');
+    await act(async () => {});
+    expect(screen.queryByTestId('auto-closed-notice')).toBeNull();
+  });
 });
 
 describe('ghi nợ & thu nợ', () => {

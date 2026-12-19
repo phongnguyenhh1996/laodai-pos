@@ -62,7 +62,8 @@ staff_day_marks   id, staff_id, day, kind (off|work), reason, at   -- đánh d�
 menus             id, name                                   -- "Xôi", "Cơm gà"
 tablet_profiles   id, name, menu_id, default_dine_type (dinein|takeaway),   -- quầy, ADR 0009 (bỏ points)
                   default_boxes, default_plates, default_cans, default_float, count_items,
-                  auto_print_kitchen, auto_reprint_kitchen_on_edit, auto_print_bill  -- bool, mục 12
+                  auto_print_kitchen, auto_reprint_kitchen_on_edit, auto_print_bill,  -- bool, mục 12
+                  auto_close_at                               -- giờ tự đóng ca (time, giờ quán); null = tắt, mục 4.6
 tables            id, tablet_profile_id, name (≤ 10 ký tự), sort, active  -- bàn của quầy, ADR 0010;
                   -- tên không trùng trong quầy (chỉ xét bàn đang dùng); quầy luôn có ≥ 1 bàn đang dùng,
                   -- quầy mới tự có 12 bàn "1"–"12"; tablet chỉ đọc bàn của quầy mình
@@ -86,7 +87,8 @@ sold_out          tablet_profile_id, item_kind (product|topping), item_id, day, 
 shifts            id, tablet_profile_id, staff_id, opened_at, closed_at,
                   open_boxes, open_plates, open_float,           -- lấy từ mặc định
                   close_boxes_left, close_plates_left, close_cash_counted,
-                  status (open|closed), recalculated_at
+                  status (open|closed), recalculated_at,
+                  auto_closed                                 -- server tự đóng theo giờ của quầy, không số đếm (4.6)
 shift_adjustments id, shift_id, kind (boxes|plates|cash), qty, note, at  -- chủ bổ sung giữa ca
 shift_expenses    id, shift_id, amount, note, actor_kind (staff|owner), staff_id,  -- khoản chi (4.9)
                   at, voided_at, void_actor_kind              -- amount > 0, bội 1.000; note bắt buộc
@@ -194,6 +196,11 @@ Chọn khách → thấy dư nợ của khách đó → nhập số tiền + hì
 2. Xác nhận → màn hình chỉ hiện "Đã đóng ca". Không hiện số kỳ vọng hay chênh lệch.
 3. Không chặn nếu còn đơn mở; đơn mở vẫn thuộc ca cũ và chuyển tiếp sang ca sau.
 4. Server tính đối soát (mục 5) → Telegram báo cáo ca.
+
+**Tự đóng ca**: chủ bật **giờ tự đóng ca** cho từng quầy (Cài đặt → Quầy, mặc định 23:00). `pg_cron` chạy mỗi phút: ca còn mở đã tới mốc
+(lần đầu giờ đó tới **sau** lúc mở ca; mở 23:30 với giờ 23:00 ⇒ đóng 23:00 hôm sau) thì server đóng (`auto_closed = true`, người làm `system`).
+Không có số đếm và không nhập bù: đối soát chỉ có kỳ vọng, không có chênh lệch; chủ thấy nhãn "Tự đóng – không đếm".
+Đơn mở chuyển sang ca sau như đóng ca thường. Tablet đang mở ca ⇒ về màn mở ca, báo "Ca trước đã tự đóng lúc 23:00".
 
 ### 4.7 Chủ sửa đơn đã thanh toán
 Chỉ trên chế độ chủ. Sửa món / hình thức thanh toán / khách nợ (chọn khách đang nợ, tìm khách có sẵn, hoặc thêm khách nợ mới như tablet: tên bắt buộc, mô tả / SĐT tùy chọn, tạo khi lưu), có log trước/sau, `owner_edited = true`. Với đơn ship, chủ sửa được thêm **kiểu ship, phí ship / phụ thu, tiền trả shipper** (cùng luật như 4.2; tổng mới = tiền món mới + phí ship mới). Không sửa những thứ này thì giữ nguyên. Nếu ca đã đóng → **tính lại** đối soát, đánh dấu "đã điều chỉnh".
@@ -336,7 +343,7 @@ Gửi vào **một nhóm Telegram**, đồng thời lưu `audit_log` và xem đ�
 | Sự kiện | Báo ngay |
 |---|---|
 | Tablet đăng nhập; vào chế độ chủ trên tablet | ✅ |
-| Mở ca; đóng ca (kèm báo cáo) | ✅ |
+| Mở ca; đóng ca (kèm báo cáo); tự đóng ca: `🔴 Tự đóng ca – Lan – Tablet A (05:42–23:00) · không đếm` | ✅ |
 | Xóa đơn | ✅ |
 | Đơn ship mới; đổi địa chỉ / khách / kiểu ship / tiền trả shipper của đơn ship (tin ghi kiểu ship, phí ship hoặc phụ thu, tiền trả shipper) | ✅ |
 | Ghi nợ; thu nợ | ✅ |

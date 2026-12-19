@@ -588,6 +588,8 @@ function Field({
       );
     case 'date':
       return <FormInput label={def.label} hint={def.hint} type="date" value={String(value)} disabled={disabled} onChange={(e) => onChange(def.key, e.target.value)} data-testid={testId} />;
+    case 'time':
+      return <FormInput label={def.label} hint={def.hint} type="time" value={String(value)} disabled={disabled} onChange={(e) => onChange(def.key, e.target.value)} data-testid={testId} />;
     case 'money': {
       const vnd = parseCountInput(String(value));
       return (

@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { CircleAlert, LogIn, UserRound } from 'lucide-react';
 import { activeStaff } from '@/domain/catalog';
+import { hhmm } from '@/domain/time';
 import { pos, tabletStore } from '@/lib/pos';
 import { errorMessage } from '@/app/ui';
 import { Notice, useTablet } from './parts';
@@ -39,6 +40,9 @@ export function OpenShiftScreen() {
           Chưa tải được menu và danh sách nhân viên. Cần có mạng.
         </p>
       )}
+
+      {/* Ca trước còn mở tới giờ tự đóng của quầy ⇒ server đã đóng, không có số đếm. */}
+      <Notice testId="auto-closed-notice">{snap.autoClosedAt && `Ca trước đã tự đóng lúc ${hhmm(snap.autoClosedAt)}. Mở ca mới để bán tiếp.`}</Notice>
 
       <section data-testid="staff-picker" className="card flex flex-col gap-5 p-5 md:p-7">
         <div className="flex items-center gap-3">
