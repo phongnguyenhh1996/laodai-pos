@@ -34,6 +34,27 @@ describe('nhật ký', () => {
     ]);
   });
 
+  it('khách: nhãn, nhóm "Nợ", mô tả trước / sau khi sửa, ẩn, hiện lại, đổi địa chỉ theo đơn ship', () => {
+    for (const a of ['customer_update', 'customer_hide', 'customer_unhide', 'customer_address']) {
+      expect(actionLabel(a)).not.toBe(a);
+      expect(actionsForFilter('debts')).toContain(a);
+    }
+    const c = { name: 'Dũng', description: 'giáo viên', phone: '0909', address: null, hidden_at: null };
+    const d = (action: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null) =>
+      describeAudit({ action, entity: 'customer', reason: null, before, after });
+    expect(d('customer_update', c, { ...c, name: 'Anh Dũng', description: null, phone: '0911' })).toEqual([
+      'Dũng (giáo viên)',
+      'Tên: Dũng → Anh Dũng',
+      'Mô tả: giáo viên → —',
+      'SĐT: 0909 → 0911',
+    ]);
+    expect(d('customer_address', c, { ...c, address: '9 Pasteur' })).toEqual(['Dũng (giáo viên)', 'Địa chỉ: — → 9 Pasteur']);
+    expect(d('customer_hide', c, { ...c, hidden_at: '2026-12-15T03:00:00Z' })).toEqual(['Dũng (giáo viên)']);
+    expect(d('customer_unhide', { ...c, hidden_at: '2026-12-15T03:00:00Z' }, c)).toEqual(['Dũng (giáo viên)']);
+    expect(d('customer_update', null, null)).toEqual(['—']);
+    expect(d('customer_update', null, { name: 'Dũng' })).toEqual(['Dũng', 'Tên: — → Dũng']);
+  });
+
   it('bộ lọc loại: nhóm → nhiều action; tên action (link Telegram) → đúng action đó; trống → không lọc', () => {
     expect(actionsForFilter('edits')).toEqual(['order_update', 'order_delete', 'owner_edit_order']);
     expect(actionsForFilter('seq_gap')).toEqual(['seq_gap']);

@@ -239,7 +239,7 @@ export function DebtSheet({ order, busy, error, onClose, onConfirm }: { order: P
   const [customer, setCustomer] = useState<Customer | null>(() => {
     if (!o.customer) return null;
     // Khách mới của đơn ship chưa có trong sổ nợ: đơn được lưu (tạo khách) trước khi ghi nợ nên gửi id là đủ.
-    return book?.customers.find((c) => c.id === o.customer!.id) ?? { ...o.customer, address: null, merged_into_id: null };
+    return book?.customers.find((c) => c.id === o.customer!.id) ?? { ...o.customer, address: null, merged_into_id: null, hidden_at: null };
   });
 
   function confirm() {

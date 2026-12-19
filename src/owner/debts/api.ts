@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { debtItemsText } from '@/domain/debt';
-import type { Customer, Money, ToppingSnap } from '@/domain/types';
+import type { Customer, DineType, Money, ToppingSnap } from '@/domain/types';
 
 /** Sổ nợ (mục 7, màn chủ số 5): khách, dư nợ, lịch sử; chuyển khoản nợ sang khách khác; ghi thu nợ. */
 
@@ -38,7 +38,7 @@ export interface CustomerDebt {
   payments: DebtPaymentRow[];
 }
 
-const CUSTOMER_COLUMNS = 'id,name,description,phone,address,merged_into_id';
+const CUSTOMER_COLUMNS = 'id,name,description,phone,address,merged_into_id,hidden_at';
 
 function fail(what: string, error: { message: string }): never {
   throw new DebtsError(`Không tải được ${what}: ${error.message}`);
@@ -52,10 +52,7 @@ async function balances(client: SupabaseClient): Promise<Map<string, Money>> {
 
 /** Khách gốc (chưa bị gộp), đang nợ nhiều nhất ở trên. */
 export async function listDebts(client: SupabaseClient): Promise<DebtRow[]> {
-  const [{ data, error }, bal] = await Promise.all([
-    client.from('customers').select(CUSTOMER_COLUMNS).is('merged_into_id', null),
-    balances(client),
-  ]);
+  const [{ data, error }, bal] = await Promise.all([client.from('customers').select(CUSTOMER_COLUMNS).is('merged_into_id', null), balances(client)]);
   if (error) fail('khách', error);
   return ((data ?? []) as Customer[])
     .map((customer) => ({ customer, balance: bal.get(customer.id) ?? 0 }))
@@ -94,6 +91,13 @@ export async function loadDebtSummary(client: SupabaseClient, today: string): Pr
 }
 
 type RawItem = { name_snap: string; qty: number; toppings_snap: ToppingSnap[]; sort: number; removed_at: string | null };
+const itemsText = (items: RawItem[] | null) =>
+  debtItemsText(
+    (items ?? [])
+      .filter((i) => !i.removed_at)
+      .sort((a, b) => a.sort - b.sort)
+      .map((i) => ({ name: i.name_snap, qty: i.qty, toppings: (i.toppings_snap ?? []).map((t) => t.name) })),
+  );
 type RawOrder = { id: string; code: string; total: number; paid_at: string; order_items: RawItem[]; tablet_profiles: { name: string } | null; shift: { staff: { name: string } | null } | null };
 type RawPayment = { id: string; amount: number; method: 'cash' | 'transfer'; at: string; shifts: { staff: { name: string } | null } | null };
 
@@ -125,12 +129,7 @@ export async function loadCustomerDebt(client: SupabaseClient, customerId: strin
       paid_at: o.paid_at,
       tablet_name: o.tablet_profiles?.name ?? '',
       staff_name: o.shift?.staff?.name ?? '',
-      items: debtItemsText(
-        (o.order_items ?? [])
-          .filter((i) => !i.removed_at)
-          .sort((a, b) => a.sort - b.sort)
-          .map((i) => ({ name: i.name_snap, qty: i.qty, toppings: (i.toppings_snap ?? []).map((t) => t.name) })),
-      ),
+      items: itemsText(o.order_items),
     })),
     payments: ((pRes.data ?? []) as unknown as RawPayment[]).map((p) => ({
       id: p.id,
@@ -153,4 +152,74 @@ export async function transferDebt(client: SupabaseClient, orderIds: string[], t
 export async function recordOwnerDebtPayment(client: SupabaseClient, customerId: string, amount: Money, method: 'cash' | 'transfer'): Promise<void> {
   const { error } = await client.rpc('owner_record_debt_payment', { p_customer: customerId, p_amount: amount, p_method: method });
   if (error) throw new DebtsError(`Không ghi được: ${error.message}`);
+}
+
+/** Chủ sửa khách (tên bắt buộc; ô trống ⇒ xóa). Server cắt khoảng trắng, giới hạn độ dài, ghi nhật ký trước / sau. */
+export async function updateCustomer(client: SupabaseClient, customerId: string, f: { name: string; description: string; phone: string; address: string }): Promise<void> {
+  const { error } = await client.rpc('owner_update_customer', {
+    p_customer: customerId,
+    p_name: f.name,
+    p_description: f.description,
+    p_phone: f.phone,
+    p_address: f.address,
+  });
+  if (error) throw new DebtsError(`Không lưu được: ${error.message}`);
+}
+
+/** Ẩn / hiện lại khách. Server từ chối ẩn khi dư nợ khác 0. */
+export async function setCustomerHidden(client: SupabaseClient, customerId: string, hidden: boolean): Promise<void> {
+  const { error } = await client.rpc('owner_set_customer_hidden', { p_customer: customerId, p_hidden: hidden });
+  if (error) throw new DebtsError(`${hidden ? 'Không ẩn được' : 'Không hiện lại được'}: ${error.message}`);
+}
+
+export interface CustomerStats {
+  orders: number;
+  /** Gồm phí ship. */
+  total: Money;
+  lastPaidAt: string | null;
+}
+
+/** Thẻ "Đơn đã mua": số đơn, tổng tiền, lần mua gần nhất (đơn đã thu), tính ở server. */
+export async function loadCustomerStats(client: SupabaseClient, customerId: string): Promise<CustomerStats> {
+  const { data, error } = await client.rpc('owner_customer_stats', { p_customer: customerId });
+  if (error) fail('đơn đã mua', error);
+  const s = data as { orders: number; total: number; last_paid_at: string | null };
+  return { orders: s.orders, total: s.total, lastPaidAt: s.last_paid_at };
+}
+
+export interface BoughtOrder {
+  id: string;
+  code: string;
+  total: Money;
+  paid_at: string;
+  dine_type: DineType;
+  debt: boolean;
+  items: string;
+}
+
+/** Số đơn mỗi lần tải ở thẻ "Đơn đã mua". */
+export const BOUGHT_PAGE = 20;
+
+type RawBought = { id: string; code: string; total: number; paid_at: string; dine_type: DineType; payment_method: string | null; order_items: RawItem[] };
+
+/** Đơn đã thu của khách, mới nhất trước, từ vị trí `offset`. */
+export async function loadBoughtOrders(client: SupabaseClient, customerId: string, offset = 0): Promise<BoughtOrder[]> {
+  const { data, error } = await client
+    .from('orders')
+    .select('id,code,total,paid_at,dine_type,payment_method,order_items(name_snap,qty,toppings_snap,sort,removed_at)')
+    .eq('customer_id', customerId)
+    .eq('status', 'paid')
+    .order('paid_at', { ascending: false })
+    .order('id')
+    .range(offset, offset + BOUGHT_PAGE - 1);
+  if (error) fail('đơn đã mua', error);
+  return ((data ?? []) as unknown as RawBought[]).map((o) => ({
+    id: o.id,
+    code: o.code,
+    total: o.total,
+    paid_at: o.paid_at,
+    dine_type: o.dine_type,
+    debt: o.payment_method === 'debt',
+    items: itemsText(o.order_items),
+  }));
 }

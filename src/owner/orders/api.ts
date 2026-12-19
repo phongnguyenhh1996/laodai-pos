@@ -143,7 +143,7 @@ export async function loadEditCatalog(client: SupabaseClient, menuId: string): P
     client.from('products').select('id,menu_id,name,price,sort,active,boxes_takeaway,boxes_dinein,plates_dinein,cans,image_path').eq('menu_id', menuId),
     client.from('toppings').select('id,menu_id,name,price,extra_box_takeaway,sort,active').eq('menu_id', menuId),
     client.from('combos').select('id,menu_id,name,product_id,topping_ids,sort,active').eq('menu_id', menuId),
-    client.from('customers').select('id,name,description,phone,address,merged_into_id'),
+    client.from('customers').select('id,name,description,phone,address,merged_into_id,hidden_at'),
     client.rpc('customer_balances'),
   ]);
   for (const r of [p, t, c, cu, b]) if (r.error) throw new OrdersError(`Không tải được danh mục: ${r.error.message}`);

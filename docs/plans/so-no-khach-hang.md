@@ -58,20 +58,20 @@ Thứ tự deploy: **migration trước, frontend sau** (frontend đọc cột m
 
 ## Ticket 3 — Domain + gợi ý khách — cửa hai chiều
 
-- [ ] `Customer.hidden_at`; tải cột này ở `pos/catalog.ts` và `owner/debts/api.ts`; fixtures và `fakeServer` (gồm luật tự hiện lại).
-- [ ] Bỏ khách ẩn ở `suggestCustomers`. Sổ nợ của chủ vẫn phải tìm được trong bộ lọc "Đã ẩn".
-- [ ] `autoNewCustomer`: gõ tên trùng khách ẩn ⇒ tạo khách mới (không tự lấy lại khách ẩn).
-- [ ] Hàm thuần + test: lọc danh sách, dòng phụ của khách, tìm khách trùng SĐT (so phần chữ số).
-- [ ] Nhật ký (`domain/audit.ts`, `owner/log/visual.ts`): nhãn và mô tả cho `customer_update`, `customer_hide`, `customer_unhide`,
+- [x] `Customer.hidden_at`; tải cột này ở `pos/catalog.ts` và `owner/debts/api.ts`, `owner/orders/api.ts` (chỗ chọn khách khi chủ sửa đơn); fixtures và `fakeServer` (gồm luật tự hiện lại).
+- [x] Bỏ khách ẩn ở `suggestCustomers`. Sổ nợ của chủ vẫn phải tìm được trong bộ lọc "Đã ẩn".
+- [x] `autoNewCustomer`: gõ tên trùng khách ẩn ⇒ tạo khách mới (không tự lấy lại khách ẩn).
+- [x] Hàm thuần + test: lọc danh sách, dòng phụ của khách, tìm khách trùng SĐT (so phần chữ số).
+- [x] Nhật ký (`domain/audit.ts`, `owner/log/visual.ts`): nhãn và mô tả cho `customer_update`, `customer_hide`, `customer_unhide`,
       và `customer_address` (đã ghi từ trước nhưng chưa có nhãn); thêm vào nhóm "Nợ".
 
 ## Ticket 4 — UI Sổ nợ — cửa hai chiều
 
-- [ ] Danh sách: 3 nút lọc, dòng phụ đúng, không còn "Đã trả hết" cho khách chưa từng nợ.
-- [ ] Trang khách: sửa, ẩn / hiện lại, "Lịch sử nợ", "Đơn đã mua" với "Xem thêm".
-- [ ] Danh sách nhận chuyển nợ bỏ khách ẩn.
-- [ ] Cypress: sửa SĐT rồi tablet thấy số mới; ẩn khách rồi tablet không gợi ý; hiện lại; mở đơn từ "Đơn đã mua".
-- [ ] `npm run check`, `npm run test:db`, `npm run test:e2e`.
+- [x] Danh sách: 3 nút lọc, dòng phụ đúng, không còn "Đã trả hết" cho khách chưa từng nợ.
+- [x] Trang khách: sửa, ẩn / hiện lại, "Lịch sử nợ", "Đơn đã mua" với "Xem thêm".
+- [x] Danh sách nhận chuyển nợ bỏ khách ẩn.
+- [x] Cypress: sửa SĐT rồi tablet thấy số mới; ẩn khách rồi tablet không gợi ý; hiện lại; mở đơn từ "Đơn đã mua".
+- [x] `npm run check`, `npm run test:db`, `npm run test:e2e`.
 
 ## Tiêu chí xong
 

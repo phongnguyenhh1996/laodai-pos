@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { customerBalance, customerLabel, debtItemsText, openDebtOrders, debtPaymentProblem, debtBalances, rootCustomerId, suggestCustomers, totalDebt, transferDebt, type DebtOrder } from './debt';
+import { customerBalance, customerLabel, customerSubtitle, debtItemsText, filterDebtRows, findSamePhone, maskPhone, searchCustomers, openDebtOrders, debtPaymentProblem, debtBalances, rootCustomerId, suggestCustomers, totalDebt, transferDebt, type DebtOrder } from './debt';
 import { foldVietnamese } from './text';
 import type { Customer } from './types';
 
 const C = (id: string, name: string, description: string | null = null, merged_into_id: string | null = null, phone: string | null = null): Customer =>
-  ({ id, name, description, phone, address: null, merged_into_id });
+  ({ id, name, description, phone, address: null, merged_into_id, hidden_at: null });
 
 const customers = [
   C('c1', 'Dũng', 'giáo viên'),
@@ -91,6 +91,58 @@ describe('debt', () => {
     expect(debtPaymentProblem(0, 120_000)).toMatch('Nhập số tiền');
     expect(debtPaymentProblem(1.5, 120_000)).toMatch('Nhập số tiền');
     expect(debtPaymentProblem(10_000, 0)).toMatch('không còn nợ');
+  });
+});
+
+describe('khách ẩn và danh sách Sổ nợ', () => {
+  const hide = (c: Customer): Customer => ({ ...c, hidden_at: '2026-12-15T03:00:00Z' });
+  const list = [C('a', 'Dũng', 'giáo viên'), hide(C('b', 'Dũng', 'phường B', null, '0909 123 456')), C('c', 'Cô Hoa')];
+  const rows = [
+    { customer: list[0], balance: 50_000 },
+    { customer: list[1], balance: 0 },
+    { customer: list[2], balance: 0 },
+  ];
+  const ids = (xs: typeof rows) => xs.map((r) => r.customer.id);
+
+  it('chỗ chọn khách không gợi ý khách ẩn (tên, mô tả, SĐT); Sổ nợ của chủ vẫn tìm được', () => {
+    expect(suggestCustomers(list, 'dung').map((c) => c.id)).toEqual(['a']);
+    expect(suggestCustomers(list, 'phuong b')).toEqual([]);
+    expect(suggestCustomers(list, '0909')).toEqual([]);
+    expect(searchCustomers(list, 'dung').map((c) => c.id)).toEqual(['a', 'b']);
+  });
+
+  it('khách ẩn không chiếm chỗ trong số gợi ý tối đa', () => {
+    expect(suggestCustomers([hide(C('x', 'An')), C('y', 'An')], 'an', 1).map((c) => c.id)).toEqual(['y']);
+  });
+
+  it('lọc Tất cả (không gồm khách ẩn) / Đang nợ / Đã ẩn, kèm ô tìm; giữ thứ tự', () => {
+    expect(ids(filterDebtRows(rows, 'all'))).toEqual(['a', 'c']);
+    expect(ids(filterDebtRows(rows, 'owing'))).toEqual(['a']);
+    expect(ids(filterDebtRows(rows, 'hidden'))).toEqual(['b']);
+    expect(ids(filterDebtRows(rows, 'all', 'dung'))).toEqual(['a']);
+    expect(ids(filterDebtRows(rows, 'hidden', 'dung'))).toEqual(['b']);
+    expect(ids(filterDebtRows(rows, 'owing', 'hoa'))).toEqual([]);
+    expect(ids(filterDebtRows([...rows].reverse(), 'all', '  '))).toEqual(['c', 'a']);
+  });
+
+  it('dòng phụ: chưa từng nợ không ghi "Đã trả hết"; ngày trả theo giờ VN', () => {
+    const c = { description: 'giáo viên', phone: '0903 123 812' };
+    expect(customerSubtitle(c, 0, undefined)).toBe('giáo viên · 0903 ••• 812');
+    expect(customerSubtitle(c, 50_000, '2026-12-13T18:00:00Z')).toBe('giáo viên · 0903 ••• 812');
+    expect(customerSubtitle(c, 0, '2026-12-13T18:00:00Z')).toBe('giáo viên · Đã trả hết · 14/12');
+    expect(customerSubtitle({ description: null, phone: null }, 0, undefined)).toBe('');
+    expect(maskPhone('12345')).toBe('12345');
+  });
+
+  it('trùng SĐT: chỉ so chữ số; bỏ chính khách đó, khách đã gộp và số trống; ưu tiên khách đang hiện', () => {
+    const P = (id: string, phone: string | null, merged: string | null = null) => C(id, id, null, merged, phone);
+    const all = [P('a', '0909 123 456'), P('b', '0911.222.333'), P('m', '0933', 'a'), P('n', null)];
+    expect(findSamePhone(all, '0909-123-456', 'b')?.id).toBe('a');
+    expect(findSamePhone(all, '0909123456', 'a')).toBeNull();
+    expect(findSamePhone(all, '0933', 'b')).toBeNull();
+    expect(findSamePhone(all, ' ', 'b')).toBeNull();
+    expect(findSamePhone([hide(P('x', '0909')), P('y', '0909')], '0909', 'z')?.id).toBe('y');
+    expect(findSamePhone([hide(P('x', '0909'))], '0909', 'z')?.id).toBe('x');
   });
 });
 

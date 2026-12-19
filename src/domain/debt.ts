@@ -1,4 +1,6 @@
+import { shortDate } from './report';
 import { foldVietnamese } from './text';
+import { businessDate } from './time';
 import type { Customer, Money } from './types';
 
 export interface DebtOrder {
@@ -77,11 +79,16 @@ export function customerLabel(c: Pick<Customer, 'name' | 'description'>): string
   return c.description ? `${c.name} (${c.description})` : c.name;
 }
 
+/** Gợi ý ở các chỗ chọn khách: như `searchCustomers` nhưng bỏ khách ẩn. */
+export function suggestCustomers(customers: Customer[], query: string, limit = 8): Customer[] {
+  return searchCustomers(customers.filter((c) => !c.hidden_at), query, limit);
+}
+
 /**
- * Gợi ý khách: không phân biệt dấu, khớp tên hoặc mô tả, bỏ khách đã bị gộp.
+ * Tìm khách, kể cả khách ẩn (Sổ nợ của chủ): không phân biệt dấu, khớp tên, mô tả hoặc SĐT, bỏ khách đã bị gộp.
  * Khớp đầu tên xếp trước, sau đó theo tên.
  */
-export function suggestCustomers(customers: Customer[], query: string, limit = 8): Customer[] {
+export function searchCustomers(customers: Customer[], query: string, limit = customers.length): Customer[] {
   const q = foldVietnamese(query);
   if (!q) return [];
   const scored: Array<{ c: Customer; score: number }> = [];
@@ -89,7 +96,7 @@ export function suggestCustomers(customers: Customer[], query: string, limit = 8
     if (c.merged_into_id) continue;
     const name = foldVietnamese(c.name);
     const desc = foldVietnamese(c.description ?? '');
-    const phone = (c.phone ?? '').replace(/\D/g, '');
+    const phone = digits(c.phone);
     let score = -1;
     if (name.startsWith(q)) score = 0;
     else if (name.split(' ').some((w) => w.startsWith(q))) score = 1;
@@ -102,6 +109,42 @@ export function suggestCustomers(customers: Customer[], query: string, limit = 8
     .sort((a, b) => a.score - b.score || a.c.name.localeCompare(b.c.name, 'vi'))
     .slice(0, limit)
     .map((x) => x.c);
+}
+
+/** Bộ lọc của danh sách Sổ nợ. */
+export type DebtFilter = 'all' | 'owing' | 'hidden';
+
+/** Lọc danh sách Sổ nợ theo nút lọc và ô tìm, giữ thứ tự. "Tất cả" không gồm khách ẩn. */
+export function filterDebtRows<T extends { customer: Customer; balance: Money }>(rows: T[], filter: DebtFilter, query = ''): T[] {
+  const kept = rows.filter((r) => (filter === 'owing' ? r.balance > 0 : filter === 'hidden' ? !!r.customer.hidden_at : !r.customer.hidden_at));
+  if (!query.trim()) return kept;
+  const hit = new Set(searchCustomers(kept.map((r) => r.customer), query).map((c) => c.id));
+  return kept.filter((r) => hit.has(r.customer.id));
+}
+
+const digits = (phone: string | null) => (phone ?? '').replace(/\D/g, '');
+
+/** "0903 ••• 812". */
+export function maskPhone(phone: string): string {
+  const d = digits(phone);
+  return d.length >= 7 ? `${d.slice(0, 4)} ••• ${d.slice(-3)}` : phone;
+}
+
+/**
+ * Dòng phụ của khách trong Sổ nợ: mô tả + SĐT che bớt; khách từng trả nợ và nay hết nợ thì "Đã trả hết · ngày trả gần nhất".
+ * Dư nợ 0 mà chưa trả lần nào ⇒ chưa từng nợ. Luôn giữ mô tả để phân biệt hai khách trùng tên.
+ */
+export function customerSubtitle(c: Pick<Customer, 'description' | 'phone'>, balance: Money, lastPaidAt: string | undefined): string {
+  const detail = balance === 0 && lastPaidAt ? `Đã trả hết · ${shortDate(businessDate(new Date(lastPaidAt)))}` : c.phone && maskPhone(c.phone);
+  return [c.description, detail].filter(Boolean).join(' · ');
+}
+
+/** Khách khác có cùng SĐT (chỉ so phần chữ số), để cảnh báo khi sửa khách. Trùng cả khách đang hiện lẫn khách ẩn ⇒ trả khách đang hiện. */
+export function findSamePhone(customers: Customer[], phone: string, exceptId: string): Customer | null {
+  const d = digits(phone);
+  if (!d) return null;
+  const same = customers.filter((c) => c.id !== exceptId && !c.merged_into_id && digits(c.phone) === d);
+  return same.find((c) => !c.hidden_at) ?? same[0] ?? null;
 }
 
 /**

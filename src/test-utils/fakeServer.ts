@@ -188,15 +188,26 @@ export class FakeServer {
     if (customer) {
       const found = this.catalog.customers.find((c) => c.id === customer.id);
       if (found) found.address = n.order.address ?? found.address;
-      else this.catalog.customers.push({ ...customer, address: n.order.address, merged_into_id: null });
+      else this.catalog.customers.push({ ...customer, address: n.order.address, merged_into_id: null, hidden_at: null });
     }
     for (const [id, row] of this.itemRows) if (row.order_id === orderId && !lines.items.some((it) => it.id === id)) row.removed = true;
     for (const it of lines.items) this.itemRows.set(it.id, { order_id: orderId, item: clone(it), removed: false });
     return { order: n.order, customer_id: customer?.id ?? null, items: clone(lines.items) };
   }
 
+  /**
+   * Như trigger `unhide_customer` trên `orders`: khách ẩn tự hiện lại khi đơn vừa gắn khách, vừa thành ghi nợ,
+   * hoặc đơn ghi nợ đổi tổng tiền. Gọi sau khi ghi đơn; `before` = bản trước khi ghi (đơn mới ⇒ null).
+   */
+  private unhideCustomer(before: Order | null, after: Order): void {
+    const newDebt = after.payment_method === 'debt' && (before?.payment_method !== 'debt' || before.total !== after.total);
+    if (before && before.customer_id === after.customer_id && !newDebt) return;
+    const c = this.catalog.customers.find((x) => x.id === after.customer_id);
+    if (c) c.hidden_at = null;
+  }
+
   /** Như `private.order_customer`: khách gốc (theo `merged_into_id`), hoặc khách mới cần tên. Chưa ghi gì. */
-  private orderCustomer(c: OrderCustomerPayload | null): Omit<Customer, 'address' | 'merged_into_id'> | null {
+  private orderCustomer(c: OrderCustomerPayload | null): Omit<Customer, 'address' | 'merged_into_id' | 'hidden_at'> | null {
     if (!c) return null;
     let found = this.catalog.customers.find((x) => x.id === c.id);
     while (found?.merged_into_id) {
@@ -396,6 +407,7 @@ export class FakeServer {
           items: w.items,
         };
         this.orders.push(order);
+        this.unhideCustomer(null, order);
         return { data: { order: clone(order) }, catalog: !!w.customer_id };
       }
       case 'update_order': {
@@ -404,7 +416,9 @@ export class FakeServer {
         const menu = this.profileMenu(o.tablet_profile_id);
         const w = this.writeOrder(o.id, menu, u, u.total);
         const { customer: _c, ...fields } = w.order;
+        const before = clone(o);
         Object.assign(o, { ...fields, customer_id: w.customer_id, items: w.items, total: u.total });
+        this.unhideCustomer(before, o);
         return { data: { order: clone(o) }, catalog: !!w.customer_id };
       }
       case 'serve_order': {
@@ -427,11 +441,12 @@ export class FakeServer {
         if (p.method === 'debt') {
           const c = p.customer as Customer & { is_new: boolean };
           if (!this.catalog.customers.some((x) => x.id === c.id)) {
-            this.catalog.customers.push({ id: c.id, name: c.name, description: c.description, phone: c.phone, address: o.address, merged_into_id: null });
+            this.catalog.customers.push({ id: c.id, name: c.name, description: c.description, phone: c.phone, address: o.address, merged_into_id: null, hidden_at: null });
           }
           customer_id = c.id;
           this.catalog.balances[c.id] = (this.catalog.balances[c.id] ?? 0) + o.total;
         }
+        const before = clone(o);
         Object.assign(o, {
           status: 'paid',
           paid_at: now,
@@ -440,6 +455,7 @@ export class FakeServer {
           cash_given: p.method === 'cash' ? p.cash_given : null,
           customer_id,
         });
+        this.unhideCustomer(before, o);
         return { catalog: p.method === 'debt' };
       }
       case 'debt_payment': {

@@ -55,7 +55,7 @@ const COLUMNS = {
   product_tags: 'product_id,tag_id',
   tables: 'id,tablet_profile_id,name,sort,active',
   staff: 'id,name,active,sort',
-  customers: 'id,name,description,phone,address,merged_into_id',
+  customers: 'id,name,description,phone,address,merged_into_id,hidden_at',
 } as const;
 
 const PROFILE_COLUMNS =

@@ -290,6 +290,24 @@ describe('tạo đơn & thanh toán', () => {
     expect(server.catalog.customers.find((c) => c.id === sent.id)).toMatchObject({ name: 'Chị Lan', address: '7 Pasteur' });
   });
 
+  it('đơn ship gõ tên trùng khách ẩn ⇒ không gợi ý khách ẩn, bấm Xong tạo khách mới', async () => {
+    const hidden = server.catalog.customers.find((c) => c.id === 'c-hoa')!;
+    hidden.hidden_at = '2026-12-15T03:00:00Z';
+    await startShift();
+    await newOrder();
+    addProduct(XOI_GA.id);
+    click('order-dine-delivery');
+    fireEvent.change(tid('ship-customer-search'), { target: { value: 'Cô Hoa' } });
+    expect(screen.queryByTestId('customer-suggest-c-hoa')).toBeNull();
+    fireEvent.change(tid('order-address'), { target: { value: '7 Pasteur' } });
+    click('ship-sheet-done');
+    await createOrder();
+    const create = server.ops.find((op) => op.kind === 'create_order')!;
+    expect(create.payload).toMatchObject({ customer: { is_new: true, name: 'Cô Hoa' } });
+    expect((create.payload.customer as { id: string }).id).not.toBe('c-hoa');
+    expect(hidden.hidden_at).not.toBeNull();
+  });
+
   it('bấm Xong khi ô tìm khách khớp khách có sẵn hoặc chỉ là SĐT ⇒ không tự thêm khách', async () => {
     await startShift();
     await newOrder();

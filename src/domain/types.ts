@@ -234,6 +234,8 @@ export interface Customer {
   /** Địa chỉ giao gần nhất (đơn ship): chọn khách ⇒ điền sẵn. */
   address: string | null;
   merged_into_id: string | null;
+  /** Khách ẩn: thời điểm chủ ẩn ở Sổ nợ; null = đang hiện. */
+  hidden_at: string | null;
 }
 
 export interface DebtPayment {

@@ -351,8 +351,8 @@ describe('debtBook', () => {
   it('bỏ khách bị gộp; dư nợ theo khách gốc; không có danh mục ⇒ sổ rỗng', () => {
     const book = debtBook({
       customers: [
-        { id: 'a', name: 'A', description: null, phone: null, address: null, merged_into_id: null },
-        { id: 'b', name: 'B', description: null, phone: null, address: null, merged_into_id: 'a' },
+        { id: 'a', name: 'A', description: null, phone: null, address: null, merged_into_id: null, hidden_at: null },
+        { id: 'b', name: 'B', description: null, phone: null, address: null, merged_into_id: 'a', hidden_at: null },
       ],
       balances: { a: 5000 },
     });
@@ -360,6 +360,37 @@ describe('debtBook', () => {
     expect(book.balance('b')).toBe(5000);
     expect(book.balance('zzz')).toBe(0);
     expect(debtBook(undefined).customers).toEqual([]);
+  });
+});
+
+describe('khách ẩn (server giả theo trigger `unhide_customer`)', () => {
+  const hide = (id: string) => {
+    server.catalog.customers.find((c) => c.id === id)!.hidden_at = '2026-12-15T03:00:00Z';
+  };
+  const hiddenAt = (id: string) => server.catalog.customers.find((c) => c.id === id)!.hidden_at;
+  const ship = { dine_type: 'delivery' as const, address: '5 Hai Bà Trưng' };
+
+  it('đơn mới hoặc đơn vừa gắn khách ẩn ⇒ khách tự hiện lại', async () => {
+    await boot();
+    hide('c-gv');
+    await pos.createOrder(draft({ ...ship, customer: { id: 'c-gv' } }));
+    expect(hiddenAt('c-gv')).toBeNull();
+    const o = await pos.createOrder(draft({ ...ship }));
+    hide('c-gv');
+    await pos.updateOrder(o.id, { customer: { id: 'c-gv' } });
+    expect(hiddenAt('c-gv')).toBeNull();
+  });
+
+  it('sửa thứ khác hoặc thu tiền mặt đơn cũ ⇒ vẫn ẩn; ghi nợ ⇒ hiện lại', async () => {
+    await boot();
+    const a = await pos.createOrder(draft({ ...ship, customer: { id: 'c-gv' } }));
+    const b = await pos.createOrder(draft({ ...ship, customer: { id: 'c-gv' } }));
+    hide('c-gv');
+    await pos.updateOrder(a.id, { label: 'gọi trước khi giao' });
+    await pos.payOrder(a.id, { method: 'transfer' });
+    expect(hiddenAt('c-gv')).not.toBeNull();
+    await pos.payOrder(b.id, { method: 'debt', customer: { id: 'c-gv', name: 'Dũng' } });
+    expect(hiddenAt('c-gv')).toBeNull();
   });
 });
 

@@ -189,4 +189,74 @@ describe('D. Ghi nợ & thu nợ', () => {
       cy.task<{ debt_collected: { cash: number; transfer: number } }>('db:reconcile', shift.id).its('debt_collected').should('deep.include', { cash: 0, transfer: 0 });
     });
   });
+
+  it('Sổ nợ quản lý khách: lọc, sửa SĐT, ẩn / hiện lại, còn nợ không ẩn được, mở đơn từ "Đơn đã mua"; tablet thấy số mới và không gợi ý khách ẩn', () => {
+    cy.task<string[]>('scenario:debts', [{ customer: 'dungPhuongB', product: 'xoiGa' }]).then(([o1]) => {
+      cy.loginOwner();
+      cy.ownerNav('debts');
+      cy.get(tid('debt-filter-all')).should('have.attr', 'aria-pressed', 'true');
+      cy.get(tid(`debt-row-${GV}`)).should('contain.text', 'giáo viên').and('not.contain.text', 'Đã trả hết'); // chưa từng nợ
+      cy.get(tid('debt-filter-owing')).click();
+      cy.get(tid(`debt-row-${GV}`)).should('not.exist');
+      cy.get(tid(`debt-row-${PB}`)).should('contain.text', '25.000');
+      cy.get(tid('debt-filter-hidden')).click();
+      cy.get(tid('debt-empty')).should('have.text', 'Chưa ẩn khách nào.');
+
+      // Khách còn nợ: không ẩn được, có lý do. Sửa SĐT ⇒ trang khách hiện số mới.
+      cy.get(tid('debt-filter-all')).click();
+      cy.get(tid(`debt-row-${PB}`)).click();
+      cy.get(tid('customer-hide-open')).click();
+      cy.get(tid('customer-hide-blocked')).should('contain.text', '25.000');
+      cy.get(tid('customer-hide-ok')).click();
+      cy.get(tid('customer-hide-blocked')).should('not.exist');
+      cy.get(tid('customer-edit-open')).click();
+      cy.get(tid('customer-edit-name')).clear();
+      cy.get(tid('customer-edit-save')).click();
+      cy.get(tid('customer-edit-name-error')).should('have.text', 'Nhập tên khách.');
+      cy.get(tid('customer-edit-name')).type('Dũng');
+      cy.get(tid('customer-edit-phone')).clear().type('0912 345 678');
+      cy.get(tid('customer-edit-save')).click();
+      cy.get(tid('customer-edit')).should('not.exist');
+      cy.get(tid('customer-phone')).should('contain.text', '0912 345 678');
+      cy.task<Array<{ id: string; phone: string | null }>>('db:customers').then((cs) => expect(cs.find((c) => c.id === PB)!.phone).to.eq('0912 345 678'));
+
+      // Đơn đã mua: thống kê + mở đơn, quay lại đúng trang khách
+      cy.get(tid('bought-count')).should('have.text', '1');
+      cy.get(tid('bought-total')).should('have.text', '25.000');
+      cy.get(tid(`bought-${o1}`)).should('contain.text', 'Nợ').click();
+      cy.get(tid('order-detail')).should('be.visible');
+      cy.get(tid('owner-back')).click();
+      cy.get(tid('debt-customer')).should('be.visible');
+      cy.get(tid('customer-phone')).should('contain.text', '0912 345 678');
+
+      // Ẩn khách không nợ ⇒ sang bộ lọc "Đã ẩn"; hiện lại; ẩn lần nữa
+      cy.get(tid('owner-back')).click();
+      cy.get(tid(`debt-row-${GV}`)).click();
+      cy.get(tid('customer-status')).should('have.text', 'Chưa từng nợ');
+      cy.get(tid('customer-hide-open')).click();
+      cy.get(tid('customer-hide-confirm')).click();
+      cy.get(tid('customer-hidden-note')).should('be.visible');
+      cy.get(tid('customer-unhide')).click();
+      cy.get(tid('customer-hidden-note')).should('not.exist');
+      cy.get(tid('customer-hide-open')).click();
+      cy.get(tid('customer-hide-confirm')).click();
+      cy.get(tid('customer-unhide')).should('be.visible');
+      cy.get(tid('owner-back')).click();
+      cy.get(tid(`debt-row-${PB}`)).should('exist');
+      cy.get(tid(`debt-row-${GV}`)).should('not.exist');
+      cy.get(tid('debt-filter-hidden')).click();
+      cy.get(tid(`debt-row-${GV}`)).should('exist');
+    });
+
+    // Tablet: chọn khách cho đơn ship ⇒ khách ẩn không được gợi ý, khách vừa sửa hiện số mới
+    cy.viewport(1280, 800);
+    cy.activateTablet('A');
+    cy.openShift('Lan');
+    cy.newOrder();
+    cy.addSet('xoiGa');
+    cy.get(tid('order-dine-delivery')).click();
+    cy.get(tid('ship-customer-search')).type('dung');
+    cy.get(tid(`customer-suggest-${PB}`)).should('contain.text', '0912 345 678');
+    cy.get(tid(`customer-suggest-${GV}`)).should('not.exist');
+  });
 });

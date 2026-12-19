@@ -106,12 +106,12 @@ describe('createSupabaseCatalogSource', () => {
   });
 
   it('khách nợ + dư nợ theo khách gốc (gợi ý / thu nợ khi offline); lỗi dư nợ ⇒ báo lỗi', async () => {
-    const customers = [{ id: 'c1', name: 'Dũng', description: 'giáo viên', phone: null, merged_into_id: null }];
+    const customers = [{ id: 'c1', name: 'Dũng', description: 'giáo viên', phone: null, address: null, merged_into_id: null, hidden_at: null }];
     const { client, calls } = fakeClient({ ...tables(), customers: ok(customers) }, ok(d.config), ok([{ customer_id: 'c1', balance: 45_000 }]));
     const got = await createSupabaseCatalogSource(client)('tab-a');
     expect(got.customers).toEqual(customers);
     expect(got.balances).toEqual({ c1: 45_000 });
-    expect(calls.find((c) => c.table === 'customers')?.cols).toBe('id,name,description,phone,address,merged_into_id');
+    expect(calls.find((c) => c.table === 'customers')?.cols).toBe('id,name,description,phone,address,merged_into_id,hidden_at');
     const nul = fakeClient(tables(), ok(d.config), ok(null));
     expect((await createSupabaseCatalogSource(nul.client)('tab-a')).balances).toEqual({});
     const bad = fakeClient(tables(), ok(d.config), { data: null, error: { message: 'boom' } });

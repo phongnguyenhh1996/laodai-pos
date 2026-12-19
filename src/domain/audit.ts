@@ -1,5 +1,6 @@
 // Nhật ký (audit_log): nhãn, nhóm lọc và mô tả trước/sau cho màn Nhật ký và chi tiết đơn của chủ.
 import { itemsSummary } from './cart';
+import { customerLabel } from './debt';
 import { formatVnd } from './money';
 import { DAY_MARK_LABELS, PAYROLL_KIND_LABELS, formatDate, monthLabel, type DayMarkKind, type PayrollKind } from './payroll';
 import { DINE_LABELS, SHIP_MODE_LABELS, type DeleteReason, type DineType, type OrderItem, type OrderStatus, type PaymentMethod, type ShipMode } from './types';
@@ -38,6 +39,10 @@ export const ACTION_LABELS: Record<string, string> = {
   order_delete: 'Xóa đơn',
   owner_edit_order: 'Chủ sửa đơn đã thanh toán',
   customer_create: 'Tạo khách nợ',
+  customer_update: 'Sửa khách',
+  customer_hide: 'Ẩn khách',
+  customer_unhide: 'Hiện lại khách',
+  customer_address: 'Cập nhật địa chỉ khách',
   debt_payment: 'Thu nợ',
   debt_transfer: 'Chuyển nợ',
   seq_gap: 'Thiếu số đơn (device_seq)',
@@ -76,7 +81,7 @@ export const ACTION_GROUPS: Array<{ id: string; label: string; actions: string[]
   { id: 'orders', label: 'Đơn (tạo / sửa / ra món / thu / xóa)', actions: ['order_create', 'order_update', 'order_serve', 'order_pay', 'order_delete'] },
   { id: 'edits', label: 'Sửa & xóa đơn', actions: ['order_update', 'order_delete', 'owner_edit_order'] },
   { id: 'shifts', label: 'Ca', actions: ['shift_open', 'shift_close', 'shift_adjust'] },
-  { id: 'debts', label: 'Nợ', actions: ['customer_create', 'debt_payment', 'debt_transfer'] },
+  { id: 'debts', label: 'Nợ', actions: ['customer_create', 'customer_update', 'customer_hide', 'customer_unhide', 'customer_address', 'debt_payment', 'debt_transfer'] },
   { id: 'owner', label: 'Chủ', actions: ['owner_mode', 'owner_pin_set', 'owner_pin_removed', 'owner_edit_order', 'shift_adjust', 'settings_create', 'settings_update', 'payroll_add', 'payroll_void', 'day_off_add', 'day_off_update', 'day_off_remove', 'day_work_add', 'day_work_update', 'day_work_remove'] },
   { id: 'print', label: 'In phiếu bếp / bill', actions: ['print_request', 'print_printed', 'print_failed', 'print_expired', 'print_template_update'] },
   { id: 'sold_out', label: 'Hết món', actions: ['sold_out_set', 'sold_out_clear'] },
@@ -136,6 +141,9 @@ export function auditFlags(e: Pick<AuditEntry, 'action' | 'before' | 'reason'>):
   if (e.action === 'print_failed' && e.reason) return [e.reason];
   return [];
 }
+
+type CustomerSnap = { name?: string; description?: string | null; phone?: string | null; address?: string | null };
+const CUSTOMER_FIELDS = [['name', 'Tên'], ['description', 'Mô tả'], ['phone', 'SĐT'], ['address', 'Địa chỉ']] as const;
 
 const ADJUST_UNIT: Record<string, string> = { boxes: 'hộp', plates: 'dĩa', cans: 'lon', cash: 'tiền lẻ' };
 
@@ -246,6 +254,18 @@ export function describeAudit(e: Pick<AuditEntry, 'action' | 'before' | 'after' 
     case 'customer_create':
       lines.push([after.name, after.description, after.phone].filter(Boolean).join(' · '));
       break;
+    case 'customer_update':
+    case 'customer_address':
+    case 'customer_hide':
+    case 'customer_unhide': {
+      const prev = (e.before ?? {}) as CustomerSnap;
+      const next = after as CustomerSnap;
+      lines.push(customerLabel({ name: prev.name ?? next.name ?? '—', description: prev.description ?? null }));
+      for (const [k, label] of CUSTOMER_FIELDS) {
+        if ((prev[k] ?? null) !== (next[k] ?? null)) lines.push(`${label}: ${prev[k] ?? '—'} → ${next[k] ?? '—'}`);
+      }
+      break;
+    }
     case 'seq_gap':
       lines.push(`Thiếu số ${(after.missing as number[] | undefined)?.join(', ')} (nhận được số ${after.received})`);
       break;

@@ -55,7 +55,10 @@ export function OrderDetailPage() {
   const { orderId = '' } = useParams();
   const { client } = useOwner();
   const isTablet = useIsTablet();
-  const saved = (useLocation().state as { saved?: boolean } | null)?.saved === true;
+  const nav = useLocation().state as { saved?: boolean; back?: string } | null;
+  const saved = nav?.saved === true;
+  // Mở từ "Đơn đã mua" ở Sổ nợ ⇒ quay lại trang khách.
+  const back = nav?.back ?? '/owner/orders';
   const names = useNames();
   const [order, setOrder] = useState<OrderDetail | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +94,7 @@ export function OrderDetailPage() {
   );
 
   return (
-    <OwnerLayout title={o ? `Đơn #${o.code}` : 'Đơn'} subtitle={isTablet ? meta : undefined} back="/owner/orders" tabBar wide testId="order-detail">
+    <OwnerLayout title={o ? `Đơn #${o.code}` : 'Đơn'} subtitle={isTablet ? meta : undefined} back={back} tabBar wide testId="order-detail">
       <ErrorText testId="order-detail-error">{error ?? log.error}</ErrorText>
       {saved && (
         <p className="rounded-xl bg-[#e8f7ee] px-4 py-3 text-sm font-medium text-[#15803d]" data-testid="order-edit-saved">
@@ -147,9 +150,7 @@ function InfoCard({ o, meta }: { o: OrderDetail; meta: string }) {
                 {it.toppings_snap.length > 0 && ` (${it.toppings_snap.map((t) => t.name).join(', ')})`}
               </span>
             </span>
-            <span className="num shrink-0 text-sm font-semibold leading-[18px]">
-              {formatVnd((it.unit_price_snap + it.toppings_snap.reduce((s, t) => s + t.price, 0)) * it.qty)}
-            </span>
+            <span className="num shrink-0 text-sm font-semibold leading-[18px]">{formatVnd((it.unit_price_snap + it.toppings_snap.reduce((s, t) => s + t.price, 0)) * it.qty)}</span>
           </li>
         ))}
         {o.ship_fee > 0 && (
@@ -269,11 +270,7 @@ function DeleteCard({ o, onDeleted }: { o: OrderDetail; onDeleted: () => void })
   return (
     <Section
       title="Xóa đơn"
-      subtitle={
-        o.status === 'paid'
-          ? 'Đơn đã thanh toán: doanh thu, nợ của khách và đối soát ca (ca đã đóng sẽ được tính lại) sẽ bỏ đơn này.'
-          : 'Chọn lý do. Telegram sẽ được báo.'
-      }
+      subtitle={o.status === 'paid' ? 'Đơn đã thanh toán: doanh thu, nợ của khách và đối soát ca (ca đã đóng sẽ được tính lại) sẽ bỏ đơn này.' : 'Chọn lý do. Telegram sẽ được báo.'}
       testId="order-delete-sheet"
     >
       <div className="grid grid-cols-2 gap-2.5">
