@@ -16,7 +16,8 @@ File này là danh sách việc. Làm xong mục nào thì đánh dấu `[x]`. �
 ### Lọc theo ngày
 - [ ] Chỉ chủ. Ô chọn **một ngày** + nút nhanh Hôm nay / Hôm qua, dùng chung với Tất cả / Đang nợ / Đã ẩn. Mặc định không lọc ngày.
 - [ ] Lọc ngày ⇒ chỉ còn khách **có đơn ghi nợ trong ngày đó**; mỗi dòng hiện số đơn và tiền nợ của ngày đó cạnh dư nợ hiện tại.
-      Thẻ tổng: "Ngày 24/12: 7 đơn nợ · 420.000".
+      Thẻ tổng đổi thành "Tổng dư nợ ngày 24/12" = tổng đơn ghi nợ ngày đó còn chưa trả (330.000),
+      kèm "Ghi nợ trong ngày 7 đơn · 420.000" và "Đã trả 1 đơn · 90.000" (chủ sửa 25/12).
 - [ ] Ngày của đơn = ngày **lúc ghi nợ** (`paid_at`, giờ VN). Chủ sửa đơn hay chuyển nợ thì đơn giữ ngày gốc (đơn đã chuyển hiện ở khách nhận).
 - [ ] Không có dòng "thu nợ trong ngày" (ở Sổ nợ lẫn báo cáo ngày); các lần thu xem trong Lịch sử nợ của khách.
 
