@@ -5,6 +5,9 @@
  * thì token hết hạn trên server mà máy không biết ⇒ mọi request 401 mãi và quầy không lưu được đơn
  * (lỗi thật 19/12). Ở đây không tin đồng hồ máy: server nói hết hạn thì ép làm mới bằng refresh token
  * (refresh token không hết hạn) và gửi lại đúng request đó một lần.
+ *
+ * Chỉ 401 vì token (body nhắc tới JWT: PostgREST `PGRST30x`, cổng Edge "Invalid JWT") mới gửi lại. 401 nghiệp vụ
+ * của Edge Function (sai PIN) thì không: gửi lại là server đếm thêm một lần sai (lỗi thật: sai 1 lần mất 2 lượt).
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -20,6 +23,15 @@ export async function refreshAccessToken(client: SupabaseClient): Promise<string
 
 /** Chỉ REST / RPC và Edge Functions: auth tự lo token của nó, storage có thể gửi body dạng stream. */
 const RETRY_PATHS = ['/rest/v1/', '/functions/v1/'];
+
+/** 401 này có phải vì token (hết hạn / sai chữ ký) không. Đọc bản sao body, response gốc vẫn nguyên. */
+async function isTokenError(res: Response): Promise<boolean> {
+  const body = await res
+    .clone()
+    .text()
+    .catch(() => '');
+  return /jwt/i.test(body);
+}
 
 export function createSessionRetryFetch(
   refresh: RefreshAccessToken,
@@ -42,6 +54,7 @@ export function createSessionRetryFetch(
     if (res.status !== 401 || input instanceof Request) return res;
     const url = input instanceof URL ? input.href : input;
     if (!RETRY_PATHS.some((p) => url.includes(p))) return res;
+    if (!(await isTokenError(res))) return res;
 
     const token = await refreshOnce();
     if (!token) return res;
