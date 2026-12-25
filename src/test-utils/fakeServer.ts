@@ -37,6 +37,8 @@ export class FakeServer {
   /** Khoản chi (như bảng `shift_expenses`). */
   expenses: ShiftExpense[] = [];
   debtPayments: Array<{ id: string; customer_id: string; amount: number; method: 'cash' | 'transfer'; at: string }> = [];
+  /** Như bảng `debt_payment_orders`: đơn nợ mỗi lần thu của chủ đã trả (mỗi đơn chỉ một lần). */
+  debtPaymentOrders: Array<{ payment_id: string; order_id: string; amount: number }> = [];
   /** Thao tác server đã nhận (không tính lần gửi lại), theo thứ tự. */
   ops: WireOp[] = [];
 
@@ -209,6 +211,54 @@ export class FakeServer {
     if (before && before.customer_id === after.customer_id && !newDebt) return;
     const c = this.catalog.customers.find((x) => x.id === after.customer_id);
     if (c) c.hidden_at = null;
+  }
+
+  /**
+   * Chủ thu nợ theo đơn (như RPC `owner_record_debt_payment`): trả trọn các đơn đã chọn, số tiền = tổng các đơn.
+   * Gửi lại cùng `id` + cùng nội dung ⇒ kết quả cũ. Lỗi ném `Error` với đúng chữ của server.
+   */
+  ownerDebtPayment(input: { id?: string; customer_id: string; order_ids: string[]; method: 'cash' | 'transfer' }): {
+    id: string;
+    amount: number;
+    order_codes: string[];
+    balance: number;
+  } {
+    const id = input.id ?? crypto.randomUUID();
+    const ids = [...new Set(input.order_ids)].sort();
+    if (ids.length === 0) throw new Error('Chọn ít nhất một đơn');
+    const codesOf = (oids: string[]) =>
+      oids
+        .map((x) => this.order(x)!)
+        .sort((a, b) => a.paid_at!.localeCompare(b.paid_at!) || a.id.localeCompare(b.id))
+        .map((o) => o.code);
+    const prev = this.debtPayments.find((p) => p.id === id);
+    if (prev) {
+      const prevIds = this.debtPaymentOrders.filter((d) => d.payment_id === id).map((d) => d.order_id).sort();
+      if (prev.customer_id !== input.customer_id || prev.method !== input.method || prevIds.join() !== ids.join()) throw new Error('Mã lần thu đã dùng cho lần thu khác');
+      return { id, amount: prev.amount, order_codes: codesOf(prevIds), balance: this.catalog.balances[input.customer_id] ?? 0 };
+    }
+    if (!this.catalog.customers.some((c) => c.id === input.customer_id)) throw new Error('Không có khách');
+    const orders = ids.map((x) => this.order(x));
+    if (orders.some((o) => !o)) throw new Error('Có đơn không tồn tại');
+    const root = (cid: string | null) => {
+      let c = this.catalog.customers.find((x) => x.id === cid);
+      while (c?.merged_into_id) {
+        const next: string = c.merged_into_id;
+        c = this.catalog.customers.find((x) => x.id === next);
+      }
+      return c?.id;
+    };
+    const byCode = [...orders].sort((a, b) => a!.code.localeCompare(b!.code));
+    const bad = byCode.find((o) => o!.status !== 'paid' || o!.payment_method !== 'debt' || root(o!.customer_id) !== root(input.customer_id));
+    if (bad) throw new Error(`Đơn ${bad.code} không phải khoản nợ của khách này`);
+    const paid = byCode.find((o) => this.debtPaymentOrders.some((d) => d.order_id === o!.id));
+    if (paid) throw new Error(`Đơn ${paid.code} đã được trả`);
+    const amount = orders.reduce((t, o) => t + o!.total, 0);
+    this.debtPayments.push({ id, customer_id: input.customer_id, amount, method: input.method, at: new Date().toISOString() });
+    for (const o of orders) this.debtPaymentOrders.push({ payment_id: id, order_id: o!.id, amount: o!.total });
+    this.catalog.balances[input.customer_id] = (this.catalog.balances[input.customer_id] ?? 0) - amount;
+    this.pulse('catalog');
+    return { id, amount, order_codes: codesOf(ids), balance: this.catalog.balances[input.customer_id] };
   }
 
   /** Như `private.order_customer`: khách gốc (theo `merged_into_id`), hoặc khách mới cần tên. Chưa ghi gì. */

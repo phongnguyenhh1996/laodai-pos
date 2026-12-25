@@ -6,6 +6,8 @@
  * `A000000727`, mã BIN + số tài khoản), 54 là số tiền, 62 là thông tin thêm (62-08: nội dung), 63 là CRC.
  */
 
+import { bankNote } from '@/domain/text';
+
 export interface Tlv {
   id: string;
   value: string;
@@ -81,18 +83,6 @@ export function readVietQr(payload: string): VietQrInfo | null {
   return { bin, bank: BANKS[bin] ?? `Ngân hàng ${bin}`, account };
 }
 
-/** Nội dung chuyển khoản: chỉ chữ không dấu, số, khoảng trắng; tối đa 25 ký tự (giới hạn trường 62-08). */
-function cleanNote(note: string): string {
-  return note
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .replace(/[^A-Za-z0-9 ]/g, '')
-    .trim()
-    .slice(0, 25);
-}
-
 /**
  * Mã tĩnh → mã động có số tiền + nội dung. Giữ nguyên tài khoản nhận (38) và mọi trường khác của ngân hàng;
  * đổi 01 thành `12` (mã dùng một lần), đặt 54 (số tiền) và 62-08 (nội dung), tính lại CRC.
@@ -101,7 +91,7 @@ export function vietQrWithAmount(payload: string, amount: number, note: string):
   const fields = parseTlv(payload);
   if (!fields || !readVietQr(payload)) return payload;
   const extra = parseTlv(fields.find((f) => f.id === '62')?.value ?? '') ?? [];
-  const cleaned = cleanNote(note);
+  const cleaned = bankNote(note);
   const nextExtra = [...extra.filter((f) => f.id !== '08'), ...(cleaned ? [{ id: '08', value: cleaned }] : [])].sort((a, b) => a.id.localeCompare(b.id));
   const keep = fields.filter((f) => !['01', '54', '62', '63'].includes(f.id));
   const amt = Math.round(amount);

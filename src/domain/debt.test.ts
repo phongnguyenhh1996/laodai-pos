@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customerBalance, customerLabel, customerSubtitle, debtItemsText, filterDebtRows, findSamePhone, maskPhone, searchCustomers, openDebtOrders, debtPaymentProblem, debtBalances, rootCustomerId, suggestCustomers, totalDebt, transferDebt, type DebtOrder } from './debt';
+import { DEBT_ORDER_STATUS_LABEL, debtDay, debtOrderStatus, debtPickProblem, paidDebtOrderIds, paidForText, paymentOrderCodes, pickedDebtTotal, unpaidDebtOrders, customerBalance, customerLabel, customerSubtitle, debtItemsText, filterDebtRows, findSamePhone, maskPhone, searchCustomers, openDebtOrders, debtPaymentProblem, debtBalances, rootCustomerId, suggestCustomers, totalDebt, transferDebt, type DebtOrder } from './debt';
 import { foldVietnamese } from './text';
 import type { Customer } from './types';
 
@@ -156,5 +156,96 @@ describe('khoản còn nợ', () => {
   });
   it('món: số lượng + tên + topping', () => {
     expect(debtItemsText([{ name: 'Xôi gà', qty: 2, toppings: ['trứng', 'chả'] }, { name: 'Trà đá', qty: 1, toppings: [] }])).toBe('2 Xôi gà (trứng, chả), 1 Trà đá');
+  });
+});
+
+describe('thu nợ theo đơn', () => {
+  const o = (id: string, paid_at: string, total: number) => ({ id, code: id.toUpperCase(), paid_at, total });
+  const orders = [o('b03', '2026-12-24T11:40:00Z', 45_000), o('c41', '2026-12-02T04:00:00Z', 90_000), o('a12', '2026-12-24T04:20:00Z', 45_000)];
+  const links = [
+    { payment_id: 'p1', order_id: 'b03' },
+    { payment_id: 'p1', order_id: 'a12' },
+    { payment_id: 'p2', order_id: 'zz' },
+  ];
+  const paid = paidDebtOrderIds(links);
+
+  it('trạng thái đơn: Đã trả khi nằm trong một lần thu', () => {
+    expect(debtOrderStatus('a12', paid)).toBe('paid');
+    expect(debtOrderStatus('c41', paid)).toBe('unpaid');
+    expect(DEBT_ORDER_STATUS_LABEL[debtOrderStatus('c41', paid)]).toBe('Chưa trả');
+    expect(DEBT_ORDER_STATUS_LABEL.paid).toBe('Đã trả');
+  });
+
+  it('đơn chưa trả: cũ nhất trước, trả được đơn mới khi đơn cũ chưa trả', () => {
+    expect(unpaidDebtOrders(orders, new Set()).map((x) => x.id)).toEqual(['c41', 'a12', 'b03']);
+    expect(unpaidDebtOrders(orders, new Set(['b03'])).map((x) => x.id)).toEqual(['c41', 'a12']);
+    expect(unpaidDebtOrders(orders, paid).map((x) => x.id)).toEqual(['c41']);
+  });
+
+  it('số tiền = tổng đơn đã tick; bỏ đơn đã tick mà không còn trong danh sách', () => {
+    expect(pickedDebtTotal(orders, new Set())).toBe(0);
+    expect(pickedDebtTotal(orders, new Set(['a12', 'b03']))).toBe(90_000);
+    expect(pickedDebtTotal(orders, new Set(orders.map((x) => x.id)))).toBe(180_000); // Trả hết
+    expect(pickedDebtTotal(orders.slice(1), new Set(['b03', 'c41']))).toBe(90_000);
+  });
+
+  it('chưa tick đơn nào / khách hết nợ ⇒ chưa lưu được', () => {
+    expect(debtPickProblem(orders, new Set())).toBe('Chọn ít nhất một đơn');
+    expect(debtPickProblem(orders, new Set(['gone']))).toBe('Chọn ít nhất một đơn');
+    expect(debtPickProblem([], new Set(['a12']))).toBe('Khách này không còn nợ');
+    expect(debtPickProblem(orders, new Set(['c41']))).toBeNull();
+  });
+
+  it('lịch sử nợ: lần thu "trả cho …" theo giờ ghi nợ; lần thu cũ không gắn đơn ⇒ trống', () => {
+    expect(paymentOrderCodes('p1', links, orders)).toEqual(['A12', 'B03']);
+    expect(paidForText(paymentOrderCodes('p1', links, orders))).toBe('trả cho A12, B03');
+    expect(paymentOrderCodes('p9', links, orders)).toEqual([]);
+    expect(paidForText([])).toBe('');
+  });
+});
+
+describe('lọc Sổ nợ theo ngày ghi nợ', () => {
+  const list = [C('a', 'Tuấn'), C('b', 'Hoa'), C('m', 'Hoa cũ', null, 'b'), C('c', 'Nam'), C('d', 'Mai')];
+  // Giờ VN = UTC+7: 2026-12-23T17:30Z là 00:30 ngày 24/12; 2026-12-24T17:10Z là 00:10 ngày 25/12.
+  const day = [
+    { id: 'o1', customer_id: 'a', total: 45_000, paid_at: '2026-12-24T04:20:00Z' },
+    { id: 'o2', customer_id: 'a', total: 45_000, paid_at: '2026-12-23T17:30:00Z' },
+    { id: 'o3', customer_id: 'b', total: 100_000, paid_at: '2026-12-24T05:00:00Z' },
+    { id: 'o4', customer_id: 'm', total: 70_000, paid_at: '2026-12-24T06:00:00Z' }, // khách đã gộp vào b
+    { id: 'o5', customer_id: 'd', total: 90_000, paid_at: '2026-12-24T07:00:00Z' },
+    { id: 'o6', customer_id: 'c', total: 30_000, paid_at: '2026-12-24T17:10:00Z' }, // ngày 25/12
+    { id: 'o7', customer_id: 'c', total: 20_000, paid_at: '2026-12-23T16:59:00Z' }, // 23:59 ngày 23/12
+  ];
+  const paid = new Set(['o5', 'o1']);
+
+  it('ngày theo giờ VN; mỗi khách gốc có số đơn, tiền ghi nợ và phần chưa trả của ngày', () => {
+    const d = debtDay(list, day, paid, '2026-12-24');
+    expect(Object.fromEntries(d.byCustomer)).toEqual({
+      a: { orders: 2, amount: 90_000, unpaid: 45_000 },
+      b: { orders: 2, amount: 170_000, unpaid: 170_000 },
+      d: { orders: 1, amount: 90_000, unpaid: 0 },
+    });
+  });
+
+  it('thẻ tổng: Tổng dư nợ của ngày = đơn ngày đó còn chưa trả; ghi nợ trong ngày; đã trả', () => {
+    const { byCustomer: _b, ...sum } = debtDay(list, day, paid, '2026-12-24');
+    expect(sum).toEqual({ unpaid: 215_000, owingCustomers: 2, orders: 5, amount: 350_000, paidOrders: 2, paidAmount: 135_000 });
+  });
+
+  it('ngày không có đơn nợ ⇒ không khách nào, tổng 0', () => {
+    const d = debtDay(list, day, paid, '2026-12-20');
+    expect(d.byCustomer.size).toBe(0);
+    expect(d.unpaid + d.orders + d.paidOrders).toBe(0);
+  });
+
+  it('dùng chung với Tất cả / Đang nợ / Đã ẩn và ô tìm', () => {
+    const rows = list.filter((c) => !c.merged_into_id).map((customer) => ({ customer, balance: customer.id === 'd' ? 0 : 50_000 }));
+    const ids = (xs: typeof rows) => xs.map((r) => r.customer.id);
+    const d = debtDay(list, day, paid, '2026-12-24');
+    expect(ids(filterDebtRows(rows, 'all', '', d))).toEqual(['a', 'b', 'd']);
+    expect(ids(filterDebtRows(rows, 'owing', '', d))).toEqual(['a', 'b']);
+    expect(ids(filterDebtRows(rows, 'all', 'hoa', d))).toEqual(['b']);
+    expect(ids(filterDebtRows(rows, 'all', '', debtDay(list, day, paid, '2026-12-25')))).toEqual(['c']);
+    expect(ids(filterDebtRows(rows, 'all'))).toEqual(['a', 'b', 'c', 'd']);
   });
 });

@@ -1,6 +1,6 @@
 import { shortDate } from './report';
 import { foldVietnamese } from './text';
-import { businessDate } from './time';
+import { TZ, businessDate } from './time';
 import type { Customer, Money } from './types';
 
 export interface DebtOrder {
@@ -114,9 +114,16 @@ export function searchCustomers(customers: Customer[], query: string, limit = cu
 /** Bộ lọc của danh sách Sổ nợ. */
 export type DebtFilter = 'all' | 'owing' | 'hidden';
 
-/** Lọc danh sách Sổ nợ theo nút lọc và ô tìm, giữ thứ tự. "Tất cả" không gồm khách ẩn. */
-export function filterDebtRows<T extends { customer: Customer; balance: Money }>(rows: T[], filter: DebtFilter, query = ''): T[] {
-  const kept = rows.filter((r) => (filter === 'owing' ? r.balance > 0 : filter === 'hidden' ? !!r.customer.hidden_at : !r.customer.hidden_at));
+/**
+ * Lọc danh sách Sổ nợ theo nút lọc và ô tìm, giữ thứ tự. "Tất cả" không gồm khách ẩn.
+ * Có `day` (kết quả `debtDay`) ⇒ chỉ còn khách có đơn ghi nợ trong ngày đó.
+ */
+export function filterDebtRows<T extends { customer: Customer; balance: Money }>(rows: T[], filter: DebtFilter, query = '', day?: DebtDay): T[] {
+  const kept = rows.filter(
+    (r) =>
+      (filter === 'owing' ? r.balance > 0 : filter === 'hidden' ? !!r.customer.hidden_at : !r.customer.hidden_at) &&
+      (!day || day.byCustomer.has(r.customer.id)),
+  );
   if (!query.trim()) return kept;
   const hit = new Set(searchCustomers(kept.map((r) => r.customer), query).map((c) => c.id));
   return kept.filter((r) => hit.has(r.customer.id));
@@ -211,4 +218,122 @@ export function openDebtOrders(orders: DebtHistoryOrder[], paidTotal: Money): Op
     if (o.total - used > 0) out.push({ ...o, remaining: o.total - used });
   }
   return out.reverse();
+}
+
+// ---------------------------------------------------------------- thu nợ theo đơn (ADR 0012)
+
+/** Trạng thái đơn ghi nợ: đã nằm trong một lần thu nợ (`debt_payment_orders`) hay chưa. */
+export type DebtOrderStatus = 'unpaid' | 'paid';
+
+export const DEBT_ORDER_STATUS_LABEL: Record<DebtOrderStatus, string> = { unpaid: 'Chưa trả', paid: 'Đã trả' };
+
+/** Một dòng `debt_payment_orders`. */
+export interface DebtPaymentOrderLink {
+  payment_id: string;
+  order_id: string;
+}
+
+/** Tập đơn nợ đã trả. */
+export function paidDebtOrderIds(links: readonly Pick<DebtPaymentOrderLink, 'order_id'>[]): Set<string> {
+  return new Set(links.map((l) => l.order_id));
+}
+
+export function debtOrderStatus(orderId: string, paidIds: ReadonlySet<string>): DebtOrderStatus {
+  return paidIds.has(orderId) ? 'paid' : 'unpaid';
+}
+
+/** Các đơn chưa trả, cũ nhất trước (màn thu nợ, bill nợ). */
+export function unpaidDebtOrders<T extends { id: string; paid_at: string }>(orders: readonly T[], paidIds: ReadonlySet<string>): T[] {
+  return orders.filter((o) => !paidIds.has(o.id)).sort((a, b) => a.paid_at.localeCompare(b.paid_at) || a.id.localeCompare(b.id));
+}
+
+/**
+ * Số tiền của lần thu = tổng các đơn đã tick (không sửa được). Chỉ tính đơn có trong `orders`
+ * (danh sách đơn chưa trả đang hiện), bỏ đơn đã tick mà nay không còn (vừa được trả ở máy khác).
+ */
+export function pickedDebtTotal(orders: readonly { id: string; total: Money }[], picked: ReadonlySet<string>): Money {
+  return orders.reduce((s, o) => (picked.has(o.id) ? s + o.total : s), 0);
+}
+
+/** Lý do chưa lưu được lần thu, hoặc null nếu được. */
+export function debtPickProblem(orders: readonly { id: string; total: Money }[], picked: ReadonlySet<string>): string | null {
+  if (orders.length === 0) return 'Khách này không còn nợ';
+  if (!orders.some((o) => picked.has(o.id))) return 'Chọn ít nhất một đơn';
+  return null;
+}
+
+/** Mã các đơn một lần thu đã trả, theo giờ ghi nợ. Lần thu cũ của tablet không gắn đơn ⇒ []. */
+export function paymentOrderCodes(
+  paymentId: string,
+  links: readonly DebtPaymentOrderLink[],
+  orders: readonly { id: string; code: string; paid_at: string }[],
+): string[] {
+  const ids = new Set(links.filter((l) => l.payment_id === paymentId).map((l) => l.order_id));
+  return orders
+    .filter((o) => ids.has(o.id))
+    .sort((a, b) => a.paid_at.localeCompare(b.paid_at) || a.id.localeCompare(b.id))
+    .map((o) => o.code);
+}
+
+/** "trả cho A12, B03" ('' nếu lần thu không gắn đơn). */
+export function paidForText(codes: readonly string[]): string {
+  return codes.length ? `trả cho ${codes.join(', ')}` : '';
+}
+
+// ---------------------------------------------------------------- lọc theo ngày ghi nợ
+
+/** Đơn ghi nợ (đã thanh toán, chưa xóa) cho lọc ngày. */
+export interface DebtDayOrder {
+  id: string;
+  customer_id: string;
+  total: Money;
+  /** Lúc ghi nợ; sửa đơn / chuyển nợ vẫn giữ ngày này. */
+  paid_at: string;
+}
+
+export interface DebtDayCustomer {
+  /** Số đơn / tiền ghi nợ trong ngày. */
+  orders: number;
+  amount: Money;
+  /** Phần của các đơn đó còn chưa trả. */
+  unpaid: Money;
+}
+
+export interface DebtDay {
+  /** Theo khách gốc; chỉ có khách có đơn ghi nợ trong ngày. */
+  byCustomer: Map<string, DebtDayCustomer>;
+  /** "Tổng dư nợ ngày X": tổng các đơn ghi nợ trong ngày còn chưa trả. */
+  unpaid: Money;
+  /** Số khách còn đơn chưa trả trong ngày. */
+  owingCustomers: number;
+  /** "Ghi nợ trong ngày N đơn · X". */
+  orders: number;
+  amount: Money;
+  /** "Đã trả N đơn · X". */
+  paidOrders: number;
+  paidAmount: Money;
+}
+
+/** Số liệu Sổ nợ khi lọc một ngày `day` ("YYYY-MM-DD", ngày của `paid_at` theo giờ VN). */
+export function debtDay(customers: Customer[], orders: readonly DebtDayOrder[], paidIds: ReadonlySet<string>, day: string, tz = TZ): DebtDay {
+  const out: DebtDay = { byCustomer: new Map(), unpaid: 0, owingCustomers: 0, orders: 0, amount: 0, paidOrders: 0, paidAmount: 0 };
+  for (const o of orders) {
+    if (businessDate(o.paid_at, tz) !== day) continue;
+    const root = rootCustomerId(customers, o.customer_id);
+    const row = out.byCustomer.get(root) ?? { orders: 0, amount: 0, unpaid: 0 };
+    row.orders += 1;
+    row.amount += o.total;
+    out.orders += 1;
+    out.amount += o.total;
+    if (paidIds.has(o.id)) {
+      out.paidOrders += 1;
+      out.paidAmount += o.total;
+    } else {
+      row.unpaid += o.total;
+      out.unpaid += o.total;
+    }
+    out.byCustomer.set(root, row);
+  }
+  for (const r of out.byCustomer.values()) if (r.unpaid > 0) out.owingCustomers += 1;
+  return out;
 }

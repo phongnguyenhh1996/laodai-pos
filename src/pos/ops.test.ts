@@ -236,6 +236,45 @@ describe('thanh toán & nợ', () => {
   });
 });
 
+describe('server giả: chủ thu nợ theo đơn', () => {
+  async function debtOrders(n: number) {
+    await boot();
+    const ids: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const o = await pos.createOrder(draft());
+      await pos.payOrder(o.id, { method: 'debt', customer: { id: 'c-gv', name: 'Dũng', description: 'giáo viên' } });
+      ids.push(o.id);
+    }
+    return ids;
+  }
+
+  it('trả đơn mới khi đơn cũ chưa trả; số tiền = tổng đơn; dư nợ trên tablet giảm; gửi lại cùng mã ⇒ kết quả cũ', async () => {
+    const [old, fresh] = await debtOrders(2);
+    const r = server.ownerDebtPayment({ id: 'p1', customer_id: 'c-gv', order_ids: [fresh], method: 'cash' });
+    expect(r).toEqual({ id: 'p1', amount: 39_000, order_codes: [server.order(fresh)!.code], balance: 39_000 });
+    expect(server.debtPaymentOrders).toEqual([{ payment_id: 'p1', order_id: fresh, amount: 39_000 }]);
+    await store.refresh();
+    expect(debtBook(store.getSnapshot().catalog).balance('c-gv')).toBe(39_000);
+    expect(server.ownerDebtPayment({ id: 'p1', customer_id: 'c-gv', order_ids: [fresh], method: 'cash' })).toEqual(r);
+    expect(() => server.ownerDebtPayment({ id: 'p1', customer_id: 'c-gv', order_ids: [old], method: 'cash' })).toThrow('Mã lần thu đã dùng');
+    expect(server.debtPayments).toHaveLength(1);
+  });
+
+  it('từ chối: chưa chọn đơn, đơn đã trả, đơn của khách khác, đơn không phải nợ / không tồn tại', async () => {
+    const [a] = await debtOrders(1);
+    const cash = await pos.createOrder(draft());
+    await pos.payOrder(cash.id, { method: 'transfer' });
+    const pay = (order_ids: string[], customer_id = 'c-gv') => () => server.ownerDebtPayment({ customer_id, order_ids, method: 'transfer' });
+    expect(pay([])).toThrow('Chọn ít nhất một đơn');
+    expect(pay(['nope'])).toThrow('Có đơn không tồn tại');
+    expect(pay([a], 'c-pb')).toThrow(`Đơn ${server.order(a)!.code} không phải khoản nợ của khách này`);
+    expect(pay([cash.id])).toThrow('không phải khoản nợ');
+    expect(pay([a], 'nobody')).toThrow('Không có khách');
+    pay([a])();
+    expect(pay([a])).toThrow(`Đơn ${server.order(a)!.code} đã được trả`);
+  });
+});
+
 describe('gửi lên server', () => {
   it('lỗi mạng ⇒ gửi lại cùng op_id; vẫn lỗi ⇒ báo mất kết nối, store "offline"', async () => {
     await boot();
@@ -377,7 +416,7 @@ describe('khách ẩn (server giả theo trigger `unhide_customer`)', () => {
     expect(hiddenAt('c-gv')).toBeNull();
     const o = await pos.createOrder(draft({ ...ship }));
     hide('c-gv');
-    await pos.updateOrder(o.id, { customer: { id: 'c-gv' } });
+    await pos.updateOrder(o.id, { customer: { id: 'c-gv', name: 'Dũng', description: 'giáo viên' } });
     expect(hiddenAt('c-gv')).toBeNull();
   });
 

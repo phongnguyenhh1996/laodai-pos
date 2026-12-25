@@ -99,10 +99,19 @@ Thứ tự deploy: **migration trước, frontend sau**.
 
 ## Ticket 3 — Domain — cửa hai chiều
 
-- [ ] Hàm thuần + test: lọc khách theo ngày ghi nợ (giờ VN), số đơn / tiền của ngày; tổng dư nợ của ngày (đơn ngày đó còn chưa trả), số khách còn nợ, số đơn / tiền đã trả của ngày; trạng thái đơn nợ; tổng tiền các đơn tick.
-- [ ] Bill nợ: dựng nội dung (đơn chưa trả, dư nợ, nội dung QR), điền mẫu tin. Test riêng cho phần thay ô `{…}` và chuỗi VietQR.
-- [ ] Vẽ ảnh bill nợ bằng bộ vẽ bill sẵn có (`src/print`), không đụng luật của bill bán hàng (test cũ vẫn xanh).
-- [ ] `fakeServer`: thu nợ theo đơn, chặn sửa đơn đã trả, đối soát mới.
+- [x] Hàm thuần + test: lọc khách theo ngày ghi nợ (giờ VN), số đơn / tiền của ngày; tổng dư nợ của ngày (đơn ngày đó còn chưa trả), số khách còn nợ, số đơn / tiền đã trả của ngày; trạng thái đơn nợ; tổng tiền các đơn tick.
+- [x] Bill nợ: dựng nội dung (đơn chưa trả, dư nợ, nội dung QR), điền mẫu tin. Test riêng cho phần thay ô `{…}` và chuỗi VietQR.
+- [x] Vẽ ảnh bill nợ bằng bộ vẽ bill sẵn có (`src/print`), không đụng luật của bill bán hàng (test cũ vẫn xanh).
+- [x] `fakeServer`: thu nợ theo đơn, chặn sửa đơn đã trả, đối soát mới.
+
+Đã làm:
+- `src/domain/debt.ts`: `debtDay` (lọc ngày ⇒ `byCustomer` theo khách gốc + số liệu thẻ tổng), `filterDebtRows(rows, filter, query, day?)`,
+  `paidDebtOrderIds` / `debtOrderStatus` / `DEBT_ORDER_STATUS_LABEL`, `unpaidDebtOrders` (cũ nhất trước), `pickedDebtTotal`, `debtPickProblem`,
+  `paymentOrderCodes` + `paidForText` ("trả cho A12, B03"). `openDebtOrders` / `debtPaymentProblem` (trừ dần) còn cho màn Thu nợ của tablet, bỏ ở ticket 4.
+- `src/domain/debtBill.ts`: `buildDebtBill` (dư nợ = tổng đơn chưa trả, nội dung QR "Tra no <tên>"), `fillDebtBillMessage`. `bankNote` chuyển từ `print/vietqr` sang `domain/text`.
+- `src/print/debtBill.ts`: `layoutDebtBill` theo ảnh BN11/BN12 (tên quán / SĐT / địa chỉ / QR lấy từ Mẫu in, không theo công tắc của bill bán hàng); vẽ bằng `renderTicket`.
+- `fakeServer.ownerDebtPayment` + `debtPaymentOrders` (như RPC, cùng chữ lỗi). Không cần thêm "chặn sửa đơn đã trả" / "đối soát":
+  `fakeServer` chỉ đóng vai tablet (`sync_push`), tablet không sửa được đơn đã thanh toán và không có đường sửa đơn / đối soát của chủ.
 
 ## Ticket 4 — UI — cửa hai chiều
 

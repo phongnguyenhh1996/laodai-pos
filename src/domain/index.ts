@@ -7,6 +7,7 @@ export * from './queue';
 export * from './reconcile';
 export * from './expenses';
 export * from './debt';
+export * from './debtBill';
 export * from './text';
 export * from './time';
 export * from './catalog';
