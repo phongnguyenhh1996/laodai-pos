@@ -61,7 +61,7 @@ File này là danh sách việc. Làm xong mục nào thì đánh dấu `[x]`. �
 
 Mỗi màn vẽ cả điện thoại và tablet.
 
-- [x] Danh sách Sổ nợ có lọc ngày: chưa lọc, đang lọc (thẻ tổng của ngày, dòng khách có số đơn / tiền của ngày), ngày không có đơn nợ.
+- [x] Danh sách Sổ nợ có lọc ngày: chưa lọc, đang lọc (thẻ "Tổng dư nợ ngày 24/12", dòng khách có số đơn / tiền của ngày), ngày không có đơn nợ.
 - [x] Thu nợ theo đơn: danh sách đơn có tick, "Trả hết", số tiền tự tính, chưa tick đơn nào, lỗi lưu.
 - [x] Lịch sử nợ: nhãn Chưa trả / Đã trả, lần thu "trả cho …".
 - [x] Bill nợ: ảnh bill (ít đơn, nhiều đơn), bảng xem trước + "Gửi" / "Tải ảnh", khách đã trả hết.
@@ -87,7 +87,7 @@ Thứ tự deploy: **migration trước, frontend sau**.
 
 ## Ticket 3 — Domain — cửa hai chiều
 
-- [ ] Hàm thuần + test: lọc khách theo ngày ghi nợ (giờ VN), số đơn / tiền của ngày; trạng thái đơn nợ; tổng tiền các đơn tick.
+- [ ] Hàm thuần + test: lọc khách theo ngày ghi nợ (giờ VN), số đơn / tiền của ngày; tổng dư nợ của ngày (đơn ngày đó còn chưa trả), số khách còn nợ, số đơn / tiền đã trả của ngày; trạng thái đơn nợ; tổng tiền các đơn tick.
 - [ ] Bill nợ: dựng nội dung (đơn chưa trả, dư nợ, nội dung QR), điền mẫu tin. Test riêng cho phần thay ô `{…}` và chuỗi VietQR.
 - [ ] Vẽ ảnh bill nợ bằng bộ vẽ bill sẵn có (`src/print`), không đụng luật của bill bán hàng (test cũ vẫn xanh).
 - [ ] `fakeServer`: thu nợ theo đơn, chặn sửa đơn đã trả, đối soát mới.
