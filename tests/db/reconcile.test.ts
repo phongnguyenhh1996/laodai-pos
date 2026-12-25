@@ -7,6 +7,8 @@ import { SEED } from '../support/seed-ids';
 
 // `private.reconcile_shift` là implementation duy nhất của công thức đối soát (ADR 0006); bộ dữ liệu ghim kết quả.
 
+/** Lúc đóng của ca đã đóng trong bộ dữ liệu (ca `thu-no-theo-don` so lần thu nợ với mốc này). */
+const CLOSED_AT = '2026-11-18T03:00:00Z';
 const SHIFT_IDS = ['00000000-0000-4000-8000-0000000000b0', '00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000b2'];
 type Case = (typeof fixture.cases)[number];
 
@@ -30,7 +32,7 @@ async function loadCase(c: Case) {
         [id, main ? SEED.tablets.A : SEED.tablets.B, SEED.staff.Lan,
          main ? s.open_boxes : 0, main ? s.open_plates : 0, main ? (s.open_cans ?? 0) : 0, main ? s.open_float : 0,
          main ? s.close_boxes_left : 0, main ? s.close_plates_left : 0, main ? (s.close_cans_left ?? null) : null, main ? s.close_cash_counted : 0,
-         main && open ? 'open' : 'closed', main && open ? null : new Date(), main ? (s.count_items ?? ['cash', 'boxes', 'plates']) : ['cash', 'boxes', 'plates']],
+         main && open ? 'open' : 'closed', main && open ? null : CLOSED_AT, main ? (s.count_items ?? ['cash', 'boxes', 'plates']) : ['cash', 'boxes', 'plates']],
       );
     }
     for (const a of c.input.adjustments) {
@@ -56,9 +58,15 @@ async function loadCase(c: Case) {
         );
       }
     }
-    for (const p of c.input.debt_payments) {
-      await db.query('insert into debt_payments (id, customer_id, amount, method, shift_id, at) values (gen_random_uuid(),$1,$2,$3,$4,now())',
-        [SEED.customers.dungGv, p.amount, p.method, p.shift_id]);
+    // Lần thu có `orders` ⇒ thu nợ theo đơn (debt_payment_orders, tiền = tổng đơn).
+    const payments: Array<{ id?: string; shift_id: string | null; amount: number; method: string; at?: string; orders?: string[] }> = c.input.debt_payments;
+    for (const p of payments) {
+      const id = p.id ?? crypto.randomUUID();
+      await db.query('insert into debt_payments (id, customer_id, amount, method, shift_id, at) values ($1,$2,$3,$4,$5,coalesce($6::timestamptz, now()))',
+        [id, SEED.customers.dungGv, p.amount, p.method, p.shift_id, p.at ?? null]);
+      for (const o of p.orders ?? []) {
+        await db.query('insert into debt_payment_orders (payment_id, order_id, amount) select $1, id, total from orders where id = $2', [id, o]);
+      }
     }
     const expenses: Array<{ id: string; shift_id: string; amount: number; note: string; actor_kind: string; voided_at: string | null }> =
       ('expenses' in c.input ? c.input.expenses : undefined) ?? [];

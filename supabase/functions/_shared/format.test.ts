@@ -45,7 +45,7 @@ const samples: Notification[] = [
   },
   {
     kind: 'debt_paid',
-    payload: { ...base, ...ctx, customer_id: 'c1', customer_label: 'Dũng (giáo viên)', amount: 50_000, method: 'cash', balance: 70_000 },
+    payload: { ...base, ...ctx, customer_id: 'c1', customer_label: 'Dũng (giáo viên)', amount: 50_000, method: 'cash', balance: 70_000, order_codes: ['A12', 'B03'] },
   },
   {
     kind: 'owner_edit',

@@ -91,6 +91,10 @@ nhân viên / món / điểm bán.
 
    Script tự chạy `supabase db push` trước; thêm `--skip-migrations` nếu đã áp migration. Trigger tắt trong lúc nạp
    (không sinh nhật ký / tin Telegram), tin chưa gửi ở dự án cũ không gửi lại, tablet bị bỏ liên kết tài khoản cũ.
+
+   File sao lưu **trước 25/12/2026** (zip không có `debt_payment_orders.json`): gán lần thu nợ cũ vào đơn như migration
+   thu nợ theo đơn (ADR 0012), chạy một lần trong SQL Editor: `select private.allocate_legacy_debt_payments();`
+   (báo lỗi "trả dở" / "trả thừa" thì không gán gì, xử lý tay rồi chạy lại). File mới hơn đã có bảng này: không chạy.
 4. Đặt URL Edge Functions cho pg_net:
    `insert into private.config (key, value) values ('functions_url', 'https://<ref>.supabase.co/functions/v1');`
 5. Deploy các Edge Function (`telegram-dispatch`, `activate-tablet`, `owner-pin-unlock`, `nightly-backup`, `voice-order`,

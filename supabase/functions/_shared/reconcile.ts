@@ -43,7 +43,13 @@ export interface ReconcileResult {
   revenue: { total: number; cash: number; transfer: number; debt: number; ship_fee: number };
   ship: ShipStats;
   paid_orders: number;
+  /** Lần thu nợ cũ của nhân viên ở ca này (có `shift_id`). */
   debt_collected: { cash: number; transfer: number };
+  /**
+   * TM chủ thu nợ (thu nợ theo đơn, ADR 0012) sau lúc đóng ca cho đơn nợ ghi ở ca này: đã cộng vào `cash.expected`.
+   * Chi tiết ca hiện "Thu nợ TM sau khi đóng ca: +X đ (A12, B03)". Ca chưa đóng ⇒ 0 / [].
+   */
+  debt_paid_after_close: { cash: number; codes: string[] };
   /** Khoản chi chưa hủy của ca: số khoản + tổng (đã trừ vào `cash.expected`). */
   expenses: { count: number; total: number };
   cash: { expected: number; counted: number | null; diff: number | null };
@@ -59,12 +65,13 @@ export interface ReconcileResult {
  * Đối soát đã lưu (payload thông báo, đối soát trước / sau khi tính lại): bản ghi cũ thiếu các trường thêm sau.
  * Thêm trường mới vào `ReconcileResult` mà bản ghi cũ không có ⇒ thêm nó vào đây dạng optional.
  */
-export type StoredReconcile = Omit<ReconcileResult, 'count_items' | 'revenue' | 'ship' | 'expenses' | 'cans' | 'deleted_after_served'> & {
+export type StoredReconcile = Omit<ReconcileResult, 'count_items' | 'revenue' | 'ship' | 'expenses' | 'cans' | 'deleted_after_served' | 'debt_paid_after_close'> & {
   /** Thiếu ⇒ tiền mặt, hộp, dĩa. */
   count_items?: CountItem[];
   revenue: Omit<ReconcileResult['revenue'], 'ship_fee'> & { ship_fee?: number };
   ship?: ShipStats;
   expenses?: ReconcileResult['expenses'];
   cans?: CountLine;
+  debt_paid_after_close?: ReconcileResult['debt_paid_after_close'];
   deleted_after_served: Array<Omit<DeletedAfterServed, 'cans'> & { cans?: number }>;
 };

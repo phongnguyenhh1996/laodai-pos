@@ -75,15 +75,27 @@ Mỗi màn vẽ cả điện thoại và tablet.
 
 Thứ tự deploy: **migration trước, frontend sau**.
 
-- [ ] Migration: bảng `debt_payment_orders` (khóa `order_id` duy nhất), RLS chỉ chủ đọc; gán lần thu cũ theo cũ nhất trước, gặp đơn trả dở thì `raise`.
-- [ ] Cột / setting mẫu tin bill nợ.
-- [ ] RPC `owner_record_debt_payment` nhận danh sách đơn thay cho số tiền: chỉ chủ; mọi đơn phải là đơn nợ của đúng khách, chưa trả, chưa xóa;
+- [x] Migration: bảng `debt_payment_orders` (khóa `order_id` duy nhất), RLS chỉ chủ đọc; gán lần thu cũ theo cũ nhất trước, gặp đơn trả dở thì `raise`.
+- [x] Cột / setting mẫu tin bill nợ.
+- [x] RPC `owner_record_debt_payment` nhận danh sách đơn thay cho số tiền: chỉ chủ; mọi đơn phải là đơn nợ của đúng khách, chưa trả, chưa xóa;
       số tiền tính ở server; idempotent; nhật ký + Telegram kèm mã đơn.
-- [ ] `owner_transfer_debt`: từ chối đơn đã trả. Chủ sửa / xóa đơn: từ chối đổi tiền, hình thức, khách và xóa đơn nợ đã trả.
-- [ ] `reconcile_shift`: cộng tiền mặt thu nợ của chủ vào ca ghi nợ của đơn; giữ cách tính lần thu có `shift_id`; trả thêm phần "thu nợ sau khi đóng ca".
-- [ ] Báo cáo (ca / ngày / nhân viên, tổng kết ngày): đơn nợ đã trả tính vào TM / CK.
-- [ ] Test SQL: tablet không đọc `debt_payment_orders`; trả đơn đã trả / đơn của khách khác / đơn đã xóa bị từ chối; migration với dữ liệu cũ;
+- [x] `owner_transfer_debt`: từ chối đơn đã trả. Chủ sửa / xóa đơn: từ chối đổi tiền, hình thức, khách và xóa đơn nợ đã trả.
+- [x] `reconcile_shift`: cộng tiền mặt thu nợ của chủ vào ca ghi nợ của đơn; giữ cách tính lần thu có `shift_id`; trả thêm phần "thu nợ sau khi đóng ca".
+- [x] Báo cáo (ca / ngày / nhân viên, tổng kết ngày): đơn nợ đã trả tính vào TM / CK.
+- [x] Test SQL: tablet không đọc `debt_payment_orders`; trả đơn đã trả / đơn của khách khác / đơn đã xóa bị từ chối; migration với dữ liệu cũ;
       đối soát ca cũ tăng đúng, không cộng hai lần; báo cáo đổi Nợ → TM / CK; chuyển nợ / sửa / xóa đơn đã trả bị chặn.
+
+Đã làm (migration `20261225000001_thu_no_theo_don.sql`, test `tests/db/thu-no-theo-don.test.ts`, ca `thu-no-theo-don` trong `reconcile-cases.json`):
+- Gán lần thu cũ: `private.allocate_legacy_debt_payments()` (theo khách gốc, gồm khách đã gộp); trả dở / trả thừa ⇒ `raise`.
+  Khôi phục file sao lưu trước 25/12 thì chạy tay hàm này (README). Không tự chạy trong script khôi phục: bản sao lưu mới
+  có thể hợp lệ mà không có dòng nào (lần thu của tablet không gán đơn).
+- Mẫu tin: `settings.debt_bill_message` (1–500 ký tự, có mặc định chứa `{khach}` `{du_no}` `{quan}`), chủ ghi thẳng bảng như cài đặt khác.
+- RPC mới `owner_record_debt_payment(p_id, p_customer, p_order_ids, p_method)` ⇒ `{id, amount, order_codes, balance}`; bản cũ (số tiền) đã bỏ
+  ⇒ **màn thu nợ hiện tại của chủ lỗi cho tới ticket 4**.
+- Khóa đơn đã trả bằng trigger `lock_paid_debt_order` trên `orders` (chặn mọi đường sửa): "Đơn đã được trả, không sửa được phần này" / "… không xóa được".
+- Đối soát: trường mới `debt_paid_after_close {cash, codes}` (`ReconcileResult`, optional trong `StoredReconcile`). Doanh thu theo hình thức dùng
+  `private.revenue_method`; `bank_check` giữ nguyên (tiền CK về theo ngày thu).
+- Telegram `debt_paid` có `order_codes` ⇒ dòng "Trả cho A12, B03".
 
 ## Ticket 3 — Domain — cửa hai chiều
 

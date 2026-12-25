@@ -133,7 +133,16 @@ export type Notification =
     }
   | {
       kind: 'debt_paid';
-      payload: Base & ShiftCtx & { customer_id: string; customer_label: string; amount: number; method: string; balance: number };
+      payload: Base &
+        ShiftCtx & {
+          customer_id: string;
+          customer_label: string;
+          amount: number;
+          method: string;
+          balance: number;
+          /** Mã các đơn được trả (thu nợ theo đơn của chủ). Lần thu cũ / của tablet: không có. */
+          order_codes?: string[];
+        };
     }
   | {
       kind: 'owner_edit';
@@ -400,6 +409,7 @@ export function formatNotification(n: Notification, opts: FormatOptions): string
       lines = [
         `💵 Thu nợ ${vnd(q.amount)} (${METHODS[q.method] ?? q.method}) – ${q.customer_label}`,
         ...(who(q) ? [who(q)] : []),
+        ...(q.order_codes?.length ? [`Trả cho ${q.order_codes.join(', ')}`] : []),
         `Dư nợ còn: ${vnd(q.balance)}`,
       ];
       link = `${app}/owner/debts/${q.customer_id}`;
