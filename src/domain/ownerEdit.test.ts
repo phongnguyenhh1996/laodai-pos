@@ -6,6 +6,7 @@ import {
   editProblem,
   editSummary,
   itemsChanged,
+  PAID_DEBT_LOCKED,
   setEditCustomer,
   setEditMethod,
   setEditNewCustomer,
@@ -136,6 +137,21 @@ describe('chủ sửa đơn đã thanh toán (bản nháp)', () => {
     expect(picked.new_customer).toBeNull();
     expect(editPayload(picked, paid)?.p_new_customer).toBeNull();
     expect(editPayload(setEditMethod(fresh, 'transfer'), paid)).toEqual({ p_items: null, p_payment_method: 'transfer', p_customer_id: null, ...NO_SHIP });
+  });
+
+  it('đơn nợ đã trả: không đổi hình thức / khách / tổng; sửa món giữ nguyên tổng thì được', () => {
+    const debt: PaidOrderSnapshot = { ...paid, payment_method: 'debt', customer_id: 'c-1', debt_paid: true };
+    expect(editProblem(setEditMethod(editDraftFrom(debt), 'cash'), debt)).toBe(PAID_DEBT_LOCKED);
+    expect(editProblem(setEditCustomer(editDraftFrom(debt), 'c-2'), debt)).toBe(PAID_DEBT_LOCKED);
+    const more = { ...editDraftFrom(debt), items: stepLineQty(debt.items, 'line-1', 1) };
+    expect(editProblem(more, debt)).toBe('Đơn đã được trả, không đổi được tổng tiền: đang 62.000 → 93.000. Bỏ bớt món cho bằng tổng cũ, hoặc hủy thay đổi.');
+    const less = { ...editDraftFrom(debt), items: stepLineQty(debt.items, 'line-1', -1) };
+    expect(editProblem(less, debt)).toMatch('đang 62.000 → 31.000. Thêm món cho bằng tổng cũ');
+    // Tách 2 phần thành 2 dòng 1 phần: tổng giữ nguyên ⇒ được
+    const split = { ...editDraftFrom(debt), items: [{ ...line, qty: 1 }, { ...line, id: 'line-2', qty: 1 }] };
+    expect(editProblem(split, debt)).toBeNull();
+    // Đơn chưa trả: đổi tổng bình thường
+    expect(editProblem({ ...more }, { ...debt, debt_paid: false })).toBeNull();
   });
 
   it('itemsChanged: so cả số lượng, topping, giá, thứ tự', () => {

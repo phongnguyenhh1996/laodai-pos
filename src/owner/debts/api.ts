@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { debtItemsText } from '@/domain/debt';
+import { debtDay, debtItemsText, paidDebtOrderIds, paymentOrderCodes, type DebtDay, type DebtItem, type DebtPaymentOrderLink } from '@/domain/debt';
 import type { Customer, DineType, Money, ToppingSnap } from '@/domain/types';
 
-/** Sổ nợ (mục 7, màn chủ số 5): khách, dư nợ, lịch sử; chuyển khoản nợ sang khách khác; ghi thu nợ. */
+/** Sổ nợ (mục 7, màn chủ số 5): khách, dư nợ, lịch sử; chuyển nợ sang khách khác; thu nợ theo đơn; bill nợ. */
 
 export class DebtsError extends Error {}
 
@@ -20,6 +20,10 @@ export interface DebtOrderRow {
   staff_name: string;
   /** "2 Xôi gà (trứng), 1 Trà đá". */
   items: string;
+  /** Từng món (bill nợ). */
+  lines: DebtItem[];
+  /** Đơn nợ đã trả (có trong `debt_payment_orders`). */
+  paid: boolean;
 }
 
 export interface DebtPaymentRow {
@@ -29,6 +33,8 @@ export interface DebtPaymentRow {
   at: string;
   /** Nhân viên thu trên tablet, hoặc "Chủ" khi chủ ghi thu. */
   by: string;
+  /** Mã các đơn lần thu này trả (lần thu cũ của tablet không gắn đơn ⇒ []). */
+  codes: string[];
 }
 
 export interface CustomerDebt {
@@ -90,14 +96,48 @@ export async function loadDebtSummary(client: SupabaseClient, today: string): Pr
   };
 }
 
-type RawItem = { name_snap: string; qty: number; toppings_snap: ToppingSnap[]; sort: number; removed_at: string | null };
-const itemsText = (items: RawItem[] | null) =>
-  debtItemsText(
-    (items ?? [])
-      .filter((i) => !i.removed_at)
-      .sort((a, b) => a.sort - b.sort)
-      .map((i) => ({ name: i.name_snap, qty: i.qty, toppings: (i.toppings_snap ?? []).map((t) => t.name) })),
+/** Đơn ghi nợ của ngày `day` ("YYYY-MM-DD", giờ VN) + đơn nào đã trả ⇒ số liệu lọc ngày của Sổ nợ. */
+export async function loadDebtDay(client: SupabaseClient, day: string): Promise<DebtDay> {
+  const from = new Date(`${day}T00:00:00+07:00`);
+  const to = new Date(from.getTime() + 86_400_000);
+  const [cRes, oRes] = await Promise.all([
+    client.from('customers').select('id,merged_into_id'),
+    client
+      .from('orders')
+      .select('id,customer_id,total,paid_at')
+      .eq('status', 'paid')
+      .eq('payment_method', 'debt')
+      .gte('paid_at', from.toISOString())
+      .lt('paid_at', to.toISOString()),
+  ]);
+  if (cRes.error) fail('khách', cRes.error);
+  if (oRes.error) fail('đơn ghi nợ', oRes.error);
+  const orders = ((oRes.data ?? []) as Array<{ id: string; customer_id: string | null; total: number; paid_at: string }>).filter(
+    (o): o is { id: string; customer_id: string; total: number; paid_at: string } => !!o.customer_id,
   );
+  const links = await paymentLinks(client, { orderIds: orders.map((o) => o.id) });
+  return debtDay(cRes.data as Customer[], orders, paidDebtOrderIds(links), day);
+}
+
+/** Dòng `debt_payment_orders` của các đơn / lần thu (chỉ chủ đọc được). */
+async function paymentLinks(client: SupabaseClient, by: { orderIds?: string[]; paymentIds?: string[] }): Promise<DebtPaymentOrderLink[]> {
+  const ids = by.orderIds ?? by.paymentIds ?? [];
+  if (ids.length === 0) return [];
+  const { data, error } = await client
+    .from('debt_payment_orders')
+    .select('payment_id,order_id')
+    .in(by.orderIds ? 'order_id' : 'payment_id', ids);
+  if (error) fail('đơn đã trả', error);
+  return (data ?? []) as DebtPaymentOrderLink[];
+}
+
+type RawItem = { name_snap: string; qty: number; toppings_snap: ToppingSnap[]; sort: number; removed_at: string | null };
+const itemList = (items: RawItem[] | null): DebtItem[] =>
+  (items ?? [])
+    .filter((i) => !i.removed_at)
+    .sort((a, b) => a.sort - b.sort)
+    .map((i) => ({ name: i.name_snap, qty: i.qty, toppings: (i.toppings_snap ?? []).map((t) => t.name) }));
+const itemsText = (items: RawItem[] | null) => debtItemsText(itemList(items));
 type RawOrder = { id: string; code: string; total: number; paid_at: string; order_items: RawItem[]; tablet_profiles: { name: string } | null; shift: { staff: { name: string } | null } | null };
 type RawPayment = { id: string; amount: number; method: 'cash' | 'transfer'; at: string; shifts: { staff: { name: string } | null } | null };
 
@@ -119,10 +159,14 @@ export async function loadCustomerDebt(client: SupabaseClient, customerId: strin
   if (!customer) return null;
   if (oRes.error) fail('đơn ghi nợ', oRes.error);
   if (pRes.error) fail('lịch sử trả nợ', pRes.error);
+  const rawOrders = (oRes.data ?? []) as unknown as RawOrder[];
+  const rawPayments = (pRes.data ?? []) as unknown as RawPayment[];
+  const links = await paymentLinks(client, { orderIds: rawOrders.map((o) => o.id) });
+  const paid = paidDebtOrderIds(links);
   return {
     customer,
     balance: bal.get(customer.id) ?? 0,
-    orders: ((oRes.data ?? []) as unknown as RawOrder[]).map((o) => ({
+    orders: rawOrders.map((o) => ({
       id: o.id,
       code: o.code,
       total: o.total,
@@ -130,13 +174,16 @@ export async function loadCustomerDebt(client: SupabaseClient, customerId: strin
       tablet_name: o.tablet_profiles?.name ?? '',
       staff_name: o.shift?.staff?.name ?? '',
       items: itemsText(o.order_items),
+      lines: itemList(o.order_items),
+      paid: paid.has(o.id),
     })),
-    payments: ((pRes.data ?? []) as unknown as RawPayment[]).map((p) => ({
+    payments: rawPayments.map((p) => ({
       id: p.id,
       amount: p.amount,
       method: p.method,
       at: p.at,
       by: p.shifts?.staff?.name ?? 'Chủ',
+      codes: paymentOrderCodes(p.id, links, rawOrders),
     })),
   };
 }
@@ -148,10 +195,36 @@ export async function transferDebt(client: SupabaseClient, orderIds: string[], t
   if (error) throw new DebtsError(`Không chuyển được: ${error.message}`);
 }
 
-/** Chủ ghi thu nợ (không thuộc ca nào: không tính vào két ca). */
-export async function recordOwnerDebtPayment(client: SupabaseClient, customerId: string, amount: Money, method: 'cash' | 'transfer'): Promise<void> {
-  const { error } = await client.rpc('owner_record_debt_payment', { p_customer: customerId, p_amount: amount, p_method: method });
-  if (error) throw new DebtsError(`Không ghi được: ${error.message}`);
+export interface OwnerDebtPaymentResult {
+  amount: Money;
+  order_codes: string[];
+  balance: Money;
+}
+
+/**
+ * Chủ thu nợ theo đơn (ADR 0012): trả trọn các đơn đã tick, số tiền tính ở server. `id` giữ nguyên khi bấm lại sau lỗi mạng
+ * ⇒ server không ghi hai lần. Tiền mặt cộng vào két ca đã ghi nợ từng đơn.
+ */
+export async function recordOwnerDebtPayment(
+  client: SupabaseClient,
+  p: { id: string; customerId: string; orderIds: string[]; method: 'cash' | 'transfer' },
+): Promise<OwnerDebtPaymentResult> {
+  const { data, error } = await client.rpc('owner_record_debt_payment', { p_id: p.id, p_customer: p.customerId, p_order_ids: p.orderIds, p_method: p.method });
+  if (error) throw new DebtsError(`Không lưu được: ${error.message}. Chưa thu đơn nào, thử lại.`);
+  return data as OwnerDebtPaymentResult;
+}
+
+/** Mẫu tin bill nợ (Cài đặt), một mẫu chung. */
+export async function loadDebtBillMessage(client: SupabaseClient): Promise<string> {
+  const { data, error } = await client.from('settings').select('debt_bill_message').limit(1);
+  if (error) fail('mẫu tin bill nợ', error);
+  return (data as Array<{ debt_bill_message: string }> | null)?.[0]?.debt_bill_message ?? '';
+}
+
+export async function saveDebtBillMessage(client: SupabaseClient, message: string): Promise<void> {
+  const { data, error } = await client.from('settings').update({ debt_bill_message: message.trim() }).eq('id', true).select('id');
+  if (error) throw new DebtsError(`Không lưu được: ${error.message.includes('check') ? 'mẫu tin cần 1–500 ký tự' : error.message}`);
+  if (!data?.length) throw new DebtsError('Không lưu được (không có quyền)');
 }
 
 /** Chủ sửa khách (tên bắt buộc; ô trống ⇒ xóa). Server cắt khoảng trắng, giới hạn độ dài, ghi nhật ký trước / sau. */

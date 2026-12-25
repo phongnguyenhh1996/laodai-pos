@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Boxes, Check, ChevronRight, Layers, ListChecks, Plus, Printer, Store, Users, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { Boxes, Check, ChevronRight, Layers, ListChecks, MessageSquareText, Plus, Printer, Store, Users, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { ErrorText, Splash, errorMessage } from '@/app/ui';
 import { parseCountInput } from '@/domain/catalog';
@@ -14,6 +14,7 @@ import { useOwner } from '../OwnerContext';
 import { OwnerLayout } from '../OwnerLayout';
 import { CheckMark, FormInput, FormSelect, IconTile, Note, PageHead, Section, Switch, TONE, btn, card, type Tone } from '../ui';
 import { applyTagsPlan, loadOwnerCatalog, loadPriceHistory, saveSetting, saveStaffDetails, type OwnerCatalog, type PriceChange } from './api';
+import { DebtMessagePage } from '../debts/DebtMessagePage';
 import { PrintTemplatePage } from './PrintTemplatePage';
 import { ProductImageCard } from './ProductImageCard';
 import { TagCard, initialTagValue } from './TagCard';
@@ -27,6 +28,7 @@ export function SettingsRoutes() {
     <Routes>
       <Route index element={<SettingsHome />} />
       <Route path="print-template" element={<PrintTemplatePage />} />
+      <Route path="debt-message" element={<DebtMessagePage />} />
       <Route path=":entity" element={<EntityListRoute />} />
       <Route path=":entity/:id" element={<EditorRoute />} />
     </Routes>
@@ -59,12 +61,15 @@ const VISUAL: Record<string, { icon: LucideIcon; tone: Tone; desc: (cat: OwnerCa
   profiles: { icon: Store, tone: 'blue', desc: (c) => names(c?.profiles) || 'Máy bán hàng: menu, đầu ca, in' },
   staff: { icon: Users, tone: 'green', desc: () => 'CCCD, sinh nhật, lương ngày' },
   'print-template': { icon: Printer, tone: 'gray', desc: () => 'Phiếu bếp + bill, xem trước, in thử' },
+  'debt-message': { icon: MessageSquareText, tone: 'amber', desc: () => 'Dòng chữ gửi kèm ảnh bill nợ' },
 };
+/** Trang riêng (không phải danh sách thực thể). */
+const PAGE_TITLE: Record<string, string> = { 'print-template': 'Mẫu in', 'debt-message': 'Mẫu tin bill nợ' };
 const names = (rows: Array<{ name: string }> | undefined) => (rows ?? []).map((r) => r.name).join(' · ');
 
 const GROUPS: Array<{ title: string; keys: string[] }> = [
   { title: 'Bán hàng', keys: ['products', 'toppings', 'combos', 'menus'] },
-  { title: 'Cửa hàng', keys: ['profiles', 'staff', 'print-template'] },
+  { title: 'Cửa hàng', keys: ['profiles', 'staff', 'print-template', 'debt-message'] },
 ];
 
 // ---------------------------------------------------------------- trang đầu (R31 / T32)
@@ -86,7 +91,7 @@ function SettingsHome() {
         {g.keys.map((key, i) => {
           const v = VISUAL[key];
           const def = entityByKey(key);
-          return <MenuRow key={key} to={`${SETTINGS}/${key}`} testId={`settings-section-${key}`} icon={v.icon} tone={v.tone} title={def?.title ?? 'Mẫu in'} subtitle={v.desc(cat)} divider={i > 0} />;
+          return <MenuRow key={key} to={`${SETTINGS}/${key}`} testId={`settings-section-${key}`} icon={v.icon} tone={v.tone} title={def?.title ?? PAGE_TITLE[key]} subtitle={v.desc(cat)} divider={i > 0} />;
         })}
       </nav>
     </div>

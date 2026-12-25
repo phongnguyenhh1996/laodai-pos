@@ -76,23 +76,6 @@ export class FakeServer {
         this.net();
         return this.openState(profileId);
       },
-      loadDebtHistory: async (customerId) => {
-        this.net();
-        return clone({
-          orders: this.orders
-            .filter((o) => o.status === 'paid' && o.payment_method === 'debt' && o.customer_id === customerId)
-            .map((o) => ({
-              id: o.id,
-              code: o.code,
-              paid_at: o.paid_at!,
-              total: o.total,
-              items: o.items.map((i) => ({ name: i.name_snap, qty: i.qty, toppings: i.toppings_snap.map((t) => t.name) })),
-            })),
-          payments: this.debtPayments
-            .filter((p) => p.customer_id === customerId)
-            .map(({ id, at, amount, method }) => ({ id, at, amount, method })),
-        });
-      },
       loadShipDefaults: async (shiftId) => {
         this.net();
         return this.shipDefaults(profileId, shiftId);

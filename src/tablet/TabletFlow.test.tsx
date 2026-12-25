@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { App } from '@/app/App';
 import { CHA, COMBO_XOI_FULL, COM_GA, TRUNG, XOI_GA, XOI_MENU, XOI_XEO } from '@/domain/fixtures';
-import { businessDate, dayTime } from '@/domain/time';
+import { businessDate } from '@/domain/time';
 import { VOICE_FAILED, type VoiceOrderResult } from '@/domain/voiceOrder';
 import { audioChime, setVoice, supabaseVoiceApi, supabaseVoiceBus } from '@/lib/voice';
 import { Pos, TabletStore } from '@/pos';
@@ -676,10 +676,10 @@ describe('tạo đơn & thanh toán', () => {
     click('order-deselect');
     await cartIsNew();
     addXoiFull();
-    nav('open-debt');
+    nav('open-expenses');
     expect(tid('discard-sheet')).toBeInTheDocument();
     click('discard-yes');
-    expect(await screen.findByTestId('debt-screen')).toBeInTheDocument();
+    expect(await screen.findByTestId('expense-screen')).toBeInTheDocument();
     expect(server.kinds).toEqual(['open_shift', 'create_order']);
   });
 });
@@ -1245,7 +1245,7 @@ describe('đóng ca', () => {
   });
 });
 
-describe('ghi nợ & thu nợ', () => {
+describe('ghi nợ (tablet không còn Thu nợ)', () => {
   async function payByDebt() {
     await newOrder();
     addXoiFull(); // 39.000
@@ -1273,7 +1273,7 @@ describe('ghi nợ & thu nợ', () => {
     expect(op.payload).toMatchObject({ method: 'debt', cash_given: null, customer: { id: 'c-gv', is_new: false } });
   });
 
-  it('D18: tên mới + mô tả, SĐT để trống ⇒ tự tạo khách; khách mới có ngay trong Thu nợ với dư nợ đúng', async () => {
+  it('D18: tên mới + mô tả, SĐT để trống ⇒ tự tạo khách; khách mới có ngay trong gợi ý ghi nợ với dư nợ đúng', async () => {
     await startShift();
     await payByDebt();
     fireEvent.change(tid('debt-name'), { target: { value: ' Hùng ' } });
@@ -1284,67 +1284,19 @@ describe('ghi nợ & thu nợ', () => {
     const c = server.lastOp('pay_order').payload.customer!;
     expect(c).toMatchObject({ is_new: true, name: 'Hùng', description: 'xe ôm', phone: null });
 
-    nav('open-debt');
-    fireEvent.change(await screen.findByTestId('debt-search'), { target: { value: 'hung' } });
-    expect(await screen.findByTestId(`customer-suggest-${c.id}`)).toHaveTextContent('nợ 39.000');
-  });
-
-  it('D19b: Thu nợ hiện từng khoản còn nợ: ngày giờ, mã đơn, món; trả một phần ⇒ trừ vào đơn cũ nhất', async () => {
-    await startShift();
     await payByDebt();
-    fireEvent.change(tid('debt-name'), { target: { value: 'giao vien' } });
-    fireEvent.click(await screen.findByTestId('customer-suggest-c-gv'));
-    click('pay-debt-confirm');
-    await screen.findByTestId('toast');
-    const o = server.orders.find((x) => x.customer_id === 'c-gv')!;
-
-    nav('open-debt');
-    fireEvent.change(await screen.findByTestId('debt-search'), { target: { value: 'giao vien' } });
-    fireEvent.click(await screen.findByTestId('customer-suggest-c-gv'));
-    const row = await screen.findByTestId(`debt-open-${o.id}`);
-    expect(row).toHaveTextContent(`#${o.code}`);
-    expect(row).toHaveTextContent(o.items[0].name_snap);
-    expect(row).toHaveTextContent(dayTime(o.paid_at!));
-    expect(row).toHaveTextContent('39.000');
-
-    fireEvent.change(tid('debt-amount'), { target: { value: '10' } });
-    click('debt-confirm');
-    await waitFor(() => expect(tid(`debt-open-${o.id}`)).toHaveTextContent('29.000/ 39.000'));
-    expect(tid('debt-last-payment')).toHaveTextContent('10.000 (tiền mặt)');
+    fireEvent.change(tid('debt-name'), { target: { value: 'hung' } });
+    expect(await screen.findByTestId(`customer-suggest-${c.id}`)).toHaveTextContent('Nợ 39.000');
   });
 
-  it('D19: thu nợ 50.000 tiền mặt: dư nợ giảm đúng ngay trên máy; không thu quá dư nợ', async () => {
+  it('tablet không còn Thu nợ: không có tab, đường /debt về màn Bán hàng', async () => {
     await startShift();
-    nav('open-debt');
-    await screen.findByTestId('debt-screen');
-    // Ô tìm trống: hiện sẵn khách đang nợ
-    expect(await screen.findByTestId('customer-suggest-c-pb')).toHaveTextContent('120.000');
-    expect(tid('customer-suggest-c-hoa')).toBeInTheDocument();
-    expect(screen.queryByTestId('customer-suggest-c-gv')).not.toBeInTheDocument(); // không nợ
-    click('customer-suggest-c-pb');
-    expect(tid('customer-balance')).toHaveTextContent('120.000');
-    fireEvent.change(tid('debt-amount'), { target: { value: '200' } });
-    click('debt-confirm');
-    expect(tid('debt-error')).toHaveTextContent('lớn hơn dư nợ');
-    fireEvent.change(tid('debt-amount'), { target: { value: '50' } });
-    expect(tid('debt-confirm')).toHaveTextContent('Thu 50.000');
-    click('debt-confirm');
-    expect(await screen.findByTestId('debt-done')).toHaveTextContent('Đã thu nợ 50.000 (tiền mặt) – Dũng (phường B)');
-    await waitFor(() => expect(tid('customer-balance')).toHaveTextContent('70.000'));
-    const op = server.ops.at(-1)!;
-    expect(op).toMatchObject({ kind: 'debt_payment' });
-    const shift = server.openShift()!;
-    expect(op.payload).toMatchObject({ customer_id: 'c-pb', amount: 50_000, method: 'cash', shift_id: shift.id });
-
-    // Trả hết bằng chuyển khoản
-    click('debt-pay-all');
-    expect(tid('debt-amount')).toHaveValue('70');
-    click('debt-method-transfer');
-    click('debt-confirm');
-    await waitFor(() => expect(tid('customer-balance')).toHaveTextContent(/^0$/));
-    expect(screen.queryByTestId('debt-confirm')).not.toBeInTheDocument(); // hết nợ ⇒ không còn ô thu
-    click('customer-clear');
-    expect(screen.queryByTestId('customer-suggest-c-pb')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('open-debt')).not.toBeInTheDocument();
+    expect(screen.queryByText('Thu nợ')).not.toBeInTheDocument();
+    document.body.innerHTML = '';
+    go('/debt');
+    await screen.findByTestId('queue-screen');
+    expect(window.location.pathname).toBe('/');
   });
 });
 

@@ -391,6 +391,23 @@ function ShiftBody({ detail, onChanged }: { detail: ShiftDetail; onChanged: () =
             <span data-testid="rep-cash-payout">{formatSigned(-(r.ship?.payout ?? 0))}</span>
           </KV>
         )}
+        {(r.debt_paid_after_close?.cash ?? 0) > 0 && (
+          <KV
+            roomy
+            label={
+              <span className="flex flex-col">
+                <span>Thu nợ TM sau khi đóng ca</span>
+                <span className="text-xs text-[#888]">
+                  Chủ thu đơn nợ của ca: <span className="font-mono">{r.debt_paid_after_close?.codes.join(', ')}</span>
+                </span>
+              </span>
+            }
+          >
+            <span className="text-[#15803d]" data-testid="rep-cash-debt-after-close">
+              {formatSigned(r.debt_paid_after_close?.cash ?? 0)}
+            </span>
+          </KV>
+        )}
         <KV roomy label="Kỳ vọng">
           <span data-testid="rep-cash-expected">{formatVnd(r.cash.expected)}</span>
         </KV>

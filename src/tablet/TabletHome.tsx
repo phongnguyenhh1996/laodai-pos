@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ChevronRight, CloudOff, HandCoins, KeyRound, Menu as MenuIcon, Power, RefreshCw, ShoppingBag, Store, UserRound, Wallet, WifiOff, X, type LucideIcon } from 'lucide-react';
+import { ChevronRight, CloudOff, KeyRound, Menu as MenuIcon, Power, RefreshCw, ShoppingBag, Store, UserRound, Wallet, WifiOff, X, type LucideIcon } from 'lucide-react';
 import { startTablet, tabletStore } from '@/lib/pos';
 import { startPrinting } from '@/lib/print';
 import { ConnectionBadge } from '@/app/ConnectionBadge';
@@ -12,7 +12,6 @@ import { SheetHandle, iconBtn } from '@/app/kit';
 import { hhmm } from '@/domain/time';
 import type { Activation, ConnState, TabletShift } from '@/pos';
 import { CloseShiftScreen } from './CloseShiftScreen';
-import { DebtScreen } from './DebtScreen';
 import { ExpenseScreen } from './ExpenseScreen';
 import { OpenShiftScreen } from './OpenShiftScreen';
 import { PrintErrorToast, PrinterButton } from './PrinterStatus';
@@ -26,9 +25,9 @@ import { LeaveGuardContext, TabletContext, useLeave, type LeaveGuard, type Table
  * Mọi thao tác ghi thẳng lên server; mất kết nối thì không lưu được (báo rõ trên màn hình).
  *
  * Khung theo Figma "Makaryo":
- * - Tablet (md+): thanh tab trắng trên cùng (Figma CD1): tên quầy, tab Bán hàng / Thu nợ / Chi tiền / Đóng ca, ca đang mở, kết nối, máy in, chế độ chủ.
+ * - Tablet (md+): thanh tab trắng trên cùng (Figma CD1): tên quầy, tab Bán hàng / Chi tiền / Đóng ca (thu nợ chỉ ở chế độ chủ), ca đang mở, kết nối, máy in, chế độ chủ.
  *   Mọi màn đều nằm dưới thanh này; chỉ màn thanh toán chiếm trọn màn hình.
- * - Điện thoại: chỉ màn Bán hàng có header một dòng, menu phụ (Thu nợ · Chi tiền · Đóng ca · Chế độ chủ) trong nút ☰; màn khác tự có header riêng.
+ * - Điện thoại: chỉ màn Bán hàng có header một dòng, menu phụ (Chi tiền · Đóng ca · Chế độ chủ) trong nút ☰; màn khác tự có header riêng.
  * Trạng thái máy in là icon nhỏ cạnh chỉ báo kết nối; sự kiện một lần (đã thu, in lỗi…) là toast.
  * Tablet và điện thoại dựng header riêng (chọn bằng `useIsTablet`), nên mỗi data-testid chỉ có một bản trong DOM.
  */
@@ -143,7 +142,6 @@ const initial = (name: string) => name.trim().charAt(0).toLocaleUpperCase('vi') 
 /** Các mục menu bán hàng (thanh tab tablet, bảng ☰ điện thoại). */
 const NAV: ReadonlyArray<{ to: string; icon: LucideIcon; label: string; testId: string; end?: boolean }> = [
   { to: '/', icon: ShoppingBag, label: 'Bán hàng', testId: 'nav-sales', end: true },
-  { to: '/debt', icon: HandCoins, label: 'Thu nợ', testId: 'open-debt' },
   { to: '/expenses', icon: Wallet, label: 'Chi tiền', testId: 'open-expenses' },
   { to: '/shift/close', icon: Power, label: 'Đóng ca', testId: 'open-close-shift' },
 ];
@@ -176,7 +174,7 @@ function GuardedLink({ to, className, children, ...rest }: { to: string; classNa
 }
 
 /**
- * Thanh tab trên cùng của tablet (Figma CD1, thay sidebar cũ): logo + tên quầy, các tab Bán hàng / Thu nợ / Chi tiền / Đóng ca
+ * Thanh tab trên cùng của tablet (Figma CD1, thay sidebar cũ): logo + tên quầy, các tab Bán hàng / Chi tiền / Đóng ca (thu nợ chỉ ở chế độ chủ)
  * (chỉ khi có ca), bên phải là ca đang mở, kết nối, máy in, Chế độ chủ. Màn thanh toán không có thanh này.
  */
 function TopBar({ tabletName, shift, conn, printer }: { tabletName: string; shift: TabletShift | null; conn: ConnState; printer: boolean }) {
@@ -272,7 +270,7 @@ function NavItem({ to, end, icon: Icon, testId, label, onNavigate }: (typeof NAV
 
 /**
  * Điện thoại: nút ☰ trên header màn Bán hàng mở bảng menu (thay thanh đáy cũ; Figma P10).
- * Đầu bảng là ca đang mở; mục: Thu nợ · Chi tiền · Đóng ca · Chế độ chủ (đang ở Bán hàng nên không có mục đó).
+ * Đầu bảng là ca đang mở; mục: Chi tiền · Đóng ca · Chế độ chủ (đang ở Bán hàng nên không có mục đó).
  */
 function PhoneMenu({ shift, tabletName }: { shift: TabletShift; tabletName: string }) {
   const [open, setOpen] = useState(false);
@@ -343,7 +341,6 @@ function TabletRoutes({ hasShift }: { hasShift: boolean }) {
       <Route path="/order/new" element={<Navigate to="/" replace />} />
       <Route path="/order/:orderId" element={<OldOrderRedirect />} />
       <Route path="/order/:orderId/pay" element={<OldOrderRedirect />} />
-      <Route path="/debt" element={needShift(<DebtScreen />)} />
       <Route path="/expenses" element={needShift(<ExpenseScreen />)} />
       {/* Đóng ca tự xử lý lúc không còn ca (ngay sau khi đóng: chỉ hiện "Đã đóng ca"). */}
       <Route path="/shift/close" element={<CloseShiftScreen />} />

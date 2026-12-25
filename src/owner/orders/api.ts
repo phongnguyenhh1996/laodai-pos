@@ -74,6 +74,8 @@ export interface EditableOrder extends PaidOrderSnapshot {
   opened_shift_id: string;
   /** Các ca liên quan đã đóng ⇒ sẽ được tính lại đối soát. */
   closed_shift_ids: string[];
+  /** Đơn nợ đã trả: lần thu đã trả đơn (khóa tiền / hình thức / khách). */
+  debt_payment: { method: 'cash' | 'transfer'; at: string } | null;
 }
 
 export interface EditCatalog {
@@ -113,8 +115,15 @@ export async function loadEditableOrder(client: SupabaseClient, orderId: string)
   const r = (data as unknown as Raw[] | null)?.[0];
   if (!r) return null;
   const shiftIds = [...new Set([r.opened_shift_id, r.paid_shift_id].filter((x): x is string => !!x))];
-  const { data: shifts, error: sErr } = await client.from('shifts').select('id,status').in('id', shiftIds);
+  const [{ data: shifts, error: sErr }, paidRes] = await Promise.all([
+    client.from('shifts').select('id,status').in('id', shiftIds),
+    r.payment_method === 'debt'
+      ? client.from('debt_payment_orders').select('debt_payments(method,at)').eq('order_id', r.id)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
   if (sErr) throw new OrdersError(`Không tải được ca: ${sErr.message}`);
+  if (paidRes.error) throw new OrdersError(`Không tải được lần trả nợ: ${paidRes.error.message}`);
+  const debtPayment = ((paidRes.data ?? []) as unknown as Array<{ debt_payments: { method: 'cash' | 'transfer'; at: string } | null }>)[0]?.debt_payments ?? null;
   return {
     id: r.id,
     code: r.code,
@@ -131,6 +140,8 @@ export async function loadEditableOrder(client: SupabaseClient, orderId: string)
     menu_id: r.tablet_profiles?.menu_id ?? '',
     tablet_name: r.tablet_profiles?.name ?? '',
     closed_shift_ids: ((shifts ?? []) as Array<{ id: string; status: string }>).filter((s) => s.status === 'closed').map((s) => s.id),
+    debt_payment: debtPayment,
+    debt_paid: !!debtPayment,
     items: r.order_items
       .filter((i) => !i.removed_at)
       .sort((a, b) => a.sort - b.sort || a.id.localeCompare(b.id))

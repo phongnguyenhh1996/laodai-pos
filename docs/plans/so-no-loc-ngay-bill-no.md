@@ -14,40 +14,40 @@ File này là danh sách việc. Làm xong mục nào thì đánh dấu `[x]`. �
 ## Quyết định (đã grill 25/12)
 
 ### Lọc theo ngày
-- [ ] Chỉ chủ. Ô chọn **một ngày** + nút nhanh Hôm nay / Hôm qua, dùng chung với Tất cả / Đang nợ / Đã ẩn. Mặc định không lọc ngày.
-- [ ] Lọc ngày ⇒ chỉ còn khách **có đơn ghi nợ trong ngày đó**; mỗi dòng hiện số đơn và tiền nợ của ngày đó cạnh dư nợ hiện tại.
+- [x] Chỉ chủ. Ô chọn **một ngày** + nút nhanh Hôm nay / Hôm qua, dùng chung với Tất cả / Đang nợ / Đã ẩn. Mặc định không lọc ngày.
+- [x] Lọc ngày ⇒ chỉ còn khách **có đơn ghi nợ trong ngày đó**; mỗi dòng hiện số đơn và tiền nợ của ngày đó cạnh dư nợ hiện tại.
       Thẻ tổng đổi thành "Tổng dư nợ ngày 24/12" = tổng đơn ghi nợ ngày đó còn chưa trả (330.000),
       kèm "Ghi nợ trong ngày 7 đơn · 420.000" và "Đã trả 1 đơn · 90.000" (chủ sửa 25/12).
-- [ ] Ngày của đơn = ngày **lúc ghi nợ** (`paid_at`, giờ VN). Chủ sửa đơn hay chuyển nợ thì đơn giữ ngày gốc (đơn đã chuyển hiện ở khách nhận).
-- [ ] Không có dòng "thu nợ trong ngày" (ở Sổ nợ lẫn báo cáo ngày); các lần thu xem trong Lịch sử nợ của khách.
+- [x] Ngày của đơn = ngày **lúc ghi nợ** (`paid_at`, giờ VN). Chủ sửa đơn hay chuyển nợ thì đơn giữ ngày gốc (đơn đã chuyển hiện ở khách nhận).
+- [x] Không có dòng "thu nợ trong ngày" (ở Sổ nợ lẫn báo cáo ngày); các lần thu xem trong Lịch sử nợ của khách.
 
 ### Thu nợ theo đơn (cửa một chiều)
-- [ ] **Chỉ chủ thu nợ.** Gỡ màn Thu nợ và nút / tab vào màn đó trên tablet, không gỡ gì khác (ghi nợ, gợi ý khách giữ nguyên).
+- [x] **Chỉ chủ thu nợ.** Gỡ màn Thu nợ và nút / tab vào màn đó trên tablet, không gỡ gì khác (ghi nợ, gợi ý khách giữ nguyên).
       Đường thu nợ của tablet ở server (`op_debt_payment`) **để nguyên**, không sửa.
-- [ ] Màn thu nợ của chủ: danh sách đơn chưa trả có ô tick + nút **"Trả hết"** (tick mọi đơn). Số tiền = tổng các đơn đã tick, **không sửa được**.
+- [x] Màn thu nợ của chủ: danh sách đơn chưa trả có ô tick + nút **"Trả hết"** (tick mọi đơn). Số tiền = tổng các đơn đã tick, **không sửa được**.
       Mỗi lần thu trả trọn ít nhất 1 đơn; **không trả một phần đơn**. Chọn TM / CK như cũ.
-- [ ] Bảng mới `debt_payment_orders (payment_id, order_id, amount)`, mỗi đơn chỉ được trả một lần.
-- [ ] Migration gán các lần thu nợ cũ vào đơn theo **cũ nhất trước** (như `openDebtOrders`). Gán ra đơn trả dở ⇒ migration **dừng, báo lỗi**, xử lý tay.
+- [x] Bảng mới `debt_payment_orders (payment_id, order_id, amount)`, mỗi đơn chỉ được trả một lần.
+- [x] Migration gán các lần thu nợ cũ vào đơn theo **cũ nhất trước** (như `openDebtOrders`). Gán ra đơn trả dở ⇒ migration **dừng, báo lỗi**, xử lý tay.
       Thực tế không có đơn trả dở nên không làm giao diện cho đơn trả dở.
-- [ ] `orders.payment_method` của đơn nợ **giữ `debt`**. Báo cáo tính đơn nợ đã trả vào cột TM / CK (theo hình thức khách trả) **ở ca và ngày đã ghi nợ**;
+- [x] `orders.payment_method` của đơn nợ **giữ `debt`**. Báo cáo tính đơn nợ đã trả vào cột TM / CK (theo hình thức khách trả) **ở ca và ngày đã ghi nợ**;
       cột Nợ chỉ còn nợ chưa thu. Doanh thu không đổi.
-- [ ] Tiền mặt kỳ vọng:
+- [x] Tiền mặt kỳ vọng:
       lần thu của chủ (`shift_id` null) bằng TM cộng vào két **ca đã ghi nợ từng đơn** (`paid_shift_id` của đơn), kể cả ca đã đóng; trả nhiều đơn ở nhiều ca thì chia theo tiền từng đơn.
       Lần thu cũ của nhân viên (`shift_id` có) vẫn tính vào ca thu như cũ, **không cộng lần hai** vào ca ghi nợ.
-- [ ] Chi tiết ca của chủ có dòng "Thu nợ TM sau khi đóng ca: +X đ (A12, B03)" để chủ hiểu vì sao đối soát khác lúc đóng. Không gửi lại Telegram đóng ca / tổng kết ngày.
-- [ ] Đơn nợ đã trả: chủ **không đổi được** tiền, hình thức thanh toán, khách ("Đơn đã được trả, không sửa được phần này").
+- [x] Chi tiết ca của chủ có dòng "Thu nợ TM sau khi đóng ca: +X đ (A12, B03)" để chủ hiểu vì sao đối soát khác lúc đóng. Không gửi lại Telegram đóng ca / tổng kết ngày.
+- [x] Đơn nợ đã trả: chủ **không đổi được** tiền, hình thức thanh toán, khách ("Đơn đã được trả, không sửa được phần này").
       Sửa món không đổi tổng, ghi chú vẫn được. Chuyển nợ chỉ với đơn chưa trả.
-- [ ] Lịch sử nợ: đơn có nhãn **Chưa trả** / **Đã trả**; mỗi lần thu ghi "trả cho A12, B03". Telegram thu nợ kèm mã các đơn.
+- [x] Lịch sử nợ: đơn có nhãn **Chưa trả** / **Đã trả**; mỗi lần thu ghi "trả cho A12, B03". Telegram thu nợ kèm mã các đơn.
 
 ### Bill nợ
-- [ ] Chỉ chủ, nút "Gửi bill nợ" ở trang khách. Dư nợ = 0 ⇒ nút mờ, ghi "Khách đã trả hết".
-- [ ] **Ảnh** khổ dọc như bill 80mm: tên quán, tên khách, ngày lập; các **đơn chưa trả** (ngày, mã đơn, món kèm số lượng, tiền); **dư nợ** in đậm;
+- [x] Chỉ chủ, nút "Gửi bill nợ" ở trang khách. Dư nợ = 0 ⇒ nút mờ, ghi "Khách đã trả hết".
+- [x] **Ảnh** khổ dọc như bill 80mm: tên quán, tên khách, ngày lập; các **đơn chưa trả** (ngày, mã đơn, món kèm số lượng, tiền); **dư nợ** in đậm;
       **QR chuyển khoản** (VietQR của quán, số tiền = dư nợ, nội dung kiểu "Tra no Dung"). Không có danh sách các lần đã trả.
-- [ ] Luôn là toàn bộ dư nợ, không theo bộ lọc ngày.
-- [ ] Kèm dòng chữ từ **mẫu chung trong Cài đặt** (ô `{khach}`, `{du_no}`, `{quan}`); không sửa riêng từng lần gửi.
-- [ ] Chia sẻ qua bảng chia sẻ của hệ thống (Web Share API, ảnh + chữ) ⇒ chủ chọn Zalo / Messenger. Máy không hỗ trợ ⇒ nút "Tải ảnh".
+- [x] Luôn là toàn bộ dư nợ, không theo bộ lọc ngày.
+- [x] Kèm dòng chữ từ **mẫu chung trong Cài đặt** (ô `{khach}`, `{du_no}`, `{quan}`); không sửa riêng từng lần gửi.
+- [x] Chia sẻ qua bảng chia sẻ của hệ thống (Web Share API, ảnh + chữ) ⇒ chủ chọn Zalo / Messenger. Máy không hỗ trợ ⇒ nút "Tải ảnh".
       Không thêm plugin native.
-- [ ] Không ghi nhật ký, không Telegram khi gửi bill. Bill bán hàng giữ nguyên luật cũ (không in nợ, không in tên khách).
+- [x] Không ghi nhật ký, không Telegram khi gửi bill. Bill bán hàng giữ nguyên luật cũ (không in nợ, không in tên khách).
 
 ## Không làm
 
@@ -115,11 +115,22 @@ Thứ tự deploy: **migration trước, frontend sau**.
 
 ## Ticket 4 — UI — cửa hai chiều
 
-- [ ] Sổ nợ: lọc ngày; thu nợ theo đơn; Lịch sử nợ có nhãn; nút Gửi bill nợ (Web Share + Tải ảnh).
-- [ ] Cài đặt: mẫu tin bill nợ. Chi tiết ca: dòng thu nợ sau khi đóng ca. Sửa đơn: thông báo chặn.
-- [ ] Tablet: gỡ màn Thu nợ và tab / nút vào.
-- [ ] Cypress: lọc ngày; trả đơn mới khi đơn cũ chưa trả; "Trả hết"; ca cũ tăng tiền mặt kỳ vọng; bill nợ hiện đúng đơn và dư nợ; tablet không còn Thu nợ.
-- [ ] `npm run check`, `npm run test:db`, `npm run test:e2e`.
+- [x] Sổ nợ: lọc ngày; thu nợ theo đơn; Lịch sử nợ có nhãn; nút Gửi bill nợ (Web Share + Tải ảnh).
+- [x] Cài đặt: mẫu tin bill nợ. Chi tiết ca: dòng thu nợ sau khi đóng ca. Sửa đơn: thông báo chặn.
+- [x] Tablet: gỡ màn Thu nợ và tab / nút vào.
+- [x] Cypress: lọc ngày; trả đơn mới khi đơn cũ chưa trả; "Trả hết"; ca cũ tăng tiền mặt kỳ vọng; bill nợ hiện đúng đơn và dư nợ; tablet không còn Thu nợ.
+- [x] `npm run check`, `npm run test:db`, `npm run test:e2e`.
+
+Đã làm:
+- `src/owner/debts`: `DebtPages` (chip ngày `debt-day-*`, thẻ `DayCard`, dòng khách có số đơn / tiền của ngày; thẻ Thu nợ `CollectForm` thay ô nhập tiền,
+  mã lần thu giữ nguyên khi bấm lại sau lỗi; Lịch sử nợ nhãn Chưa trả / Đã trả, đơn đã trả có ô khóa, lần thu "trả cho …"),
+  `DebtBillSheet` (ảnh vẽ bằng `layoutDebtBill`, Web Share có ảnh ⇒ "Gửi" + "Tải ảnh", không có ⇒ chỉ "Tải ảnh" và chép sẵn tin),
+  `DebtMessagePage` (Cài đặt → Mẫu tin bill nợ, chip chèn ô, xem thử). `api.ts`: `loadDebtDay`, đơn `paid` / `lines`, lần thu `codes`, RPC mới, mẫu tin.
+- Mẫu tin không để trống được (server: 1–500 ký tự), khác Figma BN14 ("để trống ⇒ chỉ gửi ảnh").
+- Sửa đơn nợ đã trả: thẻ khóa thay chỗ chọn hình thức / khách; `editProblem` chặn đổi tổng ("Bỏ bớt món / Thêm món cho bằng tổng cũ").
+- Chi tiết ca: `rep-cash-debt-after-close`. Tablet: bỏ `DebtScreen`, `DebtDetails`, `loadDebtHistory`; `openDebtOrders` / `debtPaymentProblem` bỏ khỏi domain.
+  `pos.recordDebtPayment` (op `debt_payment`) còn trong `src/pos` nhưng không màn nào gọi.
+- Cypress: task `db:backdate-paid` để thử lọc hôm qua. Cả bộ e2e xanh trừ A4c (PIN: "Còn 3 lần" thay vì 4), lỗi này có sẵn trên main trước ticket.
 
 ## Tiêu chí xong
 

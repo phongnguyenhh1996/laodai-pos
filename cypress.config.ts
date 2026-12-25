@@ -290,6 +290,11 @@ export default defineConfig({
         },
         /** Khách nợ trên server. */
         'db:customers': () => sql('select id, name, description, phone, created_by_shift_id from customers order by name, description'),
+        /** Lùi giờ ghi nợ của đơn (chưa trả) `days` ngày, để thử lọc Sổ nợ theo ngày. */
+        'db:backdate-paid': async ({ orderId, days }: { orderId: string; days: number }) => {
+          await sql(`update orders set paid_at = paid_at - make_interval(days => $2) where id = $1`, [orderId, days]);
+          return null;
+        },
         /** Dư nợ theo khách gốc (cùng hàm server dùng cho Telegram / tablet). */
         'db:balance': async (customerId: string) => {
           const [r] = await sql<{ b: number }>('select private.customer_balance($1) as b', [customerId]);

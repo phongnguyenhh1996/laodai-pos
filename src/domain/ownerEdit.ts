@@ -2,6 +2,7 @@
 // đơn ship sửa thêm kiểu ship, phí ship / phụ thu, tiền trả shipper.
 // Hàm thuần: màn sửa giữ bản nháp, chỉ gửi những phần đã đổi lên RPC `owner_edit_order`
 // (server ghi nhật ký trước/sau, đặt owner_edited, tính lại ca đã đóng, báo Telegram).
+import { formatVnd } from './money';
 import { SHIP_MESSAGES, shipProblem } from './orderWrite';
 import { orderTotal } from './pricing';
 import type { DineType, Money, OrderItem, PaymentMethod, ShipMode } from './types';
@@ -16,6 +17,8 @@ export interface PaidOrderSnapshot {
   ship_mode?: ShipMode;
   ship_fee?: Money;
   ship_payout?: Money;
+  /** Đơn nợ đã trả (ADR 0012): không đổi được tổng tiền, hình thức thanh toán, khách. */
+  debt_paid?: boolean;
 }
 
 /** Khách nợ mới chủ thêm lúc sửa đơn (như tablet: tên bắt buộc, mô tả / SĐT tùy chọn). Server tạo khi lưu. */
@@ -117,8 +120,19 @@ export function editProblem(d: OwnerEditDraft, original: PaidOrderSnapshot): str
   const ship = original.dine_type === 'delivery' ? shipProblem({ ...d, dine_type: 'delivery' }) : null;
   if (ship) return SHIP_MESSAGES[ship];
   if (!editPayload(d, original)) return 'Chưa thay đổi gì';
+  if (original.debt_paid) {
+    if (d.payment_method !== original.payment_method || debtCustomer(d) !== debtCustomer(original)) return PAID_DEBT_LOCKED;
+    const { before, after } = editSummary(d, original);
+    if (after !== before)
+      return `${PAID_DEBT_LOCKED.replace('sửa được phần này', 'đổi được tổng tiền')}: đang ${formatVnd(before)} → ${formatVnd(after)}. ${
+        after > before ? 'Bỏ bớt món' : 'Thêm món'
+      } cho bằng tổng cũ, hoặc hủy thay đổi.`;
+  }
   return null;
 }
+
+/** Cùng chữ với server (trigger `lock_paid_debt_order`). */
+export const PAID_DEBT_LOCKED = 'Đơn đã được trả, không sửa được phần này';
 
 /** Chỉ những phần đã đổi; không đổi gì ⇒ null. */
 export function editPayload(d: OwnerEditDraft, original: PaidOrderSnapshot): OwnerEditPayload | null {

@@ -20,7 +20,6 @@ class ManualBackend implements PosBackend {
   onStatus: ((s: ChannelStatus) => void) | null = null;
   unsubscribed = 0;
   push = vi.fn();
-  loadDebtHistory = vi.fn();
   loadShipDefaults = vi.fn();
   loadRecentExpenseNotes = vi.fn();
   loadClosedShift = vi.fn(async (_id: string) => null as { id: string; closed_at: string; auto_closed: boolean } | null);

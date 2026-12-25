@@ -27,9 +27,10 @@ import { useOwner } from '../OwnerContext';
 import { Chip, OwnerLayout } from '../OwnerLayout';
 import { btn, card, IconTile, PageHead, SearchBox, SelectBox, TONE, UnderlineTabs, type Tone } from '../ui';
 import { useIsTablet } from '@/app/useMediaQuery';
-import { FIELD } from '@/app/kit';
+import { Badge, FIELD } from '@/app/kit';
+import { shortDate } from '@/domain/report';
 import { DELETE_REASON_LABELS } from '@/domain/audit';
-import { Banknote, BookUser, CalendarDays, ChevronDown, CircleAlert, HandCoins, Landmark, Minus, Plus, ReceiptText, SlidersHorizontal, Store, UserPlus, UtensilsCrossed, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Banknote, BookUser, CalendarDays, ChevronDown, CircleAlert, HandCoins, Landmark, Lock, Minus, Plus, ReceiptText, SlidersHorizontal, Store, UserPlus, UtensilsCrossed, Users, Wallet, type LucideIcon } from 'lucide-react';
 import { loadOwnerCatalog, type OwnerCatalog } from '../settings/api';
 import { listOrders, loadEditCatalog, loadEditableOrder, saveOwnerEdit, type EditCatalog, type EditableOrder, type OrderListRow } from './api';
 
@@ -350,6 +351,7 @@ function OrderEditPage() {
 }
 
 const label = 'text-xs font-semibold uppercase leading-[15px] tracking-normal text-[#888]';
+const PAID_DEBT_PREFIX = 'Đơn đã được trả';
 const METHOD_ICON: Record<PaymentMethod, LucideIcon> = { cash: Banknote, transfer: Landmark, debt: HandCoins };
 
 /** Nút chọn (kiểu ship / mức phí / trả shipper) trên form sửa. */
@@ -504,31 +506,64 @@ function EditForm({ order, cat }: { order: EditableOrder; cat: EditCatalog }) {
     </section>
   );
 
+  const paidDebt = order.debt_payment;
+  const paidCustomer = paidDebt && cat.customers.find((c) => c.id === order.customer_id);
+  const methods = (
+    <div className="grid grid-cols-3 gap-2.5" role="group" aria-label="Hình thức">
+      {(['cash', 'transfer', 'debt'] as const).map((m) => {
+        const on = draft.payment_method === m;
+        const Icon = METHOD_ICON[m];
+        return (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={on}
+            onClick={() => update((d) => setEditMethod(d, m))}
+            className={`flex h-[77px] flex-col items-center justify-center gap-2 rounded-[14px] px-2 text-[13px] leading-4 transition-colors duration-fast ${
+              on ? 'border-[1.5px] border-brand bg-[#ffeee7] font-semibold text-[#c2380a]' : 'border border-line bg-white font-medium text-[#111] hover:bg-[#f8f8f8]'
+            }`}
+            data-testid={`edit-method-${m}`}
+          >
+            <Icon aria-hidden className={`h-[22px] w-[22px] ${on ? '' : 'text-[#6d6d6d]'}`} />
+            {METHOD_LABEL[m]}
+          </button>
+        );
+      })}
+    </div>
+  );
+  // Đơn nợ đã trả (ADR 0012): không đổi được hình thức / khách / tổng tiền; sửa món giữ nguyên tổng thì được.
+  const locked = paidDebt && (
+    <div className={`${card} gap-3 p-4`} data-testid="edit-paid-debt">
+      <div className="flex items-center gap-3">
+        <IconTile icon={Lock} className="h-[38px] w-[38px] rounded-[11px]" iconClass="h-[18px] w-[18px]" tone={TONE.green} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <b className="truncate text-[15px] leading-[19px]">Ghi nợ{paidCustomer ? ` · ${customerLabel(paidCustomer)}` : ''}</b>
+          <span className="text-xs leading-[15px] text-[#15803d]">
+            Đã trả · {METHOD_LABEL[paidDebt.method]} · {shortDate(businessDate(new Date(paidDebt.at)))} {hhmm(paidDebt.at)}
+          </span>
+        </span>
+        <Badge tone="green" small>
+          Đã trả
+        </Badge>
+      </div>
+      <p className="flex items-start gap-2.5 rounded-xl bg-[#f8f8f8] px-3.5 py-3 text-[13px] leading-[19px] text-[#6d6d6d]">
+        <Lock aria-hidden className="mt-px h-4 w-4 shrink-0" />
+        <span>Đơn đã được trả, không sửa được phần này: tổng tiền, hình thức thanh toán, khách. Vẫn sửa được món (giữ nguyên tổng) và ghi chú.</span>
+      </p>
+    </div>
+  );
+
   const payment = (
     <section className="flex flex-col gap-3.5 md:gap-4">
       <h2 className={label}>Hình thức thanh toán</h2>
-      <div className="grid grid-cols-3 gap-2.5" role="group" aria-label="Hình thức">
-        {(['cash', 'transfer', 'debt'] as const).map((m) => {
-          const on = draft.payment_method === m;
-          const Icon = METHOD_ICON[m];
-          return (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={on}
-              onClick={() => update((d) => setEditMethod(d, m))}
-              className={`flex h-[77px] flex-col items-center justify-center gap-2 rounded-[14px] px-2 text-[13px] leading-4 transition-colors duration-fast ${
-                on ? 'border-[1.5px] border-brand bg-[#ffeee7] font-semibold text-[#c2380a]' : 'border border-line bg-white font-medium text-[#111] hover:bg-[#f8f8f8]'
-              }`}
-              data-testid={`edit-method-${m}`}
-            >
-              <Icon aria-hidden className={`h-[22px] w-[22px] ${on ? '' : 'text-[#6d6d6d]'}`} />
-              {METHOD_LABEL[m]}
-            </button>
-          );
-        })}
-      </div>
-      {draft.payment_method === 'debt' && (
+      {locked || methods}
+      {paidDebt && problem?.startsWith(PAID_DEBT_PREFIX) && (
+        <p className="flex items-start gap-2.5 rounded-xl bg-[#fdecec] px-3.5 py-3 text-[13px] leading-[19px] text-[#b91c1c]" data-testid="edit-paid-debt-blocked">
+          <CircleAlert aria-hidden className="mt-px h-4 w-4 shrink-0" />
+          <span>{problem}</span>
+        </p>
+      )}
+      {!paidDebt && draft.payment_method === 'debt' && (
         <CustomerPicker
           cat={cat}
           chosenId={draft.customer_id}

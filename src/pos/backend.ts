@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DebtHistory } from '@/domain/debt';
 import { DEFAULT_COUNT_ITEMS, type Order, type OrderItem, type ShiftExpense, type ShipDefaults } from '@/domain/types';
 import { parseRejectReason } from '@/domain/orderWrite';
 import { createSupabaseCatalogSource, type CatalogData } from './catalog';
@@ -18,7 +17,6 @@ export interface PosBackend {
   loadCatalog(profileId: string): Promise<CatalogData>;
   loadOpenState(profileId: string): Promise<OpenState>;
   /** Các khoản nợ (ngày + món) và lần trả của một khách — màn Thu nợ. */
-  loadDebtHistory(customerId: string): Promise<DebtHistory>;
   /** Kiểu ship / phí / tiền trả shipper của đơn ship gần nhất của ca (RPC `shift_ship_defaults`); chưa có ⇒ null. */
   loadShipDefaults(shiftId: string): Promise<ShipDefaults | null>;
   /** Ghi chú gần đây của khoản chi (RPC `recent_expense_notes`): tối đa 8 chữ, không số tiền. */
@@ -183,12 +181,6 @@ export function createSupabaseBackend(client: SupabaseClient): PosBackend {
     },
     loadCatalog: catalogSource,
     loadOpenState: (profileId) => loadOpenStateFrom(client, profileId),
-    async loadDebtHistory(customerId) {
-      const { data, error } = await client.rpc('customer_debt_history', { p_customer: customerId });
-      if (error) throw new PosNetworkError(`Không tải được lịch sử nợ: ${error.message}`, error.code ?? null);
-      if (!data) throw new PosNetworkError('Không tải được lịch sử nợ');
-      return data as DebtHistory;
-    },
     async loadShipDefaults(shiftId) {
       const { data, error } = await client.rpc('shift_ship_defaults', { p_shift: shiftId });
       if (error) throw new PosNetworkError(`Không tải được mặc định đơn ship: ${error.message}`, error.code ?? null);

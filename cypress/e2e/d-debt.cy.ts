@@ -1,6 +1,6 @@
 import { SEED } from '../../tests/support/seed-ids';
 
-// D. Ghi nợ & thu nợ (mục 10.4), bước 6.
+// D. Ghi nợ & thu nợ (mục 10.4), bước 6. Thu nợ theo đơn, lọc ngày, bill nợ (plan so-no-loc-ngay-bill-no).
 
 const tid = (id: string) => `[data-testid=${id}]`;
 const GV = SEED.customers.dungGv;
@@ -57,9 +57,9 @@ describe('D. Ghi nợ & thu nợ', () => {
     cy.get(tid('pay-debt-confirm')).click();
     cy.get(tid('toast')).should('contain.text', 'Tú (bán vé số)');
 
-    // Khách mới có ngay trên tablet (trước cả khi đồng bộ) để thu nợ
-    cy.get(tid('open-debt')).click();
-    cy.get(tid('debt-search')).type('tu');
+    // Khách mới có ngay trong gợi ý ghi nợ của đơn sau, kèm dư nợ
+    sellOnDebt();
+    cy.get(tid('debt-name')).type('tu');
     cy.get('[data-testid^=customer-suggest-]').should('have.length', 1).and('contain.text', 'Tú (bán vé số)').and('contain.text', '25.000');
 
     cy.waitLive();
@@ -73,40 +73,78 @@ describe('D. Ghi nợ & thu nợ', () => {
     cy.telegramWaitFor('Ghi nợ 25.000 – Tú (bán vé số)');
   });
 
-  it('D19: thu nợ 50.000 tiền mặt ⇒ dư nợ giảm đúng, tiền kỳ vọng của ca tăng 50.000', () => {
-    cy.task('scenario:debts', [
+  it('D19: chủ thu nợ tiền mặt cho đơn mới (đơn cũ chưa trả) ⇒ dư nợ giảm đúng, tiền mặt kỳ vọng của ca ghi nợ tăng đúng tiền đơn, báo cáo ca đổi Nợ → TM', () => {
+    cy.task<string[]>('scenario:debts', [
+      { customer: 'dungGv', product: 'xoiGa' }, // 25.000 (cũ)
+      { customer: 'dungGv', product: 'xoiTc' }, // 30.000 (mới)
+    ]).then(([oldId, newId]) => {
+      cy.task<Array<{ id: string }>>('db:shifts', 'B').then(([shift]) => {
+        cy.task<{ cash: { expected: number }; revenue: { cash: number; debt: number; total: number } }>('db:reconcile', shift.id).then((before) => {
+          cy.loginOwner();
+          cy.ownerNav('debts');
+          cy.get(tid(`debt-row-${GV}`)).click();
+          cy.get(tid('debt-balance')).should('have.text', '55.000');
+          cy.get(tid('customer-status')).should('have.text', '2 đơn chưa trả · từ ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' }).format(new Date()));
+
+          // Chưa tick ⇒ không lưu được; tick đơn mới, số tiền tự tính
+          cy.get(tid('owner-debt-submit')).should('be.disabled').and('contain.text', 'Chọn đơn khách trả');
+          cy.get(tid('owner-debt-amount')).should('have.text', '0');
+          cy.get(tid(`owner-debt-pick-${newId}`)).check();
+          cy.get(tid('owner-debt-amount')).should('have.text', '30.000');
+          cy.get(tid('owner-debt-method-cash')).should('have.attr', 'aria-pressed', 'true');
+          cy.get(tid('owner-debt-submit')).should('contain.text', 'Ghi thu 30.000 · 1 đơn').click();
+          cy.get(tid('owner-debt-done')).should('contain.text', 'Đã thu 30.000 (tiền mặt)');
+          cy.get(tid('debt-balance')).should('have.text', '25.000');
+
+          // Lịch sử nợ: nhãn Chưa trả / Đã trả, lần thu "trả cho"; đơn đã trả không còn ô chọn chuyển nợ / ô thu
+          cy.get(tid(`debt-order-status-${newId}`)).should('have.text', 'Đã trả');
+          cy.get(tid(`debt-order-status-${oldId}`)).should('have.text', 'Chưa trả');
+          cy.get(tid(`debt-pick-${newId}`)).should('not.exist');
+          cy.get(tid(`owner-debt-pick-${newId}`)).should('not.exist');
+          cy.get(tid('debt-payment-row')).should('have.length', 1).and('contain.text', 'trả cho').and('contain.text', 'Chủ');
+
+          cy.task('db:balance', GV).should('eq', 25_000);
+          cy.task<{ cash: { expected: number }; revenue: { cash: number; debt: number; total: number }; debt_paid_after_close: { cash: number } }>('db:reconcile', shift.id).then((after) => {
+            expect(after.cash.expected).to.eq(before.cash.expected + 30_000);
+            expect(after.revenue.cash).to.eq(before.revenue.cash + 30_000);
+            expect(after.revenue.debt).to.eq(before.revenue.debt - 30_000);
+            expect(after.revenue.total).to.eq(before.revenue.total);
+            expect(after.debt_paid_after_close.cash).to.eq(30_000);
+          });
+          cy.telegramWaitFor('Thu nợ 30.000').its('text').should('contain', 'Trả cho');
+
+          // Chi tiết ca của chủ: dòng "Thu nợ TM sau khi đóng ca"
+          cy.ownerVisit(`/owner/shifts/${shift.id}`);
+          cy.get(tid('rep-cash-debt-after-close')).should('have.text', '+30.000');
+        });
+      });
+    });
+  });
+
+  it('chủ thu nợ: "Trả hết" bằng chuyển khoản ⇒ hết nợ, bill nợ mờ "Khách đã trả hết"; không cộng vào két', () => {
+    cy.task<string[]>('scenario:debts', [
       { customer: 'dungGv', product: 'xoiGa' }, // 25.000
       { customer: 'dungGv', product: 'xoiTc' }, // 30.000
-      { customer: 'dungGv', product: 'xoiXeo' }, // 15.000
-      { customer: 'dungGv', product: 'xoiXeo' }, // 15.000 ⇒ 85.000
-    ]);
-    cy.activateTablet('A');
-    cy.openShift('Lan');
-    cy.waitLive();
-    cy.task<Array<{ id: string }>>('db:shifts', 'A').then(([shift]) => {
-      cy.task<{ cash: { expected: number } }>('db:reconcile', shift.id).its('cash.expected').should('eq', 500_000);
-
-      cy.get(tid('open-debt')).click();
-      cy.get(tid(`customer-suggest-${GV}`)).should('contain.text', '85.000').click();
-      cy.get(tid('customer-balance')).should('have.text', '85.000');
-      cy.get(tid('debt-amount')).type('50');
-      cy.get(tid('debt-method-cash')).should('have.attr', 'aria-pressed', 'true');
-      cy.get(tid('debt-confirm')).click();
-      cy.get(tid('debt-done')).should('contain.text', 'Đã thu nợ 50.000 (tiền mặt)');
-      cy.get(tid('customer-balance')).should('have.text', '35.000');
-
-      cy.waitLive();
-      cy.task('db:balance', GV).should('eq', 35_000);
-      cy.task<{ cash: { expected: number }; debt_collected: { cash: number } }>('db:reconcile', shift.id).then((r) => {
-        expect(r.cash.expected).to.eq(550_000);
-        expect(r.debt_collected.cash).to.eq(50_000);
+    ]).then(([o1, o2]) => {
+      cy.task<Array<{ id: string }>>('db:shifts', 'B').then(([shift]) => {
+        cy.task<{ cash: { expected: number } }>('db:reconcile', shift.id).its('cash.expected').as('expected');
+        cy.loginOwner();
+        cy.ownerNav('debts');
+        cy.get(tid(`debt-row-${GV}`)).click();
+        cy.get(tid('owner-debt-all')).click();
+        cy.get(tid(`owner-debt-pick-${o1}`)).should('be.checked');
+        cy.get(tid(`owner-debt-pick-${o2}`)).should('be.checked');
+        cy.get(tid('owner-debt-amount')).should('have.text', '55.000');
+        cy.get(tid('owner-debt-method-transfer')).click().should('have.attr', 'aria-pressed', 'true');
+        cy.get(tid('owner-debt-submit')).should('contain.text', 'Ghi thu 55.000 · 2 đơn').click();
+        cy.get(tid('debt-balance')).should('have.text', '0');
+        cy.get(tid('owner-debt-form')).should('not.exist'); // hết đơn chưa trả ⇒ không còn thẻ thu
+        cy.get(tid('customer-status')).should('have.text', 'Đã trả hết');
+        cy.get(tid('debt-bill-open')).should('be.disabled').and('have.text', 'Khách đã trả hết');
+        cy.get(tid('debt-payment-row')).should('contain.text', 'Chuyển khoản').and('contain.text', '55.000');
+        cy.task('db:balance', GV).should('eq', 0);
+        cy.get('@expected').then((expected) => cy.task('db:reconcile', shift.id).its('cash.expected').should('eq', expected));
       });
-      cy.telegramWaitFor('💵 Thu nợ 50.000 (TM) – Dũng (giáo viên)').its('text').should('contain', 'Dư nợ còn: 35.000');
-
-      // Sau khi đồng bộ, danh mục tải lại: vẫn 35.000 (không trừ hai lần)
-      cy.reload();
-      cy.get(tid('debt-screen')).should('be.visible');
-      cy.get(tid(`customer-suggest-${GV}`)).should('contain.text', '35.000');
     });
   });
 
@@ -145,48 +183,115 @@ describe('D. Ghi nợ & thu nợ', () => {
     cy.task('db:balance', PB).should('eq', 20_000);
     cy.task('db:balance', GV).should('eq', 70_000);
 
-    // Chủ ghi thu nợ trên điện thoại (không thuộc ca nào)
-    cy.get(tid('owner-debt-amount')).type('70');
+    // Chủ thu hết nợ của khách nhận (gồm hai đơn vừa chuyển sang)
+    cy.get(tid('owner-debt-all')).click();
     cy.get(tid('owner-debt-submit')).should('contain.text', '70.000').click();
     cy.get(tid('debt-balance')).should('have.text', '0');
     cy.get(tid('debt-payment-row')).should('have.length', 1).and('contain.text', 'Chủ');
     cy.task('db:balance', GV).should('eq', 0);
   });
 
-  it('chủ thu nợ một phần bằng chuyển khoản; thu quá dư nợ bị chặn; lịch sử ghi hình thức; không tính vào két ca nào', () => {
+  it('lọc Sổ nợ theo ngày ghi nợ: hôm nay / hôm qua / chọn ngày; thẻ tổng dư nợ của ngày; ngày không có đơn', () => {
     cy.task<string[]>('scenario:debts', [
-      { customer: 'dungGv', product: 'xoiGa' }, // 25.000
+      { customer: 'dungGv', product: 'xoiGa' }, // 25.000, hôm qua
+      { customer: 'dungGv', product: 'xoiTc' }, // 30.000, hôm nay
+      { customer: 'dungPhuongB', product: 'xoiXeo' }, // 15.000, hôm nay
+    ]).then(([o1]) => {
+      cy.task('db:backdate-paid', { orderId: o1, days: 1 });
+      cy.loginOwner();
+      cy.ownerNav('debts');
+      cy.get(tid('debt-day-all')).should('have.attr', 'aria-pressed', 'true');
+      cy.get(tid('debt-total')).should('have.text', '70.000');
+
+      cy.get(tid('debt-day-today')).click();
+      cy.get(tid('debt-day-card')).should('contain.text', 'Tổng dư nợ ngày');
+      cy.get(tid('debt-total')).should('have.text', '45.000');
+      cy.get(tid('debt-day-new')).should('have.text', '2 đơn · 45.000');
+      cy.get(tid('debt-day-paid')).should('have.text', '0 đơn · 0');
+      cy.get(tid(`debt-row-day-${GV}`)).should('have.text', '1 đơn · 30.000');
+      cy.get(tid(`debt-row-${GV}`)).should('contain.text', '55.000'); // dư nợ hiện tại
+      cy.get(tid(`debt-row-${PB}`)).should('exist');
+
+      cy.get(tid('debt-day-yesterday')).click();
+      cy.get(tid('debt-total')).should('have.text', '25.000');
+      cy.get(tid(`debt-row-day-${GV}`)).should('have.text', '1 đơn · 25.000');
+      cy.get(tid(`debt-row-${PB}`)).should('not.exist');
+
+      // Chọn một ngày không có đơn
+      cy.get(tid('debt-day-pick')).type('2026-01-02');
+      cy.get(tid('debt-empty')).should('contain.text', 'Ngày 02/01 không có đơn ghi nợ.');
+      cy.get(tid('debt-day-clear')).click();
+      cy.get(tid('debt-total')).should('have.text', '70.000');
+
+      // Trả đơn hôm qua ⇒ lọc hôm qua: tổng dư nợ của ngày = 0, "Đã trả 1 đơn"
+      cy.get(tid(`debt-row-${GV}`)).click();
+      cy.get(tid(`owner-debt-pick-${o1}`)).check();
+      cy.get(tid('owner-debt-submit')).click();
+      cy.get(tid('debt-balance')).should('have.text', '30.000');
+      cy.get(tid('owner-back')).click();
+      cy.get(tid('debt-day-yesterday')).click();
+      cy.get(tid('debt-total')).should('have.text', '0');
+      cy.get(tid('debt-day-paid')).should('have.text', '1 đơn · 25.000');
+    });
+  });
+
+  it('bill nợ: chỉ đơn chưa trả, dư nợ đúng, tin từ mẫu trong Cài đặt', () => {
+    cy.task<string[]>('scenario:debts', [
+      { customer: 'dungGv', product: 'xoiGa' }, // 25.000 (sẽ trả)
       { customer: 'dungGv', product: 'xoiTc' }, // 30.000
-    ]);
-    cy.loginOwner();
-    cy.ownerNav('debts');
-    cy.get(tid(`debt-row-${GV}`)).should('contain.text', '55.000').click();
-    cy.get(tid('debt-balance')).should('have.text', '55.000');
+      { customer: 'dungGv', product: 'xoiXeo' }, // 15.000
+    ]).then(([o1]) => {
+      cy.task<Array<{ id: string; code: string }>>('db:orders', 'B').then((orders) => {
+        const code = (id: string) => orders.find((o) => o.id === id)!.code;
+        cy.loginOwner();
+        // Mẫu tin bill nợ: chèn ô tự điền, lưu
+        cy.ownerNav('settings');
+        cy.get(tid('settings-section-debt-message')).click();
+        cy.get(tid('debt-message-text')).clear();
+        cy.get(tid('debt-message-save')).should('be.disabled');
+        cy.get(tid('debt-message-error')).should('be.visible');
+        cy.get(tid('debt-message-text')).type('Gửi ');
+        cy.get(tid('debt-message-insert-khach')).click();
+        cy.get(tid('debt-message-text')).type(': còn nợ ');
+        cy.get(tid('debt-message-insert-du_no')).click();
+        cy.get(tid('debt-message-text')).should('have.value', 'Gửi {khach}: còn nợ {du_no}');
+        cy.get(tid('debt-message-preview')).should('have.text', 'Gửi Anh Tuấn: còn nợ 90.000');
+        cy.get(tid('debt-message-save')).click();
+        cy.get(tid('debt-message-saved')).should('be.visible');
 
-    // Thu quá dư nợ ⇒ báo lỗi, không ghi
-    cy.get(tid('owner-debt-method-transfer')).click().should('have.attr', 'aria-pressed', 'true');
-    cy.get(tid('owner-debt-amount')).type('60');
-    cy.get(tid('owner-debt-submit')).click();
-    cy.get(tid('owner-debt-error')).should('contain.text', 'lớn hơn dư nợ');
-    cy.get(tid('debt-payment-row')).should('not.exist');
-    cy.task('db:balance', GV).should('eq', 55_000);
+        cy.get(tid('owner-back')).click();
+        cy.ownerNav('debts');
+        cy.get(tid(`debt-row-${GV}`)).click();
+        cy.get(tid(`owner-debt-pick-${o1}`)).check();
+        cy.get(tid('owner-debt-submit')).click();
+        cy.get(tid('debt-balance')).should('have.text', '45.000');
+        cy.get(tid('debt-bill-open')).should('have.text', 'Gửi bill nợ').click();
+        cy.get(tid('debt-bill')).should('contain.text', '2 đơn chưa trả · dư nợ 45.000');
+        cy.get(tid('debt-bill-image'))
+          .should('have.attr', 'data-text')
+          .and('contain', 'DƯ NỢ (2 đơn)')
+          .and('contain', '45.000')
+          .and('not.contain', `#${code(o1)}`);
+        cy.get(tid('debt-bill-message')).should('have.text', 'Gửi Dũng: còn nợ 45.000');
+        cy.get(tid('debt-bill-download')).should('be.enabled');
+      });
+    });
+  });
 
-    // Thu 20.000 chuyển khoản
-    cy.get(tid('owner-debt-amount')).clear().type('20');
-    cy.get(tid('owner-debt-submit')).should('contain.text', '20.000').click();
-    cy.get(tid('debt-balance')).should('have.text', '35.000');
-    cy.get(tid('debt-payment-row')).should('have.length', 1).and('contain.text', 'Chuyển khoản').and('contain.text', '20.000').and('contain.text', 'Chủ');
-    cy.task('db:balance', GV).should('eq', 35_000);
-    cy.telegramWaitFor('Thu nợ 20.000').its('text').should('contain', 'Dư nợ còn: 35.000');
-
-    // Danh sách sổ nợ cập nhật
-    cy.get(tid('owner-back')).click();
-    cy.get(tid(`debt-row-${GV}`)).should('contain.text', '35.000');
-    cy.get(tid('debt-total')).should('have.text', '35.000');
-
-    // Không thuộc ca nào: ca của tablet B (đã đóng) không có khoản thu nợ
-    cy.task<Array<{ id: string }>>('db:shifts', 'B').then(([shift]) => {
-      cy.task<{ debt_collected: { cash: number; transfer: number } }>('db:reconcile', shift.id).its('debt_collected').should('deep.include', { cash: 0, transfer: 0 });
+  it('chủ sửa đơn nợ đã trả: khóa hình thức / khách, đổi tổng bị chặn', () => {
+    cy.task<string[]>('scenario:debts', [{ customer: 'dungGv', product: 'xoiGa' }]).then(([o1]) => {
+      cy.loginOwner();
+      cy.ownerNav('debts');
+      cy.get(tid(`debt-row-${GV}`)).click();
+      cy.get(tid('owner-debt-all')).click();
+      cy.get(tid('owner-debt-submit')).click();
+      cy.get(tid('debt-balance')).should('have.text', '0');
+      cy.ownerVisit(`/owner/orders/${o1}/edit`);
+      cy.get(tid('edit-paid-debt')).should('contain.text', 'Đã trả · Tiền mặt');
+      cy.get('[data-testid^=edit-method-]').should('not.exist');
+      cy.get('[data-testid^=edit-line-][data-testid$=-plus]').first().click();
+      cy.get(tid('edit-paid-debt-blocked')).should('contain.text', 'không đổi được tổng tiền: đang 25.000 →');
+      cy.get(tid('edit-save')).should('be.disabled');
     });
   });
 
