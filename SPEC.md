@@ -110,6 +110,7 @@ order_items       id, order_id, product_id, name_snap, unit_price_snap, qty,
 
 customers         id, name, description, phone, address, merged_into_id, hidden_at (khách ẩn), created_by_shift_id
 debt_payments     id, customer_id, amount, method (cash|transfer), shift_id, at
+debt_payment_orders payment_id, order_id (duy nhất: mỗi đơn chỉ trả một lần), amount
 
 audit_log         id, at, synced_at, actor_kind (staff|owner), staff_id,
                   tablet_profile_id, shift_id, action, entity, entity_id,
@@ -119,6 +120,7 @@ audit_log         id, at, synced_at, actor_kind (staff|owner), staff_id,
 Ghi chú:
 - Giá trong đơn là **ảnh chụp** (`*_snap`) tại thời điểm bán; đổi giá không làm đổi đơn cũ.
 - Dư nợ khách = Σ `orders.total` (payment_method = debt) − Σ `debt_payments.amount`, tính trên khách gốc sau khi gộp.
+- **Thu nợ theo đơn** (ADR 0012): mỗi lần thu nợ trả trọn một hoặc nhiều đơn, ghi ở `debt_payment_orders`. Đơn có dòng ở đây là **đơn nợ đã trả**. `orders.payment_method` của đơn nợ giữ `debt` sau khi trả. Lần thu cũ được gán vào đơn theo cũ nhất trước khi migration.
 - Không có hard delete ở bất kỳ bảng nghiệp vụ nào.
 
 ---
@@ -188,8 +190,12 @@ Sau khi thanh toán, đơn **biến mất khỏi tablet** và nhân viên không
 
 Đơn shipper ngoài: giỏ hiện dòng **"Trả shipper −10.000 (lấy từ két)"** dưới tổng để nhắc; số cần thu vẫn là tổng đơn. Tiền trả shipper **luôn là tiền mặt từ két**, bất kể khách trả TM / CK / Nợ, và được tính vào **ca thanh toán đơn** (`paid_shift_id`). Đơn bị xóa ⇒ không có khoản chi (đã đưa tiền shipper rồi mới xóa thì chủ ghi chú lúc đối soát).
 
-### 4.5 Thu nợ (tablet)
-Chọn khách → thấy dư nợ của khách đó → nhập số tiền + hình thức → lưu `debt_payments` vào ca hiện tại. Tiền mặt thu nợ tính vào két ca. Telegram ngay.
+### 4.5 Thu nợ (chỉ chủ, theo đơn)
+Chỉ chủ thu nợ, ở trang khách trong Sổ nợ; tablet không còn màn Thu nợ (từ 25/12/2026; lần thu cũ của nhân viên vẫn giữ). Danh sách **đơn chưa trả** có ô tick và nút **"Trả hết"** (tick mọi đơn) → số tiền = tổng các đơn đã tick, không sửa được → chọn TM / CK → lưu. Mỗi lần thu trả trọn ít nhất một đơn, không trả một phần đơn; khách trả đơn mới khi đơn cũ chưa trả cũng được. Telegram ngay, kèm mã các đơn.
+
+Đơn nợ đã trả tính như đơn trả bằng hình thức khách đã trả nợ, **ở ca và ngày đã ghi nợ**: báo cáo chuyển từ Nợ sang TM / CK, doanh thu không đổi; tiền mặt cộng vào tiền mặt kỳ vọng của ca đã ghi nợ, kể cả ca đã đóng (mục 5). Không gửi lại Telegram đóng ca / tổng kết ngày.
+
+Đơn nợ đã trả: chủ không đổi được tổng tiền, hình thức thanh toán, khách, không xóa và không chuyển nợ được.
 
 ### 4.6 Đóng ca (đếm mù)
 1. Nhân viên nhập: **số hộp còn lại**, **số dĩa sạch còn lại**, **tiền mặt đếm được**.
@@ -203,7 +209,7 @@ Không có số đếm và không nhập bù: đối soát chỉ có kỳ vọng
 Đơn mở chuyển sang ca sau như đóng ca thường. Tablet đang mở ca ⇒ về màn mở ca, báo "Ca trước đã tự đóng lúc 23:00".
 
 ### 4.7 Chủ sửa đơn đã thanh toán
-Chỉ trên chế độ chủ. Sửa món / hình thức thanh toán / khách nợ (chọn khách đang nợ, tìm khách có sẵn, hoặc thêm khách nợ mới như tablet: tên bắt buộc, mô tả / SĐT tùy chọn, tạo khi lưu), có log trước/sau, `owner_edited = true`. Với đơn ship, chủ sửa được thêm **kiểu ship, phí ship / phụ thu, tiền trả shipper** (cùng luật như 4.2; tổng mới = tiền món mới + phí ship mới). Không sửa những thứ này thì giữ nguyên. Nếu ca đã đóng → **tính lại** đối soát, đánh dấu "đã điều chỉnh".
+Chỉ trên chế độ chủ. Sửa món / hình thức thanh toán / khách nợ (chọn khách đang nợ, tìm khách có sẵn, hoặc thêm khách nợ mới như tablet: tên bắt buộc, mô tả / SĐT tùy chọn, tạo khi lưu), có log trước/sau, `owner_edited = true`. Đơn nợ đã trả (mục 4.5) không đổi được tổng tiền, hình thức thanh toán, khách và không xóa được. Với đơn ship, chủ sửa được thêm **kiểu ship, phí ship / phụ thu, tiền trả shipper** (cùng luật như 4.2; tổng mới = tiền món mới + phí ship mới). Không sửa những thứ này thì giữ nguyên. Nếu ca đã đóng → **tính lại** đối soát, đánh dấu "đã điều chỉnh".
 
 Chủ cũng **xóa được đơn** ở màn chi tiết đơn (mọi trạng thái trừ đã xóa), chọn lý do 1 chạm như tablet. Đơn đã thanh toán: bỏ thông tin thanh toán khỏi đơn (bản trước nằm trong nhật ký), doanh thu / nợ khách không còn tính đơn này; ca đã đóng → **tính lại** đối soát, đánh dấu "đã điều chỉnh". Telegram báo "Chủ xóa đơn …".
 
@@ -294,11 +300,17 @@ Chốt ngày 2026-12-10 (ADR 0011), mở rộng 2026-12-11. Kế hoạch: [`docs
 ```
 kỳ vọng = open_float + Σ adjustments(cash)
         + Σ orders.total (cash, paid_shift = ca này)
-        + Σ debt_payments.amount (cash, shift = ca này)
+        + Σ debt_payments.amount (cash, shift = ca này)            ← lần thu cũ của nhân viên
+        + Σ debt_payment_orders.amount (lần thu cash của chủ, shift_id null,
+                                        đơn có paid_shift = ca này) ← thu nợ theo đơn
         − Σ orders.ship_payout (mọi hình thức, status = paid, paid_shift = ca này)
         − Σ shift_expenses.amount (shift = ca này, voided_at is null)
 chênh lệch = close_cash_counted − kỳ vọng
 ```
+Lần thu cũ của nhân viên (có `shift_id`) đã gán vào đơn khi migration vẫn chỉ tính ở ca thu, không cộng lần hai vào ca ghi nợ. Ca đã đóng mà sau đó có thu nợ TM cho đơn của ca ⇒ chi tiết ca có dòng **"Thu nợ TM sau khi đóng ca: +X đ (A12, B03)"**.
+
+Doanh thu theo hình thức: đơn nợ đã trả tính vào TM / CK theo hình thức của lần thu; cột Nợ chỉ còn nợ chưa thu.
+
 Phí ship / phụ thu nằm trong `orders.total` nên đã có trong doanh thu và tiền mặt kỳ vọng. Doanh thu vẫn = Σ `total` (không trừ tiền trả shipper). Kỳ vọng có thể giảm vì một đơn CK / Nợ shipper ngoài: đúng, vì tiền thật đi ra khỏi két.
 
 **Thống kê ship** (báo cáo ca / ngày / tháng, chỉ chủ; mỗi dòng chỉ hiện khi > 0), tính trên đơn thu trong kỳ:
@@ -346,7 +358,7 @@ Gửi vào **một nhóm Telegram**, đồng thời lưu `audit_log` và xem đ�
 | Mở ca; đóng ca (kèm báo cáo); tự đóng ca: `🔴 Tự đóng ca – Lan – Tablet A (05:42–23:00) · không đếm` | ✅ |
 | Xóa đơn | ✅ |
 | Đơn ship mới; đổi địa chỉ / khách / kiểu ship / tiền trả shipper của đơn ship (tin ghi kiểu ship, phí ship hoặc phụ thu, tiền trả shipper) | ✅ |
-| Ghi nợ; thu nợ | ✅ |
+| Ghi nợ; thu nợ (kèm mã các đơn được trả) | ✅ |
 | Ghi / hủy / chủ sửa khoản chi (mục 4.9): `💸 Chi 20.000 – mua đá · Lan · Tablet A`, `↩️ Hủy chi 20.000 – mua đá · Lan` (chủ hủy thì ghi "(chủ)"), chủ sửa thì trước → sau | ✅ |
 | Chủ sửa đơn đã thanh toán | ✅ |
 | Phát hiện lỗ hổng `device_seq` | ✅ |
@@ -365,13 +377,12 @@ Mỗi tin có link mở thẳng chi tiết trong app chủ.
 1. **Đăng nhập**: đăng nhập chủ → chọn quầy (chỉ một lần).
 2. **Mở ca**: danh sách tên nhân viên → Mở ca.
 3. **Bán hàng** (màn hình chính, mục 4.2–4.4): hàng đợi (mục 4.3); thực đơn (menu của quầy, nhóm theo tag + chip giá, danh sách dòng món, mục 4.11; nút **Báo hết món**, mục 4.8; không có combo) ở giữa; giỏ (nút **mic** gọi món bằng giọng nói ở đầu giỏ khi chạy app Android, mục 4.12; Tại chỗ / Mang về / Ship, nút bàn, nhãn, món → Thanh toán / Tạo đơn / Đã ra món / Xóa / In lại phiếu bếp, nút ✕ bỏ chọn đơn) bên phải.
-   - Tablet (md+): **thanh tab trên cùng** (tên quầy, nhân viên, ca đang mở; tab **Bán hàng** · Thu nợ · Chi tiền · Đóng ca; chế độ chủ, máy in, trạng thái kết nối), bên dưới: cột đơn "Bàn & đơn" | thực đơn (hẹp lại cho vừa) | cột giỏ 380px. Màn thanh toán vẫn chiếm trọn màn hình.
+   - Tablet (md+): **thanh tab trên cùng** (tên quầy, nhân viên, ca đang mở; tab **Bán hàng** · Chi tiền · Đóng ca; chế độ chủ, máy in, trạng thái kết nối), bên dưới: cột đơn "Bàn & đơn" | thực đơn (hẹp lại cho vừa) | cột giỏ 380px. Màn thanh toán vẫn chiếm trọn màn hình.
    - Điện thoại: hàng đợi thu nhỏ ở đầu, thực đơn ở giữa, giỏ thu gọn ở đáy (chọn đơn ⇒ giỏ tự mở rộng); menu phụ trong nút **☰** trên header.
-4. **Thu nợ**.
-5. **Chi tiền** (mục 4.9).
-6. **Đóng ca**: các ô đếm → Xác nhận; màn xác nhận hiện lại số đã nhập dạng đầy đủ ("2.080.000đ"), vẫn không hiện kỳ vọng.
+4. **Chi tiền** (mục 4.9).
+5. **Đóng ca**: các ô đếm → Xác nhận; màn xác nhận hiện lại số đã nhập dạng đầy đủ ("2.080.000đ"), vẫn không hiện kỳ vọng.
 
-**Nhập theo nghìn** (`MoneyInput`, mọi ô tiền ở tablet và chế độ chủ: tiền khách đưa, đếm tiền đóng ca, thu nợ, khoản chi, bổ sung giữa ca và sổ lương khi đang chọn loại tiền, giá món / topping, lương một ngày, tiền lẻ đầu ca): gõ `50` = 50.000đ; ô hiện phần nghìn có dấu chấm (`1.500`) và đuôi `.000đ` cố định, **cùng màu và cỡ chữ với số đã gõ** (ô trống thì cả placeholder lẫn đuôi cùng màu placeholder); không nhập được số lẻ dưới 1.000.
+**Nhập theo nghìn** (`MoneyInput`, mọi ô tiền ở tablet và chế độ chủ: tiền khách đưa, đếm tiền đóng ca, khoản chi, bổ sung giữa ca và sổ lương khi đang chọn loại tiền, giá món / topping, lương một ngày, tiền lẻ đầu ca): gõ `50` = 50.000đ; ô hiện phần nghìn có dấu chấm (`1.500`) và đuôi `.000đ` cố định, **cùng màu và cỡ chữ với số đã gõ** (ô trống thì cả placeholder lẫn đuôi cùng màu placeholder); không nhập được số lẻ dưới 1.000.
 
 In ấn (mục 12): icon trạng thái máy in trên header màn Bán hàng (bấm ⇒ chi tiết + "Kết nối lại"), nút "In lại phiếu bếp" trong giỏ khi đang chọn đơn, in lỗi ⇒ toast đỏ.
 
@@ -382,14 +393,17 @@ Thiết kế: nút ≥ 56px, chữ to, tối đa 4 chạm cho một đơn một 
 2. **Ca**: danh sách ca → chi tiết đối soát (mục 5), đơn của ca, bổ sung hộp/dĩa/tiền giữa ca, khoản chi (ghi / sửa / hủy, mục 4.9).
 3. **Đơn**: lọc theo ngày/điểm/nhân viên/hình thức/trạng thái (bao gồm đã xóa); sửa đơn đã thanh toán. Dòng đơn ship hiện kiểu ship (badge "Ship ngoài · trả 10k" như hàng đợi); chi tiết đơn có dòng phí ship / phụ thu và "Trả shipper".
 4. **Báo cáo**: doanh thu theo ngày/điểm/ca/nhân viên; tỷ lệ TM/CK/Nợ theo nhân viên; **tổng CK theo ngày/điểm** để đối chiếu app ngân hàng; món bán chạy; số lần sửa/xóa theo nhân viên; **thống kê ship** và **khoản chi theo ghi chú** (mục 5).
-5. **Sổ nợ**: khách, dư nợ, lịch sử nợ; **chuyển khoản nợ** sang khách khác; ghi thu nợ.
+5. **Sổ nợ**: khách, dư nợ, lịch sử nợ; **chuyển khoản nợ** sang khách khác (chỉ đơn chưa trả); **thu nợ theo đơn** (mục 4.5).
+   - **Lọc theo ngày**: một ngày (Hôm nay / Hôm qua / chọn ngày), dùng chung với bộ lọc dưới; mặc định không lọc. Đang lọc ⇒ chỉ khách có đơn ghi nợ trong ngày (ngày của `paid_at`, giờ VN; sửa đơn / chuyển nợ giữ ngày gốc), mỗi dòng có số đơn và tiền nợ của ngày cạnh dư nợ hiện tại; thẻ tổng "Ngày 24/12: 7 đơn nợ · 420.000".
+   - **Lịch sử nợ**: đơn nợ có nhãn **Chưa trả** / **Đã trả**; mỗi lần thu ghi "trả cho A12, B03".
+   - **Bill nợ**: nút "Gửi bill nợ" ở trang khách (dư nợ = 0 ⇒ mờ, "Khách đã trả hết"). Ảnh khổ dọc như bill 80mm: tên quán, tên khách, ngày lập, các đơn chưa trả (ngày, mã đơn, món kèm số lượng, tiền), **dư nợ** in đậm, QR chuyển khoản của quán với số tiền = dư nợ. Luôn là toàn bộ dư nợ, không theo bộ lọc ngày. Kèm dòng chữ từ **mẫu tin bill nợ** (Cài đặt). Gửi qua bảng chia sẻ của điện thoại (Web Share API) để chọn Zalo / Messenger; máy không hỗ trợ ⇒ "Tải ảnh". Không ghi nhật ký, không Telegram.
    - Danh sách lọc **Tất cả** (mặc định, không gồm khách ẩn) / **Đang nợ** / **Đã ẩn**, nợ nhiều nhất ở trên.
    - **Sửa khách**: tên (bắt buộc), mô tả, SĐT, địa chỉ. Đơn cũ hiện tên / SĐT mới, địa chỉ giao của đơn cũ giữ nguyên. SĐT trùng khách khác thì cảnh báo, vẫn cho lưu. Đơn ship sau có địa chỉ mới thì ghi đè địa chỉ khách.
    - **Ẩn khách**: chỉ khi dư nợ = 0. Khách ẩn không hiện ở mọi chỗ chọn khách (tablet, nhận chuyển nợ, chủ sửa đơn); đơn cũ và báo cáo không đổi. Chủ hiện lại được; khách ẩn có đơn mới hoặc phát sinh nợ thì tự hiện lại.
    - **Đơn đã mua**: số đơn, tổng tiền (gồm phí ship), lần mua gần nhất, danh sách đơn đã thanh toán. Chỉ gồm đơn ship và đơn ghi nợ vì đơn khác không gắn khách.
 6. **Nhật ký**.
 7. **Lương** (theo tháng, **chỉ tính theo ngày**, không tính theo giờ): ngày công = số ngày nhân viên có mở ca (giờ VN, mở nhiều ca trong ngày vẫn là 1 ngày; ca tính vào tháng của ngày mở ca) + ngày chủ đánh "có làm" trên lịch (không trùng ngày có ca) ± ngày công chủ chỉnh (khi nhân viên làm mà không mở ca, hoặc mở ca nhầm). Lương tháng = ngày công × lương một ngày + thưởng − trừ; còn phải trả = lương tháng − ứng − đã trả. Sinh nhật trong tháng. Lịch tháng của từng nhân viên: ngày có mở ca (tổng giờ), bấm ngày để xem ca hoặc đánh dấu "nghỉ" / "có làm" kèm lý do không bắt buộc (đổi qua lại / bỏ được; nghỉ không đổi lương, có làm +1 công; đánh trước được cho ngày sắp tới).
-8. **Cài đặt**: menu / món (có **ảnh món**, mục 4.10, và **tag món**, mục 4.11) / topping (cờ "thêm hộp") / combo (có tag món) / giá (có lịch sử), nhân viên (SĐT, CCCD, sinh nhật, lương một ngày), điểm bán, hồ sơ tablet + mặc định đầu ca + 3 công tắc in tự động + **bàn của quầy** (card Bàn ở Sửa quầy: chip tên bàn theo thứ tự tự gán; Thêm bàn, Thêm nhanh n bàn nối tiếp số lớn nhất; bấm chip để đổi tên / ẩn, bấm bàn đã ẩn để hiện lại; không xóa bàn; chặn ẩn bàn cuối cùng; mỗi thao tác ghi ngay, có nhật ký), **mẫu in** (xem trước, in thử — mục 12.5), Telegram, ngưỡng màu chờ, giờ tổng kết ngày, mật khẩu.
+8. **Cài đặt**: menu / món (có **ảnh món**, mục 4.10, và **tag món**, mục 4.11) / topping (cờ "thêm hộp") / combo (có tag món) / giá (có lịch sử), nhân viên (SĐT, CCCD, sinh nhật, lương một ngày), điểm bán, hồ sơ tablet + mặc định đầu ca + 3 công tắc in tự động + **bàn của quầy** (card Bàn ở Sửa quầy: chip tên bàn theo thứ tự tự gán; Thêm bàn, Thêm nhanh n bàn nối tiếp số lớn nhất; bấm chip để đổi tên / ẩn, bấm bàn đã ẩn để hiện lại; không xóa bàn; chặn ẩn bàn cuối cùng; mỗi thao tác ghi ngay, có nhật ký), **mẫu in** (xem trước, in thử — mục 12.5), **mẫu tin bill nợ** (một mẫu chung, ô `{khach}` `{du_no}` `{quan}`), Telegram, ngưỡng màu chờ, giờ tổng kết ngày, mật khẩu.
 
 ---
 
@@ -467,13 +481,15 @@ Toàn bộ logic nghiệp vụ phía client nằm trong `src/domain/` dưới d�
 - Màu theo thời gian chờ: < 5 phút thường, ≥ 5 phút vàng, ≥ 10 phút đỏ. Ngưỡng lấy từ cài đặt. Đơn đã ra món không đổi màu.
 
 **Đối soát** (chỉ có ở hàm SQL `reconcile_shift`, test trong `tests/db/reconcile.test.ts`, xem 10.3)
-- Tiền mặt kỳ vọng tính đủ: tiền lẻ đầu ca, tiền chủ bổ sung, đơn trả tiền mặt **theo ca thu**, tiền mặt thu nợ; trừ trả shipper và khoản chi chưa hủy.
+- Tiền mặt kỳ vọng tính đủ: tiền lẻ đầu ca, tiền chủ bổ sung, đơn trả tiền mặt **theo ca thu**, tiền mặt thu nợ cũ của nhân viên theo ca thu, tiền mặt chủ thu nợ theo **ca ghi nợ của đơn**; trừ trả shipper và khoản chi chưa hủy. Lần thu cũ đã gán vào đơn không cộng hai lần.
 - Không tính: đơn chuyển khoản, đơn ghi nợ, đơn đã xóa, đơn mở ở ca này nhưng thu ở ca khác.
 - Hộp và dĩa tính **theo ca mở đơn**, bỏ qua đơn đã xóa. Danh sách "bao bì của đơn bị xóa sau khi ra món" chỉ gồm đơn có `served_at` trước thời điểm xóa.
 - Chủ sửa đơn đã thanh toán (ví dụ đổi tiền mặt thành chuyển khoản) thì kết quả đối soát tính lại phải thay đổi đúng.
 
 **Sổ nợ** (`domain/debt`)
 - Dư nợ = tổng các đơn ghi nợ − tổng tiền đã trả.
+- Thu nợ theo đơn: số tiền = tổng các đơn tick; đơn đã trả không trả lại, không chuyển nợ được. Lọc theo ngày ghi nợ dùng giờ VN.
+- Bill nợ: chỉ gồm đơn chưa trả, dư nợ đúng, QR có số tiền = dư nợ; mẫu tin thay đúng `{khach}` `{du_no}` `{quan}`.
 - Chuyển một khoản nợ sang khách khác: tổng nợ toàn hệ thống không đổi.
 - Gợi ý khách: tìm không phân biệt dấu ("dung" khớp "Dũng"), khớp cả phần mô tả, khách đã bị gộp vào người khác không hiện.
 
@@ -547,7 +563,7 @@ Mỗi kịch bản bắt đầu bằng `cy.task('db:reset')` để reset và see
 
 17. Ghi nợ: gõ "dung" thì gợi ý "Dũng (giáo viên)". Chọn khách đó, Telegram nhận tin.
 18. Ghi nợ cho tên mới kèm mô tả: hệ thống tự tạo khách mới. SĐT để trống vẫn lưu được.
-19. Thu nợ 50.000 tiền mặt: dư nợ giảm đúng, tiền kỳ vọng của ca tăng 50.000.
+19. Chủ thu nợ tiền mặt cho đơn mới (đơn cũ hơn chưa trả): dư nợ giảm đúng, tiền mặt kỳ vọng của **ca đã ghi nợ đơn đó** tăng đúng tiền đơn, báo cáo ca đổi Nợ thành TM.
 20. Chủ chuyển khoản nợ từ "Dũng (phường B)" sang "Dũng (giáo viên)": dư nợ của hai khách cập nhật đúng.
 
 **E. Kịch bản gian lận** (mỗi kịch bản phải để lại dấu vết mà chủ thấy được)
@@ -670,4 +686,4 @@ Chủ chỉnh trong **Cài đặt → Mẫu in**:
 - Web nhận biết app native bằng `Capacitor.isNativePlatform()` + plugin có mặt; trình duyệt / PWA ⇒ không có máy in, không tự tạo lệnh in.
 
 ### 12.9 Chưa làm
-Phiếu tạm tính (trước khi thanh toán) có VietQR, bill điện tử hoặc chia sẻ online, phiếu thu nợ, khổ 58mm, máy in LAN/WiFi.
+Phiếu tạm tính (trước khi thanh toán) có VietQR, bill điện tử hoặc chia sẻ online cho đơn bán (bill nợ gửi khách thì có, xem màn chủ Sổ nợ), in phiếu thu nợ, khổ 58mm, máy in LAN/WiFi.

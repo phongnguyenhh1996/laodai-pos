@@ -60,8 +60,12 @@ Thêm thuật ngữ mới vào đây ngay khi nó xuất hiện. Chi tiết nghi
 | Nhập theo nghìn | `MoneyInput` | Cách nhập mọi ô tiền: gõ `50` = 50.000đ, đuôi `.000đ` cố định |
 | Khách nợ | `customers` | Khách của đơn ship hoặc đơn ghi nợ, kể cả khi chưa từng nợ. Tự tạo từ đơn; chủ xem, sửa, ẩn ở **Sổ nợ**. DB có cột gộp (`merged_into_id`) nhưng chưa có chức năng gộp |
 | Khách ẩn | `customers.hidden_at` | Khách chủ đã ẩn ở Sổ nợ: không hiện ở các chỗ chọn khách, đơn cũ và báo cáo không đổi. Chỉ ẩn được khi dư nợ = 0; có đơn mới thì tự hiện lại |
-| Đơn đã mua | — | Thẻ trong trang khách ở Sổ nợ: mọi đơn đã thanh toán có gắn khách (đơn ship và đơn ghi nợ), gồm phí ship. Khác **Lịch sử nợ** (chỉ khoản nợ và lần trả) |
-| Thu nợ | `debt_payments` | Khách trả nợ, bằng TM hoặc CK |
+| Đơn đã mua | — | Thẻ trong trang khách ở Sổ nợ: mọi đơn đã thanh toán có gắn khách (đơn ship và đơn ghi nợ), gồm phí ship. Khác **Lịch sử nợ** (chỉ khoản nợ, có nhãn Chưa trả / Đã trả, và lần trả) |
+| Thu nợ | `debt_payments` | Khách trả nợ, bằng TM hoặc CK. Từ 25/12/2026 chỉ chủ thu, theo đơn |
+| Thu nợ theo đơn | `debt_payment_orders` | Mỗi lần thu nợ trả trọn một hoặc nhiều đơn khách chọn (kể cả đơn mới trước đơn cũ); không trả một phần đơn. ADR 0012 |
+| Đơn nợ đã trả | `debt_payment_orders.order_id` | Đơn ghi nợ đã nằm trong một lần thu nợ. Vẫn giữ `payment_method = debt`; báo cáo tính vào TM / CK ở ca ghi nợ. Không đổi tiền / hình thức / khách, không xóa, không chuyển nợ |
+| Bill nợ | — | Ảnh gửi khách qua Zalo / Messenger (bảng chia sẻ của máy): các đơn chưa trả, dư nợ, QR chuyển khoản số tiền = dư nợ. Khác **bill** bán hàng (không bao giờ có nợ) |
+| Mẫu tin bill nợ | — | Dòng chữ gửi kèm bill nợ, một mẫu chung trong Cài đặt, ô `{khach}` `{du_no}` `{quan}` |
 | Dư nợ | — | Σ đơn ghi nợ − Σ thu nợ, tính trên khách gốc sau khi gộp |
 
 ## Vai trò và hệ thống
