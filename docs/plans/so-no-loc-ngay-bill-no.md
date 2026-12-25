@@ -69,7 +69,7 @@ Mỗi màn vẽ cả điện thoại và tablet.
 - [x] Chi tiết ca: dòng "Thu nợ TM sau khi đóng ca".
 - [x] Chủ sửa đơn nợ đã trả: thông báo chặn.
 - [x] Tablet: thanh tab không còn Thu nợ.
-- [ ] Chủ duyệt. Figma trang "Makaryo – Tablet", tiêu đề `BN-title` (y=96400): tablet BN1–BN18, điện thoại BNP1–BNP16.
+- [x] Chủ duyệt (25/12). Figma trang "Makaryo – Tablet", tiêu đề `BN-title` (y=96400): tablet BN1–BN18, điện thoại BNP1–BNP16.
 
 ## Ticket 2 — Dữ liệu + server — cửa một chiều (migration, đối soát)
 
