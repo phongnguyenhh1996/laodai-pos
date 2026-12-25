@@ -12,10 +12,12 @@ import { useOwner } from '../OwnerContext';
 import { loadPrintTemplate } from '../print/RemotePrint';
 import { Note } from '../ui';
 import { loadDebtBillMessage, type CustomerDebt } from './api';
+import { copyText, isShareCanceled, shareImage, shareMode } from '@/lib/shareImage';
 
 /**
  * Bill nợ (SPEC màn chủ số 5, Figma BN9/BN10): ảnh khổ 80mm các đơn chưa trả + dư nợ + QR, kèm tin từ mẫu trong Cài đặt.
- * Gửi qua bảng chia sẻ của máy (Web Share API, ảnh + chữ); máy không hỗ trợ ⇒ "Tải ảnh" và chép sẵn tin. Không nhật ký, không Telegram.
+ * Gửi qua bảng chia sẻ của máy (`shareImage`: plugin Share trong app Android, Web Share API trên Chrome); máy không hỗ trợ ⇒ "Tải ảnh" và chép sẵn tin.
+ * App Android chỉ có "Gửi": WebView không tải được ảnh `blob:`. Không nhật ký, không Telegram.
  */
 
 /** Chữ của các dòng (xem trước khi không vẽ được, và để test đọc). */
@@ -99,7 +101,8 @@ export function DebtBillSheet({ d, onClose }: { d: CustomerDebt; onClose: () => 
   );
   const lines = useMemo(() => setup && layoutDebtBill({ bill, template: setup.template }), [bill, setup]);
   const message = setup ? fillDebtBillMessage(setup.message, { khach: d.customer.name, du_no: bill.balance, quan: setup.template.shop_name }) : '';
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+  const mode = useMemo(shareMode, []);
+  const canShare = mode !== 'none';
 
   async function act(kind: 'share' | 'download') {
     if (!lines) return;
@@ -109,17 +112,14 @@ export function DebtBillSheet({ d, onClose }: { d: CustomerDebt; onClose: () => 
     try {
       const { blob, url } = await renderBillImage(lines);
       URL.revokeObjectURL(url);
-      const file = new File([blob], fileName(bill), { type: 'image/png' });
-      if (kind === 'share' && navigator.canShare({ files: [file], text: message })) {
-        await navigator.share({ files: [file], text: message });
-      } else {
-        download(blob, file.name);
-        await navigator.clipboard?.writeText(message).catch(() => {});
-        setDone('Đã tải ảnh, tin nhắn đã được chép sẵn.');
-      }
+      const name = fileName(bill);
+      if (kind === 'share' && (await shareImage({ blob, name, text: message, title: `Bill nợ · ${d.customer.name}` }))) return;
+      download(blob, name);
+      await copyText(message);
+      setDone('Đã tải ảnh, tin nhắn đã được chép sẵn.');
     } catch (e) {
       // Chủ đóng bảng chia sẻ ⇒ không báo lỗi.
-      if (!(e instanceof DOMException && e.name === 'AbortError')) setError(errorMessage(e));
+      if (!isShareCanceled(e)) setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -131,6 +131,12 @@ export function DebtBillSheet({ d, onClose }: { d: CustomerDebt; onClose: () => 
       Tải ảnh
     </button>
   );
+  const shareBtn = (extra = '') => (
+    <button type="button" className={staffBtn('primary', 'md', extra)} disabled={busy || !lines} onClick={() => void act('share')} data-testid="debt-bill-share">
+      <Send aria-hidden />
+      Gửi
+    </button>
+  );
   return (
     <Sheet
       testId="debt-bill"
@@ -139,13 +145,12 @@ export function DebtBillSheet({ d, onClose }: { d: CustomerDebt; onClose: () => 
       size="md"
       onClose={onClose}
       footer={
-        canShare ? (
+        mode === 'native' ? (
+          shareBtn('w-full')
+        ) : canShare ? (
           <div className="grid shrink-0 grid-cols-[2fr_3fr] gap-2.5">
             {downloadBtn()}
-            <button type="button" className={staffBtn('primary')} disabled={busy || !lines} onClick={() => void act('share')} data-testid="debt-bill-share">
-              <Send aria-hidden />
-              Gửi
-            </button>
+            {shareBtn()}
           </div>
         ) : (
           downloadBtn('w-full')
