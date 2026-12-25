@@ -60,15 +60,15 @@ File này là danh sách việc. Làm xong mục nào thì đánh dấu `[x]`. �
 
 Mỗi màn vẽ cả điện thoại và tablet.
 
-- [ ] Danh sách Sổ nợ có lọc ngày: chưa lọc, đang lọc (thẻ tổng của ngày, dòng khách có số đơn / tiền của ngày), ngày không có đơn nợ.
-- [ ] Thu nợ theo đơn: danh sách đơn có tick, "Trả hết", số tiền tự tính, chưa tick đơn nào, lỗi lưu.
-- [ ] Lịch sử nợ: nhãn Chưa trả / Đã trả, lần thu "trả cho …".
-- [ ] Bill nợ: ảnh bill (ít đơn, nhiều đơn), bảng xem trước + "Gửi" / "Tải ảnh", khách đã trả hết.
-- [ ] Cài đặt: mẫu tin bill nợ.
-- [ ] Chi tiết ca: dòng "Thu nợ TM sau khi đóng ca".
-- [ ] Chủ sửa đơn nợ đã trả: thông báo chặn.
-- [ ] Tablet: thanh tab không còn Thu nợ.
-- [ ] Chủ duyệt.
+- [x] Danh sách Sổ nợ có lọc ngày: chưa lọc, đang lọc (thẻ tổng của ngày, dòng khách có số đơn / tiền của ngày), ngày không có đơn nợ.
+- [x] Thu nợ theo đơn: danh sách đơn có tick, "Trả hết", số tiền tự tính, chưa tick đơn nào, lỗi lưu.
+- [x] Lịch sử nợ: nhãn Chưa trả / Đã trả, lần thu "trả cho …".
+- [x] Bill nợ: ảnh bill (ít đơn, nhiều đơn), bảng xem trước + "Gửi" / "Tải ảnh", khách đã trả hết.
+- [x] Cài đặt: mẫu tin bill nợ.
+- [x] Chi tiết ca: dòng "Thu nợ TM sau khi đóng ca".
+- [x] Chủ sửa đơn nợ đã trả: thông báo chặn.
+- [x] Tablet: thanh tab không còn Thu nợ.
+- [ ] Chủ duyệt. Figma trang "Makaryo – Tablet", tiêu đề `BN-title` (y=96400): tablet BN1–BN18, điện thoại BNP1–BNP16.
 
 ## Ticket 2 — Dữ liệu + server — cửa một chiều (migration, đối soát)
 
