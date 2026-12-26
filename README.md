@@ -15,16 +15,19 @@ npm run dev
 
 Tài khoản chủ local (seed): `owner@laodai.test` / `laodai-owner-123`.
 
-Gọi món bằng giọng nói (Edge Function `voice-order`) cần key Jev và key STT (Groq `gsk_...`). Ở local đặt trong
+Gọi món bằng giọng nói (Edge Function `voice-order`) cần key Jev, key Gemini (STT chính) và key Groq `gsk_...` (STT dự phòng khi
+Gemini hết lượt miễn phí). Ở local đặt trong
 `supabase/functions/.env` (đã nằm trong `.gitignore`, CLI tự nạp khi `supabase start` / `functions serve`):
 
 ```bash
 TYPESAFE_API_KEY=ts_...
+GEMINI_API_KEY=AIza...
 STT_API_KEY=gsk_...
 ```
 
-Trên cloud: `npx supabase secrets set TYPESAFE_API_KEY=... STT_API_KEY=...`. Không bao giờ đưa hai key này vào `.env.local`
-(biến `VITE_*` lọt vào bundle) hay vào APK. Thiếu key ⇒ function trả `not_configured`, luồng bấm tay không ảnh hưởng.
+Trên cloud: `npx supabase secrets set TYPESAFE_API_KEY=... GEMINI_API_KEY=... STT_API_KEY=...`. Không bao giờ đưa các key này vào
+`.env.local` (biến `VITE_*` lọt vào bundle) hay vào APK. Thiếu key Jev, hoặc thiếu cả hai key STT ⇒ function trả `not_configured`;
+thiếu key Gemini ⇒ gọi thẳng Groq. Luồng bấm tay không ảnh hưởng.
 
 ## App Android cho tablet quầy (in phiếu bếp + bill, SPEC mục 12)
 
@@ -98,7 +101,7 @@ nhân viên / món / điểm bán.
 4. Đặt URL Edge Functions cho pg_net:
    `insert into private.config (key, value) values ('functions_url', 'https://<ref>.supabase.co/functions/v1');`
 5. Deploy các Edge Function (`telegram-dispatch`, `activate-tablet`, `owner-pin-unlock`, `nightly-backup`, `voice-order`,
-   cùng `verify_jwt = false`) và đặt secret `TELEGRAM_BOT_TOKEN`, `TYPESAFE_API_KEY`, `STT_API_KEY` (`supabase secrets set`).
+   cùng `verify_jwt = false`) và đặt secret `TELEGRAM_BOT_TOKEN`, `TYPESAFE_API_KEY`, `GEMINI_API_KEY`, `STT_API_KEY` (`supabase secrets set`).
 6. Tạo lại tài khoản chủ: Authentication → Add user, rồi
    `update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"owner"}' where email = '<email chủ>';`
 7. Vercel: đổi `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` sang dự án mới rồi redeploy.
@@ -137,7 +140,7 @@ supabase/migrations   schema, RLS, RPC `sync_push` (server cấp mã đơn / s�
                       `owner_report`, `owner_edit_order`…), cron tổng kết ngày,
                       ràng buộc danh mục (combo cùng menu, hồ sơ tablet trỏ điểm bán có thật, không đổi menu)
 supabase/functions    `telegram-dispatch`, `activate-tablet`, `owner-pin-unlock` (vào chế độ chủ bằng PIN), `nightly-backup` (sao lưu hằng đêm),
-                      `voice-order` (gọi món bằng giọng nói: file ghi âm ⇒ Groq Whisper ⇒ Jev ⇒ dòng giỏ),
+                      `voice-order` (gọi món bằng giọng nói: file ghi âm ⇒ Gemini Transcribe (hết lượt ⇒ Groq Whisper) ⇒ Jev ⇒ dòng giỏ),
                       `_shared/format.ts` (định dạng tin), `_shared/backup.ts` (đọc bản chụp),
                       `_shared/voice-order.ts` (câu hỏi Jev + đọc câu trả lời), `_shared/voice-order-handler.ts` (HTTP)
 scripts/db-restore.mjs  khôi phục DB từ file sao lưu (`scripts/restore/lib.mjs`)

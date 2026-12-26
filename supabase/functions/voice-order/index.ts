@@ -1,13 +1,14 @@
-// Gọi món bằng giọng nói (ADR 0011): tablet gửi file ghi âm ⇒ STT (Groq Whisper) ⇒ Jev ⇒ dòng giỏ.
+// Gọi món bằng giọng nói (ADR 0011): tablet gửi file ghi âm ⇒ STT (Gemini Transcribe, hết lượt ⇒ Groq Whisper) ⇒ Jev ⇒ dòng giỏ.
 // Logic ở _shared/voice-order-handler.ts + _shared/voice-order.ts; file này chỉ nối Supabase + secret.
-// Secret: TYPESAFE_API_KEY (Jev), STT_API_KEY (Groq `gsk_...`). Chỉ function đọc, web / APK không bao giờ thấy.
+// Secret: TYPESAFE_API_KEY (Jev), GEMINI_API_KEY (Gemini), STT_API_KEY (Groq `gsk_...`, dự phòng).
+// Chỉ function đọc, web / APK không bao giờ thấy.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { handleVoiceOrder, type VoiceContext } from '../_shared/voice-order-handler.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const anon = Deno.env.get('SUPABASE_ANON_KEY')!;
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
-/** Tạm bật để gom data xem Groq hay Jev sai (đọc bằng Supabase logs, giữ ~1 ngày). Tắt: đổi thành false rồi deploy lại. */
+/** Tạm bật để gom data xem STT hay Jev sai (đọc bằng Supabase logs, giữ ~1 ngày). Tắt: đổi thành false rồi deploy lại. */
 const DEBUG_LOG = false;
 
 /** Đọc bằng CHÍNH phiên tablet (RLS): chỉ thấy quầy, ca đang mở, bàn, hết món của quầy mình. */
@@ -55,7 +56,8 @@ async function loadContext(authorization: string): Promise<VoiceContext> {
 Deno.serve((req) =>
   handleVoiceOrder(req, {
     loadContext,
-    sttKey: Deno.env.get('STT_API_KEY'),
+    geminiKey: Deno.env.get('GEMINI_API_KEY'),
+    groqKey: Deno.env.get('STT_API_KEY'),
     jevKey: Deno.env.get('TYPESAFE_API_KEY'),
     fetch,
     log: (msg) => console.error(`voice-order ${msg}`),
