@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { CircleAlert, LoaderCircle, Mic, MicOff, WifiOff } from 'lucide-react';
-import { VOICE_FAILED, VOICE_TIMEOUT_MS, VOICE_TOO_SHORT, type VoiceOrderResult } from '@/domain/voiceOrder';
+import { VOICE_FAILED, VOICE_TIMEOUT_MS, VOICE_TOO_SHORT, type VoiceMenu, type VoiceOrderResult } from '@/domain/voiceOrder';
 import { useVoice } from '@/lib/voice';
 import type { Announce } from '@/voice/announce';
 import { MAX_RECORD_MS, MIN_RECORD_MS, VoiceError, type VoiceDevice } from '@/voice/voice';
@@ -59,8 +59,9 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Gọi món bằng giọng nói trong giỏ (SPEC 4.12, Figma VO1–VO7): nhấn giữ nút mic ⇒ ghi âm; thả ⇒ gửi file lên `voice-order`,
- * `onResult` điền giỏ + lưu đơn; toast câu kết quả. Lỗi / quá 18 giây ⇒ không lưu, báo lỗi.
+ * Gọi món bằng giọng nói trong giỏ (SPEC 4.12, Figma VO1–VO7): nhấn giữ nút mic ⇒ ghi âm; thả ⇒ nhận giọng trên máy (TinyASR,
+ * `menu` làm ngữ cảnh) rồi gửi chữ, hoặc gửi file (Groq) lên `voice-order`; `onResult` điền giỏ + lưu đơn; toast câu kết quả.
+ * Lỗi / quá 18 giây (cả lượt) ⇒ không lưu, báo lỗi. Máy có mic ⇒ tải nền mô hình TinyASR ngay khi giỏ mở.
  * Lưu xong ⇒ phát câu kết quả lên kênh của quầy (`profileId`).
  * `speak` (app Android ở bố cục tablet): đọc to câu của chính máy này **và** câu do máy khác cùng quầy phát; đang ghi / đang hiểu thì để dành, đọc sau.
  * Máy không ghi âm được ⇒ `available = false`, giỏ không vẽ nút mic (vẫn nghe kênh để đọc to nếu `speak`).
@@ -68,11 +69,14 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 export function useVoiceMic({
   disabled,
   onResult,
+  menu,
   speak,
   profileId,
 }: {
   disabled: boolean;
   onResult: (r: VoiceOrderResult) => Promise<VoiceSaved>;
+  /** Menu của quầy trên máy lúc thả nút (ngữ cảnh cho TinyASR). */
+  menu: () => VoiceMenu;
   speak: boolean;
   profileId: string | null;
 }) {
@@ -87,6 +91,8 @@ export function useVoiceMic({
   const startRef = useRef<{ at: number; p: Promise<boolean> } | null>(null);
   const resultRef = useRef(onResult);
   resultRef.current = onResult;
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
   const live = useRef(true);
   const profileRef = useRef(profileId);
   profileRef.current = profileId;
@@ -147,7 +153,7 @@ export function useVoiceMic({
     }
     let r: VoiceOrderResult;
     try {
-      r = await withTimeout(api.understand(audio), VOICE_TIMEOUT_MS);
+      r = await withTimeout(api.understand(audio, menuRef.current()), VOICE_TIMEOUT_MS);
     } catch {
       go('idle');
       tell(VOICE_FAILED, 'error');
@@ -188,6 +194,11 @@ export function useVoiceMic({
     go('idle');
     void start.p.then((ok) => (ok ? device.cancelRecording() : undefined)).catch(() => undefined);
   }
+
+  // Máy có mic ⇒ tải nền mô hình TinyASR (ADR 0013). Đã tải / đang tải / máy không chạy được ⇒ không làm gì.
+  useEffect(() => {
+    if (device) api.preload();
+  }, [device, api]);
 
   // Thanh âm lượng + máy tự dừng ở 30 giây.
   useEffect(() => {

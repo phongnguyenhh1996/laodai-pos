@@ -2,13 +2,13 @@
 // Kết quả edge function `voice-order` + danh mục trên máy ⇒ bản nháp giỏ để lưu ngay + câu đọc to.
 // Server đã bỏ dòng không chắc / hết món; ở đây kiểm lại với danh mục trên máy (hết món vừa báo, món vừa ngừng bán).
 import { addLine, setDineType, type CartDraft } from './cart';
-import type { SoldOutSet } from './catalog';
+import { sortCatalog, type SoldOutSet } from './catalog';
 import { buildItem } from './pricing';
 import { firstFreeTable, type TableChoice } from './tables';
 import type { Combo, DineType, OrderItem, Product, Topping } from './types';
-import type { VoiceDropped, VoiceUnderstanding } from '../../supabase/functions/_shared/voice-order';
+import type { VoiceDropped, VoiceMenu, VoiceUnderstanding } from '../../supabase/functions/_shared/voice-order';
 
-export type { VoiceDropped, VoiceLine, VoiceUnderstanding } from '../../supabase/functions/_shared/voice-order';
+export type { VoiceDropped, VoiceLine, VoiceMenu, VoiceUnderstanding } from '../../supabase/functions/_shared/voice-order';
 
 /** Trả về từ `voice-order` khi thành công. `text` (chữ nghe được) chỉ để hiện, không lưu. */
 export interface VoiceOrderResult extends VoiceUnderstanding {
@@ -34,6 +34,30 @@ export interface VoiceMenuContext {
   choices: readonly TableChoice[];
   soldOut: SoldOutSet;
   newId: () => string;
+}
+
+/** Giỏ chưa có danh mục: TinyASR không có tên món để ưu tiên. */
+export const EMPTY_VOICE_MENU: VoiceMenu = { products: [], toppings: [], combos: [], tables: [], sold_out: { product_ids: [], topping_ids: [] } };
+
+/**
+ * Menu của quầy trên máy ⇒ `VoiceMenu` để dựng `set_context` cho TinyASR (cùng `sttPrompt` với server, ADR 0013).
+ * Lọc như `voice-order` đọc ở server: thứ đang bán của menu quầy, theo thứ tự chủ đặt; bàn đang dùng.
+ */
+export function voiceMenu(ctx: Pick<VoiceMenuContext, 'menuId' | 'products' | 'toppings' | 'combos' | 'choices' | 'soldOut'>): VoiceMenu {
+  const mine = <T extends { active: boolean; menu_id: string; sort: number; name: string }>(rows: readonly T[]) =>
+    sortCatalog(rows.filter((r) => r.active && r.menu_id === ctx.menuId));
+  const products = mine(ctx.products);
+  const toppings = mine(ctx.toppings);
+  return {
+    products: products.map((p) => ({ id: p.id, name: p.name })),
+    toppings: toppings.map((t) => ({ id: t.id, name: t.name })),
+    combos: mine(ctx.combos).map((c) => ({ id: c.id, name: c.name, product_id: c.product_id, topping_ids: [...c.topping_ids] })),
+    tables: ctx.choices.map((c) => c.name),
+    sold_out: {
+      product_ids: products.filter((p) => ctx.soldOut.product(p.id)).map((p) => p.id),
+      topping_ids: toppings.filter((t) => ctx.soldOut.topping(t.id)).map((t) => t.id),
+    },
+  };
 }
 
 export type VoiceOutcome = { ok: true; draft: CartDraft; speech: string } | { ok: false; speech: string };

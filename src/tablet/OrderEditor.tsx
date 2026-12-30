@@ -30,7 +30,7 @@ import { lineTotal, orderTotal } from '@/domain/pricing';
 import { businessDate } from '@/domain/time';
 import { DINE_LABELS, type DeleteReason, type DineType, type Order, type Product } from '@/domain/types';
 import { pos, tabletStore } from '@/lib/pos';
-import { VOICE_FAILED, voiceOrderDraft, type VoiceOrderResult } from '@/domain/voiceOrder';
+import { EMPTY_VOICE_MENU, VOICE_FAILED, voiceMenu, voiceOrderDraft, type VoiceMenu, type VoiceOrderResult } from '@/domain/voiceOrder';
 import { Splash, errorMessage } from '@/app/ui';
 import { useIsTablet } from '@/app/useMediaQuery';
 import { playSound } from '@/app/sound';
@@ -160,9 +160,12 @@ export function OrderEditor({
   const conn = useSyncExternalStore(tabletStore.subscribe, tabletStore.getSnapshot).conn;
   /** Gọi món bằng giọng nói (mục 4.12): chỉ tạo đơn mới, cần có mạng. Kết quả đi qua `voiceResult` (bản mới nhất của giỏ). */
   const voiceResult = useRef<(r: VoiceOrderResult) => Promise<VoiceSaved>>(async () => ({ ok: false, speech: VOICE_FAILED }));
+  /** Menu của quầy trên máy (ngữ cảnh TinyASR), bản mới nhất của giỏ. */
+  const voiceMenuNow = useRef<() => VoiceMenu>(() => EMPTY_VOICE_MENU);
   const mic = useVoiceMic({
     disabled: !!orderId || !!saved || conn === 'offline' || busy,
     onResult: (r) => voiceResult.current(r),
+    menu: () => voiceMenuNow.current(),
     // Chỉ tablet đọc to (app Android); điện thoại / trình duyệt chỉ hiện toast.
     speak: isTablet,
     profileId: catalog?.profile.id ?? null,
@@ -543,6 +546,9 @@ export function OrderEditor({
    * Giọng nói (mục 4.12): kết quả `voice-order` ⇒ điền giỏ rồi tạo đơn ngay bằng đúng đường Tạo đơn (vào hàng đợi, tự in phiếu bếp),
    * lưu xong giỏ về đơn mới. Không ra món / lưu lỗi ⇒ không lưu (lưu lỗi thì giỏ giữ các món vừa điền + báo lỗi như Tạo đơn).
    */
+  voiceMenuNow.current = () =>
+    voiceMenu({ menuId, products: cat.products, toppings: cat.toppings, combos: cat.combos, choices: choicesNow(), soldOut });
+
   voiceResult.current = async (r) => {
     const x = draftRef.current;
     if (!x || savedRef.current || busyRef.current) return { ok: false, speech: VOICE_FAILED };

@@ -3,7 +3,7 @@ import { newDraft } from './cart';
 import { soldOutAt, type SoldOut } from './catalog';
 import { CHA, COMBOS, COMBO_XOI_FULL, COM_GA, PRODUCTS, TOPPINGS, TRUNG, XOI_GA, XOI_MENU, XOI_XEO } from './fixtures';
 import type { TableChoice } from './tables';
-import { VOICE_FAILED, voiceOrderDraft, type VoiceMenuContext, type VoiceUnderstanding } from './voiceOrder';
+import { VOICE_FAILED, voiceMenu, voiceOrderDraft, type VoiceMenuContext, type VoiceUnderstanding } from './voiceOrder';
 
 const CHOICES: TableChoice[] = [
   { name: '1', state: 'serve' },
@@ -152,5 +152,16 @@ describe('voiceOrderDraft', () => {
     const line = { kind: 'product' as const, id: XOI_GA.id, qty: 1, topping_ids: [] };
     const r = voiceOrderDraft(said({ lines: [line, { ...line, qty: 2 }] }), ctx());
     expect(r.ok && r.draft.items.map((it) => it.qty)).toEqual([3]);
+  });
+});
+
+describe('voiceMenu', () => {
+  it('chỉ thứ đang bán của menu quầy, theo thứ tự chủ đặt; bàn đang dùng; món / topping hết hôm nay', () => {
+    const m = voiceMenu(ctx({ sold: [soldOut('product', XOI_XEO.id), soldOut('topping', CHA.id)] }));
+    expect(m.products.map((p) => p.name)).toEqual(['Xôi gà', 'Xôi xéo']);
+    expect(m.toppings.map((t) => t.name)).toEqual(['Trứng', 'Chả']);
+    expect(m.combos.map((c) => c.id)).toEqual(COMBOS.filter((c) => c.active && c.menu_id === XOI_MENU).map((c) => c.id));
+    expect(m.tables).toEqual(['1', '2', '3']);
+    expect(m.sold_out).toEqual({ product_ids: [XOI_XEO.id], topping_ids: [CHA.id] });
   });
 });

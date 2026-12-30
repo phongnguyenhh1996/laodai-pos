@@ -13,6 +13,8 @@ import { VOICE_FAILED, type VoiceOrderResult } from '@/domain/voiceOrder';
 import { audioChime, setVoice, supabaseVoiceApi, supabaseVoiceBus } from '@/lib/voice';
 import { Pos, TabletStore } from '@/pos';
 import { FakeBusHub } from '@/voice/announce';
+import { FakeAsr } from '@/voice/asr/asr';
+import { deviceVoiceApi } from '@/voice/understand';
 import { FakeVoice, VoiceError } from '@/voice/voice';
 import { CATALOG, activateDevice, resetTablet, server, useFakeServer } from '@/test-utils/tablet';
 
@@ -1538,7 +1540,11 @@ describe('mất kết nối', () => {
 
 describe('gọi món bằng giọng nói (mục 4.12)', () => {
   let mic: FakeVoice;
+  /** Gửi file ghi âm (Groq). Máy mặc định không chạy được TinyASR ⇒ mọi lượt đi đường này. */
   let understand: ReturnType<typeof vi.fn<(audio: Blob) => Promise<VoiceOrderResult>>>;
+  /** Gửi chữ TinyASR nghe được trên máy. */
+  let understandText: ReturnType<typeof vi.fn<(text: string) => Promise<VoiceOrderResult>>>;
+  let asr: FakeAsr;
   let restoreTablet: () => void;
   let hub: FakeBusHub;
   /** Âm "tạo đơn" giả: ghi lại số lần kêu mỗi lượt; `release` cho lượt đang kêu xong. */
@@ -1552,6 +1558,9 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
     restoreTablet = asTablet();
     mic = new FakeVoice();
     understand = vi.fn<(audio: Blob) => Promise<VoiceOrderResult>>();
+    understandText = vi.fn<(text: string) => Promise<VoiceOrderResult>>();
+    asr = new FakeAsr();
+    asr.status = 'unsupported';
     hub = new FakeBusHub();
     chimes = [];
     chimeStops = 0;
@@ -1566,7 +1575,15 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
         release();
       },
     };
-    setVoice({ device: mic, api: { understand }, bus: hub.device('may-nay'), chime });
+    const api = deviceVoiceApi({
+      asr: () => asr,
+      server: { text: understandText, audio: understand },
+      toPcm: async () => new Float32Array(16_000),
+      onDevice: true,
+      fallback: true,
+      timeoutMs: 5000,
+    });
+    setVoice({ device: mic, api, bus: hub.device('may-nay'), chime });
   });
   afterEach(() => {
     setVoice({ device: null, api: supabaseVoiceApi, bus: supabaseVoiceBus, chime: audioChime });
@@ -1633,6 +1650,72 @@ describe('gọi món bằng giọng nói (mục 4.12)', () => {
     await waitFor(() => expect(mic.spoken).toEqual([say]));
     expect(await screen.findByTestId('toast')).toHaveTextContent(say);
     expect(screen.queryByTestId('voice-panel')).toBeNull();
+  });
+
+  describe('nhận giọng trên máy (TinyASR, ADR 0013)', () => {
+    const ok = () => heard({ lines: [{ kind: 'product', id: XOI_GA.id, qty: 1, topping_ids: [] }] });
+
+    it('mở màn Bán hàng trên máy có mic ⇒ tải nền mô hình', async () => {
+      asr.status = 'idle';
+      asr.loadsTo = 'ready';
+      await startShift();
+      await waitFor(() => expect(asr.status).toBe('ready'));
+    });
+
+    it('TinyASR sẵn sàng ⇒ nhận dạng trên máy với tên món của quầy, gửi chữ (không gửi file), lưu + đọc to như cũ', async () => {
+      asr.status = 'ready';
+      asr.next = ' một xôi gà ';
+      understandText.mockResolvedValue(ok());
+      await startShift();
+      await speakOrder();
+      await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về']));
+      expect(understandText).toHaveBeenCalledWith('một xôi gà');
+      expect(understand).not.toHaveBeenCalled();
+      expect(asr.calls).toHaveLength(1);
+      expect(asr.calls[0].samples).toBe(16_000);
+      expect(asr.calls[0].context).toContain('xôi gà');
+      expect(server.kinds).toEqual(['open_shift', 'create_order']);
+    });
+
+    it('máy không chạy được TinyASR ⇒ gửi file ghi âm', async () => {
+      understand.mockResolvedValue(ok());
+      await startShift();
+      await speakOrder();
+      await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về']));
+      expect(understand).toHaveBeenCalledWith(expect.any(Blob));
+      expect(understandText).not.toHaveBeenCalled();
+    });
+
+    it('TinyASR lỗi / ra chữ rỗng ⇒ gửi file ghi âm', async () => {
+      asr.status = 'ready';
+      understand.mockResolvedValue(ok());
+      await startShift();
+      asr.next = new Error('wasm hỏng');
+      await speakOrder();
+      await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về']));
+      asr.next = '   ';
+      await speakOrder();
+      await waitFor(() => expect(mic.spoken).toHaveLength(2));
+      expect(understand).toHaveBeenCalledTimes(2);
+      expect(understandText).not.toHaveBeenCalled();
+    });
+
+    it('TinyASR chạy quá 5 giây ⇒ bỏ, gửi file ghi âm', async () => {
+      asr.status = 'ready';
+      asr.delay = new Promise(() => undefined);
+      understand.mockResolvedValue(ok());
+      await startShift();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await speakOrder();
+      await screen.findByTestId('voice-busy');
+      expect(understand).not.toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      await waitFor(() => expect(mic.spoken).toEqual(['Đã lưu: 1 Xôi gà, mang về']));
+      expect(understand).toHaveBeenCalledTimes(1);
+      expect(understandText).not.toHaveBeenCalled();
+    });
   });
 
   it('món không chắc ⇒ lưu các dòng còn lại, không đọc tên món bị bỏ', async () => {

@@ -85,11 +85,18 @@ Ghi chú lúc làm (30/12): thử trong Chrome trên Mac (dev server) với câu
 
 ## Ticket 4 — Nối vào luồng gọi món — cửa hai chiều
 
-- [ ] `VoiceApi.understand(audio, menu)`: TinyASR `ready` ⇒ nhận dạng trên máy ⇒ gửi `{ text }`; nếu không ⇒ gửi audio
+- [x] `VoiceApi.understand(audio, menu)`: TinyASR `ready` ⇒ nhận dạng trên máy ⇒ gửi `{ text }`; nếu không ⇒ gửi audio
       (khi `ASR_FALLBACK`). TinyASR lỗi / rỗng / quá `ASR_TIMEOUT_MS` ⇒ gửi audio.
-- [ ] Máy dựng `set_context` bằng `sttPrompt` của `_shared` (dùng chung với server), từ menu trên máy đổi sang `VoiceMenu`.
-- [ ] Bắt đầu tải nền khi màn Bán hàng mở trên máy có mic.
-- [ ] Test `TabletFlow`: ASR giả `ready` ⇒ gửi chữ; `unsupported` / lỗi ⇒ gửi audio; lưu đơn, đọc to như cũ.
+- [x] Máy dựng `set_context` bằng `sttPrompt` của `_shared` (dùng chung với server), từ menu trên máy đổi sang `VoiceMenu`.
+- [x] Bắt đầu tải nền khi màn Bán hàng mở trên máy có mic.
+- [x] Test `TabletFlow`: ASR giả `ready` ⇒ gửi chữ; `unsupported` / lỗi ⇒ gửi audio; lưu đơn, đọc to như cũ.
+
+Ghi chú lúc làm (30/12): `src/voice/understand.ts` (`deviceVoiceApi`) ghép TinyASR với `VoiceServer` (`text` / `audio`);
+`voiceMenu` ở `src/domain/voiceOrder.ts`. TinyASR chưa `ready` lúc thả nút ⇒ lượt đó đi Groq và thử tải lại nền cho lượt sau.
+Hạn 18 giây của cả lượt giữ nguyên (gồm cả 5 giây TinyASR, như SPEC). `npm run build` có `worker-*.js`. Thử trong Chrome
+trên Mac (dev server, Supabase local): mở ca ⇒ giỏ tải mô hình (`ready` từ Cache Storage); câu giọng máy "Hai xôi gà, một
+xôi xéo, mang về" ⇒ đúng nguyên câu, giải mã + nhận dạng ~0,2 s, gửi đường chữ. Chưa chạy qua `voice-order` thật (edge
+function không chạy local) ⇒ Ticket 5.
 
 ## Ticket 5 — Thử thật
 

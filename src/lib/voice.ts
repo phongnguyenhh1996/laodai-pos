@@ -1,22 +1,22 @@
 import { useSyncExternalStore } from 'react';
 import { VOICE_TIMEOUT_MS, type VoiceOrderResult } from '@/domain/voiceOrder';
 import { playSoundTimes, stopSound } from '@/app/sound';
+import { browserAsr } from '@/voice/asr/asr';
 import { ANNOUNCE_EVENT, announceTopic, readAnnouncement, type VoiceBus } from '@/voice/announce';
 import { isVoiceAvailable, nativeVoice } from '@/voice/native';
 import type { VoiceDevice } from '@/voice/voice';
+import { deviceVoiceApi, type VoiceApi, type VoiceServer } from '@/voice/understand';
 import { isWebVoiceAvailable, webVoice } from '@/voice/web';
 import { supabase } from './supabase';
 
+export type { VoiceApi, VoiceServer } from '@/voice/understand';
+
 /**
- * Gọi món bằng giọng nói (SPEC 4.12): máy ghi âm / đọc to + edge function `voice-order` + kênh báo "Đã lưu" của quầy.
+ * Gọi món bằng giọng nói (SPEC 4.12): máy ghi âm / đọc to + nhận giọng trên máy (TinyASR, ADR 0013) + edge function `voice-order`
+ * + kênh báo "Đã lưu" của quầy.
  * App Android có plugin `LaodaiVoice` ⇒ ghi âm bằng plugin, đọc to được; trình duyệt ghi âm được ⇒ ghi bằng `MediaRecorder`, không đọc;
  * còn lại ⇒ không có `device`, không có nút mic.
  */
-export interface VoiceApi {
-  /** Gửi file ghi âm (phiên `tablet`), nhận giỏ có cấu trúc. Lỗi / quá `VOICE_TIMEOUT_MS` ⇒ ném. */
-  understand(audio: Blob): Promise<VoiceOrderResult>;
-}
-
 export interface Voice {
   device: VoiceDevice | null;
   /** `device` đọc to được (plugin native). Chỉ đọc khi đang ở bố cục tablet: xem `canSpeak`. */
@@ -34,15 +34,24 @@ export interface Chime {
 
 export const audioChime: Chime = { play: (times) => playSoundTimes('created', times), stop: stopSound };
 
-export const supabaseVoiceApi: VoiceApi = {
-  async understand(audio) {
+async function invokeVoiceOrder(body: FormData | { text: string }): Promise<VoiceOrderResult> {
+  const { data, error } = await supabase.functions.invoke<VoiceOrderResult>('voice-order', { body, timeout: VOICE_TIMEOUT_MS });
+  if (error || !data || !Array.isArray(data.lines)) throw error ?? new Error('voice-order trả về rỗng');
+  return data;
+}
+
+/** `voice-order` (phiên `tablet`): chữ đã nhận trên máy, hoặc file ghi âm (Groq). */
+export const supabaseVoiceServer: VoiceServer = {
+  text: (text) => invokeVoiceOrder({ text }),
+  audio(audio) {
     const body = new FormData();
     body.append('audio', audio, `voice.${audio.type.includes('webm') ? 'webm' : audio.type.includes('ogg') ? 'ogg' : 'm4a'}`);
-    const { data, error } = await supabase.functions.invoke<VoiceOrderResult>('voice-order', { body, timeout: VOICE_TIMEOUT_MS });
-    if (error || !data || !Array.isArray(data.lines)) throw error ?? new Error('voice-order trả về rỗng');
-    return data;
+    return invokeVoiceOrder(body);
   },
 };
+
+/** Bản thật: TinyASR dùng chung cả app (tạo trễ) + `voice-order`. */
+export const supabaseVoiceApi: VoiceApi = deviceVoiceApi({ asr: browserAsr, server: supabaseVoiceServer });
 
 /** Mã của trang này trong kênh báo (mỗi lần mở app một mã): bỏ tin của chính mình. */
 const SELF = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
