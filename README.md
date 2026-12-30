@@ -28,16 +28,20 @@ Trên cloud: `npx supabase secrets set TYPESAFE_API_KEY=... STT_API_KEY=...`. Kh
 
 Chuyển giọng thành chữ chạy **trên máy** bằng [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) (Apache-2.0,
 ADR 0013); Groq chỉ còn làm dự phòng cho máy không chạy được. File mô hình và wasm nằm trong `public/asr/`
-(`vi.tzf.gz`, `tinyasr.wasm`, `tinyasr-relaxed.wasm`, kèm `LICENSE`), không vào precache của service worker, Vercel cache
-immutable. Mỗi file được ghim phiên bản và kiểm SHA-256 trong `src/voice/asr/`. Cập nhật mô hình / wasm:
+(`vi-<commit>.tzf.gz`, `silero_vad-<commit>.onnx.gz`, `tinyasr-<commit>.wasm`, `tinyasr-relaxed-<commit>.wasm`, kèm
+`LICENSE`), không vào precache của service worker, Vercel cache immutable. Mỗi file được ghim commit và kiểm SHA-256 trong
+`src/voice/asr/files.ts`; `npm test` kiểm file trong `public/asr/` khớp SHA-256 và chạy thử wasm thật (`tests/asr/`).
+Cập nhật mô hình / wasm:
 
-1. Tải bản mới: mô hình từ Hugging Face (`hf download TelegramMessenger/TinyASR models/vi.tzf.gz`), wasm từ thư mục
-   `web/` của [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) ở đúng commit đã chọn.
-2. Đổi tên file theo phiên bản mới (để không dính cache cũ), cập nhật tên + SHA-256 (`shasum -a 256`) + commit trong
-   `src/voice/asr/`.
+1. Lấy cả bốn file ở **cùng một commit** của [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr): wasm ở `web/`,
+   `vi.tzf.gz` + `silero_vad.onnx.gz` ở `models/` (bản trên Hugging Face có thể là bản build khác, không dùng).
+   VAD là bắt buộc: `tinyasr_load` cần nó.
+2. Đổi tên file theo commit mới (để không dính cache cũ), cập nhật tên + commit + SHA-256 (`shasum -a 256`) trong
+   `src/voice/asr/files.ts`. File `.gz` ghim thêm SHA-256 bản đã giải nén (`gunzip -c f.gz | shasum -a 256`): host có
+   thể tự giải nén khi gửi (dev server của Vite gửi `Content-Encoding: gzip`).
 3. Thử gọi món bằng giọng nói trên tablet thật trước khi push.
 
-Tắt nhận giọng trên máy (mọi máy về Groq như cũ): đổi hằng số `ASR_ON_DEVICE` trong `src/voice/asr/`.
+Tắt nhận giọng trên máy (mọi máy về Groq như cũ): đổi hằng số `ASR_ON_DEVICE` trong `src/voice/asr/files.ts`.
 
 ## App Android cho tablet quầy (in phiếu bếp + bill, SPEC mục 12)
 

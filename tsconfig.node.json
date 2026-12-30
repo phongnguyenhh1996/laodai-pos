@@ -14,5 +14,5 @@
     "baseUrl": ".",
     "paths": { "@/*": ["src/*"] }
   },
-  "include": ["vite.config.ts", "vitest.db.config.ts", "cypress.config.ts", "tests/db", "tests/support"]
+  "include": ["vite.config.ts", "vitest.db.config.ts", "cypress.config.ts", "tests/db", "tests/support", "tests/asr"]
 }

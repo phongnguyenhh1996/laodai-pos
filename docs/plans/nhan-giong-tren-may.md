@@ -27,7 +27,7 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
   Lớp JS gọi wasm thì tự viết (`src/voice/asr/`), không có gói npm.
 - **Mô hình** `vi.tzf.gz` đặt ở `public/asr/` (ghim phiên bản, kiểm SHA-256), không đưa vào precache của Workbox.
   Vercel cho cache lâu (immutable). Máy có mic **tải nền khi mở màn Bán hàng**, giữ lại trong Cache Storage.
-  Không cần VAD / tinylid / tinypar.
+  Cần thêm Silero VAD (`silero_vad.onnx.gz`, ~2 MB): `tinyasr_load` bắt buộc có. Không cần tinylid / tinypar.
 - **Dự phòng Groq** khi: không có WASM SIMD; mô hình chưa sẵn sàng; TinyASR lỗi, chữ rỗng, hoặc chạy quá
   `ASR_TIMEOUT_MS` (mặc định 5 giây). Hai hằng số: `ASR_ON_DEVICE = true` (tắt ⇒ mọi máy đi Groq như cũ),
   `ASR_FALLBACK = true` (tắt ⇒ không có đường Groq).
@@ -69,13 +69,19 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 
 ## Ticket 3 — TinyASR trong lớp web — cửa hai chiều
 
-- [ ] `public/asr/`: `vi.tzf.gz`, `tinyasr.wasm`, `tinyasr-relaxed.wasm` (ghim commit, SHA-256 trong code). Workbox bỏ qua
-      `asr/`; `vercel.json` cho `/asr/*` cache immutable.
-- [ ] `src/voice/asr/`: Worker nạp wasm + mô hình (kiểm SHA-256, gunzip bằng `DecompressionStream`), API
-      `transcribe(pcm16k, context): Promise<string>`. Có bản giả cho test.
-- [ ] `src/voice/asr/audio.ts`: Blob (m4a / webm / mp4 / ogg) ⇒ Float32 16 kHz mono.
-- [ ] Tải nền + Cache Storage + trạng thái `idle | loading | ready | unsupported | failed`; có thể kiểm WASM SIMD.
-- [ ] Unit test: chọn bản wasm, kiểm SHA-256 sai ⇒ `failed`, trạng thái tải, đổi mẫu âm thanh (độ dài đúng 16 kHz).
+- [x] `public/asr/`: `vi`, `silero_vad` (bắt buộc với `tinyasr_load`), `tinyasr.wasm`, `tinyasr-relaxed.wasm`, tên file có
+      commit `c2e03f2`, SHA-256 (cả bản giải nén của `.gz`) trong `files.ts`. Workbox bỏ qua `asr/`; `vercel.json` cho
+      `/asr/*` cache immutable.
+- [x] `src/voice/asr/`: Worker nạp wasm + mô hình (kiểm SHA-256, gunzip bằng `DecompressionStream`), API
+      `transcribe(pcm16k, context): Promise<string>`. Có bản giả (`FakeAsr`) cho test.
+- [x] `src/voice/asr/audio.ts`: Blob (m4a / webm / mp4 / ogg) ⇒ Float32 16 kHz mono.
+- [x] Tải nền + Cache Storage + trạng thái `idle | loading | ready | unsupported | failed`; có thể kiểm WASM SIMD.
+- [x] Unit test: chọn bản wasm, kiểm SHA-256 sai ⇒ `failed`, trạng thái tải, đổi mẫu âm thanh (độ dài đúng 16 kHz).
+      Thêm `tests/asr/`: file trong `public/asr/` khớp SHA-256, wasm + mô hình thật nạp và chạy được trong Node.
+
+Ghi chú lúc làm (30/12): thử trong Chrome trên Mac (dev server) với câu giọng máy 4,6 giây (m4a): tải + nạp lần đầu
+~0,35 s (mạng local), lần sau từ Cache Storage ~0,14 s; nhận dạng ~0,3 s. "pate" ra "cà tê" dù có `set_context`
+⇒ Ticket 5 đo kỹ trên giọng thật. Worker chỉ vào bundle khi Ticket 4 import `asr.ts`: kiểm lại `npm run build` lúc đó.
 
 ## Ticket 4 — Nối vào luồng gọi món — cửa hai chiều
 

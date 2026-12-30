@@ -58,6 +58,9 @@ export default defineConfig({
       workbox: {
         navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        // Nhận giọng trên máy (ADR 0013): wasm + mô hình ~40 MB tải nền vào Cache Storage riêng, không precache.
+        globIgnores: ['asr/**'],
+        navigateFallbackDenylist: [/^\/asr\//],
         runtimeCaching: [
           {
             // Ảnh món (ADR 0007): đường dẫn bất biến (mới mỗi lần thay) ⇒ cache-first an toàn, không bao giờ hiện ảnh cũ.
@@ -78,7 +81,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: ['src/**/*.test.{ts,tsx}', 'supabase/functions/_shared/**/*.test.ts'],
+    include: ['src/**/*.test.{ts,tsx}', 'supabase/functions/_shared/**/*.test.ts', 'tests/asr/**/*.test.ts'],
     setupFiles: ['./src/test-setup.ts'],
     coverage: {
       provider: 'v8',
