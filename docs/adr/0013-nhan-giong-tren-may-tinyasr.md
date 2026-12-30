@@ -1,8 +1,8 @@
 # 0013. Nhận dạng giọng trên máy bằng TinyASR, Groq Whisper chỉ là dự phòng
 
 - Ngày: 2026-12-30
-- Trạng thái: Đề xuất (chốt sau Ticket 1 của [docs/plans/nhan-giong-tren-may.md](../plans/nhan-giong-tren-may.md):
-  đo trên tablet thật)
+- Trạng thái: Đã chốt (chủ chốt ngày 30/12, không đo trước trên tablet; kế hoạch:
+  [docs/plans/nhan-giong-tren-may.md](../plans/nhan-giong-tren-may.md))
 
 ## Bối cảnh
 Gọi món bằng giọng nói ([ADR 0011](0011-goi-mon-giong-noi-qua-jev.md)) đang gửi file ghi âm lên edge function `voice-order`,
@@ -30,7 +30,8 @@ ADR 0011 đã loại "mô hình chạy trên máy" vì tablet cũ không đủ s
 - **`voice-order` nhận thêm chữ** (`{ text }`). Có chữ thì bỏ qua bước STT và hỏi thẳng Jev. Menu, quyền, ca vẫn do
   server đọc như ADR 0011. Chữ vẫn bị cắt còn `MAX_TEXT` và không được lưu.
 - **Groq chỉ là dự phòng**, dùng khi máy không chạy được TinyASR: không có WASM SIMD, mô hình chưa tải xong / tải lỗi,
-  hoặc TinyASR lỗi hay ra chữ rỗng. Khi đó máy gửi file ghi âm như hiện nay. Có một hằng số để tắt dự phòng.
+  hoặc TinyASR lỗi, ra chữ rỗng hay chạy quá `ASR_TIMEOUT_MS`. Khi đó máy gửi file ghi âm như hiện nay. Hằng số
+  `ASR_ON_DEVICE` tắt đường trên máy, `ASR_FALLBACK` tắt dự phòng.
 - **Mô hình tự host** trên Vercel (`/asr/`, ghim đúng phiên bản và kiểm SHA-256), không đưa vào precache của service worker,
   không nhét vào APK. Máy có mic tải nền khi mở màn Bán hàng và giữ lại trong Cache Storage.
 - **Không đổi**: plugin native (không phải cài lại APK), giao diện mic, `sync_push`, schema đơn, cách tự lưu đơn
@@ -40,11 +41,12 @@ ADR 0011 đã loại "mô hình chạy trên máy" vì tablet cũ không đủ s
 - Phần lớn lượt nói không còn gọi Groq: bớt phí và bớt phụ thuộc. File ghi âm không ra khỏi máy, trừ khi phải dùng dự phòng.
 - Mỗi máy có mic tải thêm khoảng 40 MB (mô hình + wasm) một lần. Máy dùng thêm khoảng 100 MB RAM và tốn CPU vài trăm ms
   đến vài giây mỗi lượt nói, tùy máy. Thời gian này cộng vào hạn `VOICE_TIMEOUT_MS` của cả lượt.
-- WebView / Chrome phải có WASM SIMD (Chrome 91+). SPEC đang ghi "Chrome 90+", nên máy nào không có thì vẫn đi Groq.
+- WebView / Chrome phải có WASM SIMD (Chrome 91+). SPEC vẫn giữ "Chrome 90+": máy nào không có thì đi Groq.
 - Có **hai đường** nhận giọng (trên máy, Groq). ADR 0011 từng muốn chỉ một đường; ở đây chấp nhận vì đường Groq đã có
   sẵn và đã chạy ổn. Muốn bỏ Groq hẳn thì cần ADR mới, sau khi có số liệu dùng thật.
-- Tiếng Việt khó (dấu, tên lóng). Nếu TinyASR nghe tên món kém hơn Whisper, Jev sẽ hiểu sai nhiều hơn. Ticket 1 của plan
-  là cổng chặn: không đạt thì giữ ADR này ở trạng thái Đề xuất và đóng plan.
+- Tiếng Việt khó (dấu, tên lóng). Nếu TinyASR nghe tên món kém hơn Whisper, Jev sẽ hiểu sai nhiều hơn.
+- **Chưa đo trên tablet thật** trước khi chốt (chủ quyết). Tablet chậm thì lượt nói quá `ASR_TIMEOUT_MS` và tự đi Groq,
+  nên mic không hỏng. Đo lúc thử thật; kém thì tắt hằng số `ASR_ON_DEVICE` (mọi máy về Groq như cũ) và ghi kết quả vào đây.
 - Agent **không được**: đưa key Groq / Jev xuống máy (vẫn như ADR 0011); nhét mô hình vào APK hoặc precache; tải mô hình
   từ Hugging Face / GitHub lúc chạy (chỉ từ chính site của ta); lưu file ghi âm hay chữ nghe được trên máy; bỏ đường Groq
   khi chưa có ADR mới.
