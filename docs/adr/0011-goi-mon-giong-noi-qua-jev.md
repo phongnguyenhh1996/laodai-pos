@@ -35,6 +35,20 @@ Nhân viên quầy hay đang bốc xôi / chặt gà khi khách gọi, không r�
 - Cùng kênh báo: điện thoại tạo **bất kỳ** đơn nào ⇒ tablet kêu âm "tạo đơn" 3 lần. Ràng buộc: điện thoại không được ảnh hưởng việc gọi món
   trên tablet — tin chỉ phát âm / toast, để dành khi tablet đang ghi âm / đang hiểu, bị ngắt khi tablet bấm mic.
 
+## Sửa đổi 2026-12-26: STT chính là Gemini Transcribe, Groq làm dự phòng (đã gỡ 2026-12-30)
+- **Đã gỡ ngày 30/12** (chủ chốt khi ghép với [ADR 0013](0013-nhan-giong-tren-may-tinyasr.md)): STT chuyển lên máy (TinyASR),
+  đường dự phòng trên server **chỉ dùng Groq**, không gọi Gemini, không có secret `GEMINI_API_KEY`. Phần dưới giữ lại để biết đã thử gì.
+- Chủ thử trên Google AI Studio: **Gemini `gemini-transcribe-1`** nghe tiếng Việt chính xác hơn Whisper. `voice-order` gọi Gemini trước
+  (Interactions API `POST /v1beta/interactions`, file base64). **Chỉ gửi âm thanh**, không kèm tên món / combo / topping hay mã ngôn
+  ngữ: chủ đã thử như vậy là nghe đúng. Groq vẫn nhận `prompt` câu gọi món mẫu như cũ. Secret mới `GEMINI_API_KEY`; `STT_API_KEY`
+  (Groq) giữ làm dự phòng.
+- **Chỉ đổi sang Groq khi Gemini trả HTTP 429** (hết lượt gói miễn phí: 30 lượt / phút, 300 lượt / ngày, reset nửa đêm giờ Thái Bình
+  Dương ≈ 14–15h Việt Nam). Lỗi khác / quá giờ của Gemini ⇒ báo lỗi như cũ. Hai bên dùng chung 10 giây chờ STT. Thiếu key Gemini ⇒ gọi
+  thẳng Groq.
+- Gói miễn phí của Gemini: Google **được dùng file ghi âm để cải thiện sản phẩm**, lưu interaction 1 ngày. Chấp nhận vì câu gọi món
+  không có thông tin cá nhân; muốn tránh thì bật trả phí trong AI Studio (≈ $0,0032 / phút âm thanh).
+- Log debug ghi thêm `stt` (`gemini` / `groq`) để biết lượt nào đã chuyển Groq.
+
 ## Hệ quả
 - Rảnh tay khi ghi đơn. Đối soát, nhật ký, phiếu bếp không có trường hợp đặc biệt.
 - **Có thể có đơn sai** trong hàng đợi / phiếu bếp. Chấp nhận vì: nhân viên nghe app đọc lại ngay, đơn sai sửa / xóa
