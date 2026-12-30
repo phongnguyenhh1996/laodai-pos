@@ -1,4 +1,5 @@
-// Gọi món bằng giọng nói (ADR 0011): tablet gửi file ghi âm ⇒ STT (Groq Whisper) ⇒ Jev ⇒ dòng giỏ.
+// Gọi món bằng giọng nói (ADR 0011, ADR 0013): máy gửi chữ đã tự nhận ⇒ Jev ⇒ dòng giỏ;
+// dự phòng: máy gửi file ghi âm ⇒ STT (Groq Whisper) ⇒ Jev.
 // Logic ở _shared/voice-order-handler.ts + _shared/voice-order.ts; file này chỉ nối Supabase + secret.
 // Secret: TYPESAFE_API_KEY (Jev), STT_API_KEY (Groq `gsk_...`). Chỉ function đọc, web / APK không bao giờ thấy.
 import { createClient } from 'npm:@supabase/supabase-js@2';

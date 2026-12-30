@@ -62,10 +62,10 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 
 ## Ticket 2 — `voice-order` nhận chữ — cửa hai chiều
 
-- [ ] Handler: body JSON `{ text }` (chuỗi, cắt `MAX_TEXT`, rỗng ⇒ `empty_transcript`) ⇒ bỏ qua STT. Multipart `audio`
+- [x] Handler: body JSON `{ text }` (chuỗi, cắt `MAX_TEXT`, rỗng ⇒ `empty_transcript`) ⇒ bỏ qua STT. Multipart `audio`
       giữ nguyên. Trả thêm `stt`.
-- [ ] Không log chữ, trừ khi bật `debug` (như cũ).
-- [ ] Test handler: text ⇒ không gọi Groq; text rỗng / quá dài / sai kiểu; audio vẫn chạy như cũ.
+- [x] Không log chữ, trừ khi bật `debug` (như cũ).
+- [x] Test handler: text ⇒ không gọi Groq; text rỗng / quá dài / sai kiểu; audio vẫn chạy như cũ.
 
 ## Ticket 3 — TinyASR trong lớp web — cửa hai chiều
 

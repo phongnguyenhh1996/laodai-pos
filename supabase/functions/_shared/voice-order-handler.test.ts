@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { JEV_URL, MAX_AUDIO_BYTES, STT_BASE, STT_USE_PROMPT, handleVoiceOrder, type VoiceContext, type VoiceOrderDeps } from './voice-order-handler';
+import { JEV_URL, MAX_AUDIO_BYTES, MAX_TEXT_BODY_BYTES, STT_BASE, STT_USE_PROMPT, handleVoiceOrder, type VoiceContext, type VoiceOrderDeps } from './voice-order-handler';
 import type { VoiceMenu } from './voice-order';
 
 const menu: VoiceMenu = {
@@ -68,6 +68,7 @@ describe('voice-order', () => {
     expect(status).toBe(200);
     expect(body).toEqual({
       text: 'hai cơm gà thêm trứng, bàn 5',
+      stt: 'groq',
       lines: [{ kind: 'product', id: 'p-com', qty: 2, topping_ids: ['t-trung'] }],
       dropped: [],
       dine_type: 'dinein',
@@ -170,6 +171,7 @@ describe('voice-order', () => {
     await call(request(), deps);
     expect(debug).toHaveBeenCalledWith({
       text: 'hai cơm gà thêm trứng, bàn 5',
+      stt: 'groq',
       jev: [{ mon: 'Cơm gà', goi: 0.95, sl: '2', topping: { Trứng: 0.9 } }],
       loai_don: { choice: 'Tại chỗ', confidence: 0.95 },
       ban: { choice: 'Bàn 5', confidence: 0.95 },
@@ -179,6 +181,83 @@ describe('voice-order', () => {
     const failed = vi.fn();
     const bad = setup({ jev: async () => new Response('x', { status: 503 }), deps: { debug: failed } });
     await call(request(), bad.deps);
-    expect(failed).toHaveBeenCalledWith({ text: 'hai cơm gà thêm trứng, bàn 5', error: 'jev_failed' });
+    expect(failed).toHaveBeenCalledWith({ text: 'hai cơm gà thêm trứng, bàn 5', stt: 'groq', error: 'jev_failed' });
+  });
+});
+
+/** Body JSON `{ text }`: máy đã tự nhận giọng (ADR 0013). `body` là chuỗi để thử cả JSON hỏng. */
+function textRequest(body: unknown, opts: { auth?: string; raw?: boolean } = {}) {
+  return new Request('http://localhost/functions/v1/voice-order', {
+    method: 'POST',
+    headers: { Authorization: opts.auth ?? TOKEN, 'Content-Type': 'application/json' },
+    body: opts.raw ? (body as string) : JSON.stringify(body),
+  });
+}
+
+describe('voice-order nhận chữ máy đã nhận', () => {
+  it('có text ⇒ không gọi STT, hỏi thẳng Jev, trả stt: device', async () => {
+    const { deps, stt, jev } = setup();
+    const { status, body } = await call(textRequest({ text: '  hai cơm gà thêm trứng, bàn 5 ' }), deps);
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      text: 'hai cơm gà thêm trứng, bàn 5',
+      stt: 'device',
+      lines: [{ kind: 'product', id: 'p-com', qty: 2, topping_ids: ['t-trung'] }],
+      dropped: [],
+      dine_type: 'dinein',
+      table: '5',
+    });
+    expect(stt).not.toHaveBeenCalled();
+    expect(JSON.parse(jev.mock.calls[0][0].body as string).state.cau_khach_goi).toBe('hai cơm gà thêm trứng, bàn 5');
+  });
+
+  it('không cần secret Groq; thiếu secret Jev ⇒ not_configured', async () => {
+    expect(await call(textRequest({ text: 'hai cơm gà' }), setup({ deps: { sttKey: undefined } }).deps)).toMatchObject({ status: 200 });
+    expect(await call(textRequest({ text: 'hai cơm gà' }), setup({ deps: { jevKey: undefined } }).deps)).toEqual({
+      status: 500,
+      body: { error: 'not_configured' },
+    });
+  });
+
+  it('text rỗng / chỉ khoảng trắng ⇒ empty_transcript, không gọi Jev', async () => {
+    const { deps, jev } = setup();
+    expect(await call(textRequest({ text: '' }), deps)).toEqual({ status: 422, body: { error: 'empty_transcript' } });
+    expect(await call(textRequest({ text: '   ' }), deps)).toEqual({ status: 422, body: { error: 'empty_transcript' } });
+    expect(jev).not.toHaveBeenCalled();
+  });
+
+  it('text dài được cắt còn 300 ký tự trước khi gửi Jev', async () => {
+    const { deps, jev } = setup();
+    const { body } = await call(textRequest({ text: 'x'.repeat(500) }), deps);
+    expect(body.text).toHaveLength(300);
+    expect(JSON.parse(jev.mock.calls[0][0].body as string).state.cau_khach_goi).toHaveLength(300);
+  });
+
+  it('sai kiểu / thiếu text / JSON hỏng / body quá lớn ⇒ bad_text, không gọi STT lẫn Jev', async () => {
+    const { deps, stt, jev } = setup();
+    const bad = { status: 400, body: { error: 'bad_text' } };
+    expect(await call(textRequest({ text: 42 }), deps)).toEqual(bad);
+    expect(await call(textRequest({ text: ['hai cơm gà'] }), deps)).toEqual(bad);
+    expect(await call(textRequest({}), deps)).toEqual(bad);
+    expect(await call(textRequest(null), deps)).toEqual(bad);
+    expect(await call(textRequest('{"text": "hai', { raw: true }), deps)).toEqual(bad);
+    expect(await call(textRequest({ text: 'x'.repeat(MAX_TEXT_BODY_BYTES) }), deps)).toEqual(bad);
+    expect(stt).not.toHaveBeenCalled();
+    expect(jev).not.toHaveBeenCalled();
+  });
+
+  it('vẫn kiểm phiên tablet và ca mở như đường audio', async () => {
+    const { deps, jev } = setup();
+    expect(await call(textRequest({ text: 'hai cơm gà' }, { auth: 'Bearer anon-key' }), deps)).toEqual({ status: 403, body: { error: 'forbidden' } });
+    expect(await call(textRequest({ text: 'hai cơm gà' }, { auth: 'Bearer closed-jwt' }), deps)).toEqual({ status: 409, body: { error: 'shift_closed' } });
+    expect(jev).not.toHaveBeenCalled();
+  });
+
+  it('log lỗi không chứa chữ; debug ghi stt: device', async () => {
+    const debug = vi.fn();
+    const { deps, log } = setup({ jev: async () => new Response('x', { status: 503 }), deps: { debug } });
+    await call(textRequest({ text: 'bí mật cơm gà' }), deps);
+    for (const [msg] of log.mock.calls) expect(String(msg)).not.toContain('bí mật');
+    expect(debug).toHaveBeenCalledWith({ text: 'bí mật cơm gà', stt: 'device', error: 'jev_failed' });
   });
 });

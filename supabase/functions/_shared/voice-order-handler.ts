@@ -1,5 +1,8 @@
-// Edge function `voice-order` (docs/plans/goi-mon-giong-noi.md ticket 4, ADR 0011), phần HTTP.
-// Tablet gửi file ghi âm (multipart, trường `audio`) ⇒ STT (Groq Whisper) ⇒ Jev ⇒ trả dòng giỏ + phần bị bỏ + chữ nghe được.
+// Edge function `voice-order` (docs/plans/goi-mon-giong-noi.md ticket 4, ADR 0011, ADR 0013), phần HTTP.
+// Hai kiểu body:
+// - JSON `{ text }`: máy đã tự nhận giọng (TinyASR) ⇒ bỏ qua STT, hỏi thẳng Jev. Trả `stt: 'device'`.
+// - multipart, trường `audio`: dự phòng ⇒ STT (Groq Whisper) ⇒ Jev. Trả `stt: 'groq'`.
+// Cả hai trả dòng giỏ + phần bị bỏ + chữ nghe được.
 // Xác thực / đọc menu / fetch được tiêm vào (index.ts nối Supabase thật) để test bằng vitest với STT + Jev giả.
 // Không lưu file ghi âm. Chữ nghe được chỉ ra log khi bật `debug` (index.ts), không kèm thông tin nhân viên (ADR 0011).
 import {
@@ -27,6 +30,11 @@ export const JEV_TIMEOUT_MS = 6_000;
 export const MAX_AUDIO_BYTES = 1024 * 1024;
 /** Kiểu file nhận được ⇒ đuôi tên file gửi STT (Groq đoán định dạng theo đuôi). App Android: m4a; trình duyệt: webm (Chrome) / mp4 (Safari) / ogg. */
 export const AUDIO_TYPES: Record<string, string> = { 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg' };
+/** Body JSON `{ text }`: chữ chỉ giữ MAX_TEXT ký tự, nên body lớn hơn mức này là sai. */
+export const MAX_TEXT_BODY_BYTES = 16 * 1024;
+
+/** Chữ do đâu ra: máy tự nhận (TinyASR, ADR 0013) hay Groq trên server (dự phòng). */
+export type VoiceStt = 'device' | 'groq';
 
 /** Phiên gọi function: không phải tablet ⇒ forbidden; tablet chưa mở ca ⇒ shift_closed; còn lại ⇒ menu của quầy. */
 export type VoiceContext = { status: 'forbidden' } | { status: 'shift_closed' } | { status: 'ok'; menu: VoiceMenu };
@@ -50,6 +58,7 @@ export type VoiceOrderError =
   | 'forbidden'
   | 'shift_closed'
   | 'bad_audio'
+  | 'bad_text'
   | 'audio_type'
   | 'audio_too_large'
   | 'not_configured'
@@ -60,9 +69,10 @@ export type VoiceOrderError =
   | 'jev_failed'
   | 'jev_timeout';
 
-/** Trả về khi thành công. `text` chỉ để hiện trong toast, không lưu. */
+/** Trả về khi thành công. `text` chỉ để hiện trong toast, không lưu. `stt` để log / debug. */
 export interface VoiceOrderResponse extends VoiceUnderstanding {
   text: string;
+  stt: VoiceStt;
 }
 
 const STATUS: Record<VoiceOrderError, number> = {
@@ -70,6 +80,7 @@ const STATUS: Record<VoiceOrderError, number> = {
   forbidden: 403,
   shift_closed: 409,
   bad_audio: 400,
+  bad_text: 400,
   audio_type: 415,
   audio_too_large: 413,
   not_configured: 500,
@@ -136,6 +147,24 @@ async function readAudio(req: Request): Promise<File> {
   return audio;
 }
 
+const isJson = (req: Request) => (req.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase() === 'application/json';
+
+/** Body `{ text }` do máy tự nhận giọng. Sai kiểu / body hỏng / quá lớn ⇒ bad_text; chữ được cắt còn MAX_TEXT. */
+async function readText(req: Request): Promise<string> {
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_TEXT_BODY_BYTES) throw new Fail('bad_text');
+  const raw = await req.text().catch(() => null);
+  if (raw === null || raw.length > MAX_TEXT_BODY_BYTES) throw new Fail('bad_text');
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    throw new Fail('bad_text');
+  }
+  const text = (body as { text?: unknown } | null)?.text;
+  if (typeof text !== 'string') throw new Fail('bad_text');
+  return clipText(text);
+}
+
 async function transcribe(deps: VoiceOrderDeps, audio: File, menu: VoiceMenu): Promise<string> {
   const body = new FormData();
   body.append('file', audio, `voice.${audioExt(audio)}`);
@@ -183,23 +212,30 @@ async function understand(deps: VoiceOrderDeps, text: string, menu: VoiceMenu): 
 export async function handleVoiceOrder(req: Request, deps: VoiceOrderDeps): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   let text = '';
+  let stt: VoiceStt = 'groq';
   try {
     if (req.method !== 'POST') throw new Fail('method_not_allowed');
+    stt = isJson(req) ? 'device' : 'groq';
     // 1. Phiên tablet có ca đang mở; menu theo quầy của phiên.
     const ctx = await deps.loadContext(req.headers.get('Authorization') ?? '');
     if (ctx.status !== 'ok') throw new Fail(ctx.status);
-    if (!deps.sttKey || !deps.jevKey) throw new Fail('not_configured');
-    // 2. File ghi âm: chỉ chuyển tiếp sang STT, không lưu.
-    const audio = await readAudio(req);
-    // 3. Chữ ⇒ 4. Jev.
-    text = await transcribe(deps, audio, ctx.menu);
+    if (!deps.jevKey || (stt === 'groq' && !deps.sttKey)) throw new Fail('not_configured');
+    if (stt === 'device') {
+      // 2a. Chữ máy đã nhận: không gọi STT.
+      text = await readText(req);
+    } else {
+      // 2b. File ghi âm: chỉ chuyển tiếp sang STT, không lưu.
+      const audio = await readAudio(req);
+      text = await transcribe(deps, audio, ctx.menu);
+    }
     if (!text) throw new Fail('empty_transcript');
+    // 3. Chữ ⇒ Jev.
     const { result, answers } = await understand(deps, text, ctx.menu);
-    deps.debug?.(voiceDebug(text, answers, ctx.menu, result));
-    const response: VoiceOrderResponse = { text, ...result };
+    deps.debug?.({ ...voiceDebug(text, answers, ctx.menu, result), stt });
+    const response: VoiceOrderResponse = { text, stt, ...result };
     return json(response);
   } catch (e) {
-    if (text) deps.debug?.({ text, error: e instanceof Fail ? e.code : 'internal' });
+    if (text) deps.debug?.({ text, stt, error: e instanceof Fail ? e.code : 'internal' });
     if (e instanceof Fail) return json({ error: e.code }, STATUS[e.code]);
     deps.log?.(`internal: ${e instanceof Error ? e.name : 'error'}`);
     return json({ error: 'internal' }, 500);

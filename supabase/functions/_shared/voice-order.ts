@@ -285,6 +285,8 @@ export function readJevAnswers(answers: JevAnswers, menu: VoiceMenu): VoiceUnder
 /** Tóm tắt một lần nói để log debug: chữ nghe được, câu trả lời Jev đáng chú ý, kết quả. Không có thông tin nhân viên. */
 export interface VoiceDebug {
   text: string;
+  /** Chữ do máy tự nhận hay Groq (ADR 0013). */
+  stt?: 'device' | 'groq';
   /** Món / combo Jev cho xác suất "có gọi" ≥ 0,1: số phần, topping có xác suất ≥ 0,1. */
   jev?: Array<{ mon: string; goi: number; sl?: string; topping?: Record<string, number> }>;
   loai_don?: JevAnswer;
