@@ -16,7 +16,7 @@ Mẫu: [0000-mau.md](0000-mau.md).
 | [0008](0008-kho-giay-80mm.md) | Chỉ hỗ trợ khổ giấy 80mm (ảnh rộng 576 điểm) | Đã chốt |
 | [0009](0009-mot-khai-niem-quay.md) | Một khái niệm Quầy (1 menu), bỏ Điểm bán | Đã chốt |
 | [0010](0010-ban-theo-quay.md) | Bàn theo quầy, đơn lưu tên bàn, bắt buộc bàn chỉ ở giỏ | Đã chốt |
-| [0011](0011-goi-mon-giong-noi-qua-jev.md) | Gọi món bằng giọng nói qua Jev (dịch vụ ngoài trả phí), tự lưu đơn không xác nhận | Đã chốt |
+| [0011](0011-goi-mon-giong-noi-qua-jev.md) | Gọi món bằng giọng nói qua Jev (dịch vụ ngoài trả phí), tự lưu đơn không xác nhận | Đã chốt; nhận dạng giọng: bị thay bởi 0013 |
 | [0012](0012-thu-no-theo-don.md) | Thu nợ theo đơn, chỉ chủ thu, tiền tính về ca đã ghi nợ | Đã chốt |
 | [0013](0013-nhan-giong-tren-may-tinyasr.md) | Nhận dạng giọng trên máy bằng TinyASR, Groq Whisper chỉ là dự phòng | Đã chốt |
 

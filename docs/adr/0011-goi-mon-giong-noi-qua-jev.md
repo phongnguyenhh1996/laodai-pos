@@ -1,7 +1,7 @@
 # 0011. Gọi món bằng giọng nói qua Jev, tự lưu đơn không xác nhận
 
 - Ngày: 2026-12-10 (sửa cùng ngày sau demo: STT qua API thay cho `SpeechRecognizer`)
-- Trạng thái: Đã chốt
+- Trạng thái: Đã chốt. Phần "Nhận dạng giọng" (Groq làm đường chính): bị thay bởi [0013](0013-nhan-giong-tren-may-tinyasr.md)
 
 ## Bối cảnh
 Nhân viên quầy hay đang bốc xôi / chặt gà khi khách gọi, không rảnh tay bấm thực đơn

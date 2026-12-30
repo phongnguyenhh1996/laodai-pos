@@ -26,6 +26,19 @@ STT_API_KEY=gsk_...
 Trên cloud: `npx supabase secrets set TYPESAFE_API_KEY=... STT_API_KEY=...`. Không bao giờ đưa hai key này vào `.env.local`
 (biến `VITE_*` lọt vào bundle) hay vào APK. Thiếu key ⇒ function trả `not_configured`, luồng bấm tay không ảnh hưởng.
 
+Chuyển giọng thành chữ chạy **trên máy** bằng [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) (Apache-2.0,
+ADR 0013); Groq chỉ còn làm dự phòng cho máy không chạy được. File mô hình và wasm nằm trong `public/asr/`
+(`vi.tzf.gz`, `tinyasr.wasm`, `tinyasr-relaxed.wasm`, kèm `LICENSE`), không vào precache của service worker, Vercel cache
+immutable. Mỗi file được ghim phiên bản và kiểm SHA-256 trong `src/voice/asr/`. Cập nhật mô hình / wasm:
+
+1. Tải bản mới: mô hình từ Hugging Face (`hf download TelegramMessenger/TinyASR models/vi.tzf.gz`), wasm từ thư mục
+   `web/` của [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) ở đúng commit đã chọn.
+2. Đổi tên file theo phiên bản mới (để không dính cache cũ), cập nhật tên + SHA-256 (`shasum -a 256`) + commit trong
+   `src/voice/asr/`.
+3. Thử gọi món bằng giọng nói trên tablet thật trước khi push.
+
+Tắt nhận giọng trên máy (mọi máy về Groq như cũ): đổi hằng số `ASR_ON_DEVICE` trong `src/voice/asr/`.
+
 ## App Android cho tablet quầy (in phiếu bếp + bill, SPEC mục 12)
 
 App Capacitor (`android/`) mở thẳng web production (`capacitor.config.ts` → `server.url`), nên push `main` thì tablet tự cập nhật.
@@ -137,7 +150,7 @@ supabase/migrations   schema, RLS, RPC `sync_push` (server cấp mã đơn / s�
                       `owner_report`, `owner_edit_order`…), cron tổng kết ngày,
                       ràng buộc danh mục (combo cùng menu, hồ sơ tablet trỏ điểm bán có thật, không đổi menu)
 supabase/functions    `telegram-dispatch`, `activate-tablet`, `owner-pin-unlock` (vào chế độ chủ bằng PIN), `nightly-backup` (sao lưu hằng đêm),
-                      `voice-order` (gọi món bằng giọng nói: file ghi âm ⇒ Groq Whisper ⇒ Jev ⇒ dòng giỏ),
+                      `voice-order` (gọi món bằng giọng nói: chữ từ máy, hoặc file ghi âm ⇒ Groq Whisper ⇒ Jev ⇒ dòng giỏ),
                       `_shared/format.ts` (định dạng tin), `_shared/backup.ts` (đọc bản chụp),
                       `_shared/voice-order.ts` (câu hỏi Jev + đọc câu trả lời), `_shared/voice-order-handler.ts` (HTTP)
 scripts/db-restore.mjs  khôi phục DB từ file sao lưu (`scripts/restore/lib.mjs`)

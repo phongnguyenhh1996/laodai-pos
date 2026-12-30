@@ -54,11 +54,11 @@ Làm xong mục nào thì đánh dấu `[x]`. Đổi thiết kế thì sửa SPE
 
 ## Ticket 1 — Tài liệu — cửa hai chiều
 
-- [ ] SPEC 4.12: chuyển giọng thành chữ trên máy, Groq dự phòng; mục 1 (Thiết bị) ghi
+- [x] SPEC 4.12: chuyển giọng thành chữ trên máy, Groq dự phòng; mục 1 (Thiết bị) ghi
       Chrome 91+ mới nhận giọng trên máy.
-- [ ] ADR 0011: dòng trạng thái ghi "Nhận dạng giọng: bị thay bởi 0013" (không sửa nội dung). Mục lục ADR.
-- [ ] Glossary: sửa dòng "Gọi món bằng giọng nói", thêm "Nhận giọng trên máy".
-- [ ] README: cách cập nhật mô hình / wasm (ghim phiên bản, SHA-256), giấy phép.
+- [x] ADR 0011: dòng trạng thái ghi "Nhận dạng giọng: bị thay bởi 0013" (không sửa nội dung). Mục lục ADR.
+- [x] Glossary: sửa dòng "Gọi món bằng giọng nói", thêm "Nhận giọng trên máy".
+- [x] README: cách cập nhật mô hình / wasm (ghim phiên bản, SHA-256), giấy phép.
 
 ## Ticket 2 — `voice-order` nhận chữ — cửa hai chiều
 

@@ -14,11 +14,11 @@ POS cá nhân cho quán nhỏ: sáng 2 điểm bán xôi chạy song song, trưa
 | Dữ liệu trên máy | Không lưu dữ liệu bán hàng trên máy: đọc / ghi thẳng Supabase, cập nhật qua Realtime |
 | Backend | Supabase: Postgres + RLS, Auth, Realtime, Storage (chỉ ảnh món), Edge Functions, `pg_cron` |
 | Thông báo | Telegram bot (Edge Function), đồng thời ghi nhật ký trong app |
-| Gọi món bằng giọng nói | Chuyển giọng thành chữ: **Groq `whisper-large-v3`** (API chuẩn OpenAI, trả phí theo giây âm thanh); hiểu câu: **Jev** của TypeSafe (trả phí theo request). Cả hai chỉ gọi từ Edge Function `voice-order` (mục 4.12, ADR 0011) |
+| Gọi món bằng giọng nói | Chuyển giọng thành chữ: **TinyASR chạy trên máy** (WebAssembly, gói tiếng Việt, ADR 0013); máy không chạy được ⇒ dự phòng **Groq `whisper-large-v3`** (API chuẩn OpenAI, trả phí theo giây âm thanh). Hiểu câu: **Jev** của TypeSafe (trả phí theo request). Groq và Jev chỉ gọi từ Edge Function `voice-order` (mục 4.12, ADR 0011) |
 | Hosting | Cloudflare Pages (free) |
-| Thiết bị | Tablet Android cũ (Chrome 90+), bật **ghim màn hình** |
+| Thiết bị | Tablet Android cũ (Chrome 90+), bật **ghim màn hình**. Nhận giọng trên máy cần Chrome / WebView 91+ (WASM SIMD); máy cũ hơn đi Groq |
 
-Chi phí vận hành dự kiến: 0đ/tháng (gói free), cộng phí Groq STT và Jev theo số lần gọi món bằng giọng nói.
+Chi phí vận hành dự kiến: 0đ/tháng (gói free), cộng phí Jev theo số lần gọi món bằng giọng nói và phí Groq STT cho các lượt phải dùng dự phòng.
 
 ### 1.1 Realtime, server là nguồn sự thật
 - Không có chế độ offline: nhiều máy có thể dùng chung một hồ sơ tablet (vd. hai tablet ở cùng điểm bán) nên ca, hàng đợi, mã đơn phải có **một bản duy nhất trên server** để không xung đột.
@@ -251,18 +251,19 @@ Nhóm chủ tự đặt để lọc thực đơn ở màn bán ("Chiên mắm", 
 ---
 
 ### 4.12 Gọi món bằng giọng nói
-Chốt ngày 2026-12-10 (ADR 0011), mở rộng 2026-12-11. Kế hoạch: [`docs/plans/goi-mon-giong-noi.md`](docs/plans/goi-mon-giong-noi.md),
-[`docs/plans/goi-mon-giong-noi-moi-may.md`](docs/plans/goi-mon-giong-noi-moi-may.md). Figma: frame VO1–VO7 trang Tablet (điện thoại chưa vẽ).
+Chốt ngày 2026-12-10 (ADR 0011), mở rộng 2026-12-11, nhận giọng trên máy từ 2026-12-30 (ADR 0013). Kế hoạch: [`docs/plans/goi-mon-giong-noi.md`](docs/plans/goi-mon-giong-noi.md),
+[`docs/plans/goi-mon-giong-noi-moi-may.md`](docs/plans/goi-mon-giong-noi-moi-may.md), [`docs/plans/nhan-giong-tren-may.md`](docs/plans/nhan-giong-tren-may.md). Figma: frame VO1–VO7 trang Tablet (điện thoại chưa vẽ).
 - **Mọi máy có phiên `tablet`** (tablet / điện thoại, app Android / trình duyệt / PWA) có nút mic:
   - app Android có plugin giọng nói ⇒ ghi âm bằng plugin (m4a);
   - còn lại ⇒ ghi âm bằng trình duyệt (`MediaRecorder`, 32 kbps: webm ở Chrome, mp4 ở Safari). Trình duyệt không ghi âm được (không có `MediaRecorder`, không phải HTTPS) ⇒ không có nút mic.
   - Điện thoại: nút mic chỉ có icon, cạnh hàng tóm tắt giỏ, chỉ hiện khi giỏ là đơn mới; đang ghi / đang hiểu hiện tấm từ đáy màn.
+- **Nhận giọng trên máy** (ADR 0013): máy có mic tải nền mô hình TinyASR tiếng Việt (khoảng 40 MB, một lần, từ chính site của quán) khi mở màn Bán hàng, giữ trong bộ nhớ đệm của trình duyệt. Không cần cài lại APK, giao diện mic không đổi.
 - **Chỉ tablet chạy app Android đọc to** (máy có plugin, bố cục tablet). Điện thoại và máy mở bằng trình duyệt chỉ hiện toast kết quả.
 - **Chỉ tạo đơn mới**: điền món, combo, topping, số lượng, loại đơn, bàn. Không sửa / bớt món đơn có sẵn; không điền ship (địa chỉ, phí, kiểu ship), thanh toán, nhãn.
 - Luồng:
   1. **Nhấn giữ** nút mic ở đầu giỏ ⇒ ghi âm ra file m4a (AAC 16 kHz mono); trong lúc giữ hiện thanh âm lượng. Giữ dưới 0,4 giây ⇒ báo "Giữ nút lâu hơn khi nói", không gửi; quá 30 giây ⇒ tự dừng.
-  2. Thả nút ⇒ tablet gửi file lên Edge Function `voice-order`; giỏ hiện **"Đang hiểu…"**.
-  3. Function đọc menu của quầy (món, combo, topping, hết món, bàn đang dùng, loại đơn mặc định), gửi file lên **Groq `whisper-large-v3`** (`language=vi`, `prompt` là tên món / combo / topping của quầy) lấy chữ, rồi gọi **Jev** một request: hỏi theo **từng món / combo trong menu** (có gọi không, mấy phần, thêm topping nào), không bắt Jev đếm hay xếp thứ tự món; danh sách bàn ≤ 255.
+  2. Thả nút ⇒ giỏ hiện **"Đang hiểu…"**. Mô hình đã sẵn sàng ⇒ máy chuyển file thành chữ bằng **TinyASR** (ưu tiên tên món / combo / topping / bàn của quầy) và gửi **chữ** lên Edge Function `voice-order`. Máy không chạy được TinyASR (không có WASM SIMD, mô hình chưa tải xong / tải lỗi) hoặc TinyASR lỗi, ra chữ rỗng, quá 5 giây ⇒ **dự phòng**: gửi **file ghi âm** lên `voice-order` như trước.
+  3. Function đọc menu của quầy (món, combo, topping, hết món, bàn đang dùng, loại đơn mặc định). Nhận file ⇒ gửi lên **Groq `whisper-large-v3`** (`language=vi`, `prompt` là tên món / combo / topping của quầy) lấy chữ; nhận chữ ⇒ dùng luôn. Rồi gọi **Jev** một request: hỏi theo **từng món / combo trong menu** (có gọi không, mấy phần, thêm topping nào), không bắt Jev đếm hay xếp thứ tự món; danh sách bàn ≤ 255.
   4. Tablet điền giỏ và **lưu ngay** bằng đúng hàm lưu đơn hiện có (`open`, vào hàng đợi, tự in phiếu bếp nếu quầy bật). Không đếm ngược, không bấm xác nhận, không có thẻ kết quả. Lưu xong giỏ về đơn mới.
   5. Hiện toast "Đã lưu: …", vd. "Đã lưu: 2 xôi mặn, 1 cơm gà, bàn 5", kèm câu báo phần bị bỏ. Máy là tablet app Android ⇒ **đọc to** câu đó bằng giọng tiếng Việt của Android.
   6. Lưu được ⇒ máy phát câu "Đã lưu: …" lên **kênh báo của quầy** (Supabase Realtime broadcast, kênh `counter-announce-<quầy>`). Lỗi / không ra món thì không phát.
@@ -285,14 +286,15 @@ Chốt ngày 2026-12-10 (ADR 0011), mở rộng 2026-12-11. Kế hoạch: [`docs
 | Không nói loại đơn | Loại đơn mặc định của quầy | — |
 | Tại chỗ, không nói bàn hoặc bàn không có | Tự gán bàn trống đầu tiên (mục 4.2); hết bàn trống ⇒ bàn đầu tiên | — |
 | Nói bàn đang có khách | Vẫn gán bàn đó | — |
+| TinyASR lỗi / chữ rỗng / quá 5 giây | Dự phòng: gửi file ghi âm để Groq nhận dạng | — |
 | STT trả chữ rỗng; lỗi mạng, lỗi STT / Jev; STT quá 10 giây, Jev quá 6 giây | Không lưu | "Không nhận dạng được giọng nói, vui lòng thử lại sau" |
 | Đơn sai | Nhân viên tự mở đơn sửa / xóa như bình thường (có nhật ký) | — |
 
-- Ngưỡng 0,5 / 0,3 (món) / 0,5 (topping), giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ STT 10 giây / Jev 6 giây (tablet chờ cả lượt tối đa 18 giây) là hằng số trong code.
+- Ngưỡng 0,5 / 0,3 (món) / 0,5 (topping), giữ tối thiểu 0,4 giây, ghi tối đa 30 giây, chờ TinyASR 5 giây / Groq STT 10 giây / Jev 6 giây (tablet chờ cả lượt tối đa 18 giây), công tắc nhận giọng trên máy / dự phòng Groq là hằng số trong code.
 - **Nút mic mờ** khi: đang chọn một đơn có sẵn (chỉ còn icon), mất kết nối. Chưa mở ca thì không có giỏ nên không có mic.
 - **Quyền mic**: app xin `RECORD_AUDIO`, trình duyệt hỏi quyền micro lần đầu bấm mic; bị từ chối ⇒ giỏ báo cần cấp quyền mic (câu hướng dẫn riêng cho Android / trình duyệt).
 - Đơn giọng nói **giống hệt đơn bấm tay**: không đánh dấu nguồn, không lưu câu nói, `sync_push` và hợp đồng ghi đơn không đổi.
-- File ghi âm được gửi ra ngoài (Groq chuyển giọng thành chữ), chữ và tên món gửi cho TypeSafe (Jev). Không lưu file ghi âm, không log chữ nghe được kèm thông tin nhân viên.
+- File ghi âm ở lại trên máy khi nhận giọng trên máy; chỉ lượt dự phòng mới gửi file ra ngoài (Groq). Chữ và tên món gửi cho TypeSafe (Jev). Không lưu file ghi âm hay chữ nghe được (trên máy lẫn server), không log chữ nghe được kèm thông tin nhân viên.
 
 ## 5. Đối soát cuối ca (tính ở server)
 
