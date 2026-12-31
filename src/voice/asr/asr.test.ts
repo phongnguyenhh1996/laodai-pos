@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAsr, FakeAsr, isAsrSupported, isGzip, pickWasm, RELAXED_SIMD_PROBE, SIMD_PROBE, type AsrDeps } from './asr';
 import { AsrCrashedError, type AsrEngine } from './engine';
-import { ASR_FILES } from './files';
+import { ASR_FILES, ASR_RETRY_MS } from './files';
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  // Tự thử lại dùng setTimeout: giả giờ để lần hẹn không chạy lẫn sang test khác.
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const enc = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
@@ -29,6 +34,8 @@ function fakeDeps(over: Partial<AsrDeps> = {}, hostUnzips = false) {
     [ASR_FILES.vad.url, ASR_FILES.vad.rawSha256],
   ]);
   const engine: AsrEngine = { transcribe: vi.fn(async () => 'hai xôi pate'), dispose: vi.fn() };
+  /** Hàm nghe "có mạng lại" đã đăng ký; gọi `goOnline()` để giả máy có mạng lại. */
+  const online: Array<() => void> = [];
   const deps = {
     hasPlatform: () => true,
     validate: (b: BufferSource) => b === SIMD_PROBE,
@@ -38,9 +45,13 @@ function fakeDeps(over: Partial<AsrDeps> = {}, hostUnzips = false) {
     sha256: async (b: ArrayBuffer) => sha.get(key(b)) ?? 'khác',
     gunzip: vi.fn(async (b: ArrayBuffer) => enc(`unz:${dec(b.slice(2))}`)),
     startEngine: vi.fn(async () => engine),
+    onOnline: vi.fn((fn: () => void) => {
+      online.push(fn);
+      return () => undefined;
+    }),
     ...over,
   } satisfies AsrDeps;
-  return { deps, engine };
+  return { deps, engine, goOnline: () => online.forEach((fn) => fn()) };
 }
 
 describe('hỗ trợ / chọn bản wasm', () => {
@@ -120,6 +131,89 @@ describe('createAsr: tải', () => {
     const { deps } = fakeDeps({ hasPlatform: () => false });
     await expect(createAsr(deps).load()).resolves.toBe('unsupported');
     expect(deps.fetchFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('createAsr: tự thử lại', () => {
+  /** Mạng đứt giữa lúc tải mô hình `fails` lần đầu, sau đó tải được. */
+  function flaky(fails: number) {
+    let left = fails;
+    const base = fakeDeps();
+    const fetchFile = vi.fn(async (url: string) => {
+      if (url === ASR_FILES.model.url && left > 0) {
+        left -= 1;
+        throw new TypeError('Failed to fetch');
+      }
+      return base.deps.fetchFile(url);
+    });
+    return { ...base, deps: { ...base.deps, fetchFile } };
+  }
+  const modelFetches = (f: { mock: { calls: unknown[][] } }) => f.mock.calls.filter(([u]) => u === ASR_FILES.model.url).length;
+
+  it('tải hỏng ⇒ tự thử lại sau 5 giây, không cần ai gọi load', async () => {
+    const { deps } = flaky(1);
+    const asr = createAsr(deps);
+    await expect(asr.load()).resolves.toBe('failed');
+    await vi.advanceTimersByTimeAsync(ASR_RETRY_MS[0] - 1);
+    expect(modelFetches(deps.fetchFile)).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asr.status).toBe('ready');
+    expect(modelFetches(deps.fetchFile)).toBe(2);
+  });
+
+  it('hỏng liên tiếp ⇒ thử lại lùi dần theo ASR_RETRY_MS, hết lượt thì thôi', async () => {
+    const { deps } = flaky(Infinity);
+    const asr = createAsr(deps);
+    await asr.load();
+    for (const ms of ASR_RETRY_MS) await vi.advanceTimersByTimeAsync(ms);
+    expect(modelFetches(deps.fetchFile)).toBe(1 + ASR_RETRY_MS.length);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(modelFetches(deps.fetchFile)).toBe(1 + ASR_RETRY_MS.length);
+    expect(asr.status).toBe('failed');
+  });
+
+  it('có mạng lại ⇒ thử ngay, lại đủ lượt tự thử lại', async () => {
+    const { deps, goOnline } = flaky(1 + ASR_RETRY_MS.length);
+    const asr = createAsr(deps);
+    await asr.load();
+    for (const ms of ASR_RETRY_MS) await vi.advanceTimersByTimeAsync(ms);
+    expect(asr.status).toBe('failed');
+    goOnline();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asr.status).toBe('ready');
+  });
+
+  it('gọi load trong lúc đang hẹn ⇒ tải ngay, bỏ lần hẹn', async () => {
+    const { deps } = flaky(1);
+    const asr = createAsr(deps);
+    await asr.load();
+    await expect(asr.load()).resolves.toBe('ready');
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(modelFetches(deps.fetchFile)).toBe(2);
+  });
+
+  it('ready / unsupported ⇒ có mạng lại không tải gì', async () => {
+    const ok = fakeDeps();
+    const asr = createAsr(ok.deps);
+    await asr.load();
+    ok.goOnline();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(modelFetches(vi.mocked(ok.deps.fetchFile))).toBe(1);
+    const no = fakeDeps({ hasPlatform: () => false });
+    createAsr(no.deps);
+    expect(no.deps.onOnline).not.toHaveBeenCalled();
+  });
+
+  it('Worker chết ⇒ failed rồi tự nạp lại', async () => {
+    const { deps, engine } = fakeDeps();
+    const asr = createAsr(deps);
+    await asr.load();
+    vi.mocked(engine.transcribe).mockRejectedValueOnce(new AsrCrashedError('hết RAM'));
+    await expect(asr.transcribe(new Float32Array(16), '')).rejects.toBeInstanceOf(AsrCrashedError);
+    expect(asr.status).toBe('failed');
+    await vi.advanceTimersByTimeAsync(ASR_RETRY_MS[0]);
+    expect(asr.status).toBe('ready');
+    expect(deps.startEngine).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -2,11 +2,11 @@
  * Nhận giọng trên máy (ADR 0013, SPEC 4.12): tải nền wasm + mô hình TinyASR, kiểm SHA-256, giữ trong Cache Storage,
  * chạy trong Worker. Máy không chạy được (không có WASM SIMD, Worker, ...) ⇒ `unsupported`, gọi món đi Groq như cũ.
  *
- * Trạng thái: `idle` (chưa tải) ⇒ `loading` ⇒ `ready` | `failed` (tải / kiểm / nạp lỗi; `load()` lần sau thử lại);
- * hoặc `unsupported` (không bao giờ đổi).
+ * Trạng thái: `idle` (chưa tải) ⇒ `loading` ⇒ `ready` | `failed` (tải / kiểm / nạp lỗi, hoặc Worker chết);
+ * hoặc `unsupported` (không bao giờ đổi). `failed` ⇒ tự thử lại sau `ASR_RETRY_MS`, khi có mạng lại, hoặc khi `load()`.
  */
 import { AsrCrashedError, startWorkerEngine, type AsrEngine, type AsrEngineInput } from './engine';
-import { ASR_FILES, ASR_LANG, type AsrFile, type AsrGzipFile } from './files';
+import { ASR_FILES, ASR_LANG, ASR_RETRY_MS, type AsrFile, type AsrGzipFile } from './files';
 
 export type AsrStatus = 'idle' | 'loading' | 'ready' | 'unsupported' | 'failed';
 
@@ -35,6 +35,8 @@ export interface AsrDeps {
   sha256(data: ArrayBuffer): Promise<string>;
   gunzip(data: ArrayBuffer): Promise<ArrayBuffer>;
   startEngine(input: AsrEngineInput): Promise<AsrEngine>;
+  /** Gọi `fn` mỗi khi máy có mạng lại. Trả hàm hủy. */
+  onOnline(fn: () => void): () => void;
 }
 
 /** Module wasm nhỏ nhất dùng lệnh SIMD128 (`i8x16.popcnt`): validate được ⇔ có WASM SIMD (Chrome 91+). */
@@ -69,10 +71,25 @@ export class AsrIntegrityError extends Error {
   }
 }
 
-export function createAsr(deps: AsrDeps): Asr {
+export function createAsr(deps: AsrDeps, retryMs: readonly number[] = ASR_RETRY_MS): Asr {
   let status: AsrStatus = isAsrSupported(deps) ? 'idle' : 'unsupported';
   let engine: AsrEngine | null = null;
   let loading: Promise<AsrStatus> | null = null;
+  /** Số lần tự thử lại đã dùng kể từ lần nạp được gần nhất / lần có mạng lại. */
+  let retries = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  const cancelRetry = () => {
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+  };
+  /** Đang `failed` ⇒ hẹn thử lại theo `retryMs`; hết lượt thì thôi (chờ có mạng lại / lượt nói kế tiếp). */
+  const scheduleRetry = () => {
+    if (status !== 'failed' || retryTimer !== null || retries >= retryMs.length) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      void load();
+    }, retryMs[retries++]);
+  };
   const listeners = new Set<(s: AsrStatus) => void>();
   const set = (s: AsrStatus) => {
     if (s === status) return;
@@ -112,13 +129,32 @@ export function createAsr(deps: AsrDeps): Asr {
         verifiedGzip(ASR_FILES.vad),
       ]);
       engine = await deps.startEngine({ wasm, model, vad });
+      retries = 0;
       set('ready');
     } catch (err) {
       console.warn('TinyASR: không nạp được', err);
       set('failed');
+      scheduleRetry();
     }
     return status;
   };
+
+  const load = (): Promise<AsrStatus> => {
+    if (status === 'unsupported' || status === 'ready') return Promise.resolve(status);
+    cancelRetry();
+    loading ??= run().finally(() => {
+      loading = null;
+    });
+    return loading;
+  };
+
+  if (status !== 'unsupported') {
+    // Có mạng lại ⇒ đủ lượt tự thử lại như mới; đang hỏng thì thử ngay.
+    deps.onOnline(() => {
+      retries = 0;
+      if (status === 'failed') void load();
+    });
+  }
 
   return {
     get status() {
@@ -128,13 +164,7 @@ export function createAsr(deps: AsrDeps): Asr {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    load() {
-      if (status === 'unsupported' || status === 'ready') return Promise.resolve(status);
-      loading ??= run().finally(() => {
-        loading = null;
-      });
-      return loading;
-    },
+    load,
     async transcribe(pcm16k, context) {
       if (status !== 'ready' || !engine) throw new Error(`TinyASR chưa sẵn sàng (${status})`);
       try {
@@ -143,6 +173,7 @@ export function createAsr(deps: AsrDeps): Asr {
         if (err instanceof AsrCrashedError) {
           engine = null;
           set('failed');
+          scheduleRetry();
         }
         throw err;
       }
@@ -186,6 +217,11 @@ export const browserAsrDeps: AsrDeps = {
   },
   gunzip: (data) => new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
   startEngine: (input) => startWorkerEngine(input),
+  onOnline(fn) {
+    if (typeof window !== 'object') return () => undefined;
+    window.addEventListener('online', fn);
+    return () => window.removeEventListener('online', fn);
+  },
 };
 
 /** Một TinyASR cho cả app (mô hình nặng, chỉ nạp một lần). */

@@ -107,7 +107,13 @@ function không chạy local) ⇒ Ticket 5.
       trên máy và chữ nghe ra; đọc lại các câu đó qua Groq (tạm tắt `ASR_ON_DEVICE`, bật `debug`) để so tên món / số lượng.
 - [ ] Nhận dạng thường xuyên quá `ASR_TIMEOUT_MS` hoặc nghe sai tên món nhiều hơn Groq rõ rệt ⇒ báo chủ, cân nhắc tắt
       `ASR_ON_DEVICE` và ghi kết quả vào ADR 0013.
-- [ ] Tắt mạng lúc tải mô hình ⇒ lượt nói đi Groq, mic vẫn chạy.
+- [ ] Tắt mạng lúc tải mô hình ⇒ lượt nói đi Groq, mic vẫn chạy; có mạng lại ⇒ tự tải tiếp.
+- [x] Tải mô hình hỏng ⇒ tự thử lại (`ASR_RETRY_MS` 5 / 20 / 60 giây, có mạng lại thì thử ngay), không chờ lượt nói.
+
+Ghi chú lúc thử (30–31/12, tablet Honor MRK-NX1, Android 16, WebView Chrome 159, 4 GB RAM): đủ WASM SIMD. Hai lần tải
+`vi.tzf.gz` đầu bị đứt giữa chừng (`ERR_CONNECTION_ABORTED` ở 31 / 24 MB), TinyASR `failed` và chỉ thử lại khi có lượt nói
+⇒ hai lượt đầu đi Groq. Lần tải thứ ba xong (~52 s); lượt sau đi đường trên máy (body 42 byte, `voice-order` 1,7 s).
+Đã thêm tự thử lại. Chưa làm tải tiếp phần còn thiếu (Range): xem lại nếu mạng quán hay đứt.
 - [ ] Theo dõi một tuần: tỉ lệ lượt `device` / `groq`, đơn bị sửa / xóa ngay sau khi gọi bằng giọng nói.
 
 ## Tiêu chí xong

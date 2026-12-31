@@ -10,6 +10,11 @@ export const ASR_ON_DEVICE = true;
 export const ASR_FALLBACK = true;
 /** Nhận dạng trên máy lâu hơn mức này ⇒ bỏ, gửi file ghi âm (Groq). */
 export const ASR_TIMEOUT_MS = 5000;
+/**
+ * Tải / nạp hỏng (mạng đứt giữa chừng khi tải mô hình 37 MB, Worker chết) ⇒ tự thử lại sau lần lượt các khoảng này.
+ * Hết lượt thì chờ có mạng lại hoặc lượt nói kế tiếp.
+ */
+export const ASR_RETRY_MS: readonly number[] = [5_000, 20_000, 60_000];
 
 /** Commit của dkaraush/tinyasr mà mọi file dưới đây lấy ra (wasm ở `web/`, mô hình ở `models/`). */
 export const TINYASR_COMMIT = 'c2e03f26442ab2e4b9e14c3919a85eede2f86d84';
